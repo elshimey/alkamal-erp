@@ -2524,6 +2524,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       const asService = await updateProduct(db, tmp.id, { nameAr: "قطعة مؤقتة", kind: "service", accountId: tmp.accountId });
       expect([asService.kind, asService.accountId]).toEqual(["service", acc["5107"]]);
       sup = (await createParty(db, { nameAr: "مورد قطع الغيار", roles: ["supplier"] })).id;
+      // بند الخدمة (كما يأتي من أمر الشراء) يُرحَّل دون مستودع ولا كمية، على حساب مصروفه (الجولة 4)
+      const veh = (await db.select({ id: s.vehicles.id }).from(s.vehicles).limit(1))[0]?.id;
+      const sv = await createPurchaseInvoice(db, { supplierId: sup, supplierInvoiceNo: "SVC-1", invoiceDate: `${YEAR}-08-01`, lines: [{ productId: svc.id, vehicleId: veh, description: "", amount: 200, vatRate: 15 }] });
+      await postPurchaseInvoice(db, sv.id);
+      const [sp] = await db.select().from(s.purchaseInvoices).where(eq(s.purchaseInvoices.id, sv.id));
+      expect(sp.status).toBe("posted");
+      expect((await linesOf(sp.journalEntryId!)).some((l) => l.accountId === acc["5107"] && Number(l.debit) === 200)).toBe(true);
     });
 
     it("فاتورة المورد بصنف مخزني تُدخل الكمية بتكلفتها ومتوسط مرجح، والإرجاع يُخرجها", async () => {
@@ -2862,8 +2869,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       insert into waybills (number, waybill_date, customer_id, route_id, shipper, consignee, delivery_address, is_international, currency_code, execution, vehicle_id, driver_id, carrier_id, amount, tax_code_id, status)
       select 'WB-ACR-1', ${`${Y}-06-20`}, customer_id, route_id, 'شاحن', 'مستلم', 'الرياض', false, 'SAR', execution, vehicle_id, driver_id, carrier_id, 4000, tax_code_id, 'approved'
       from waybills where vehicle_id is not null limit 1 returning id`)) as unknown as { id: number }[];
+    // رحلة بسعر صفر لعميل آخر لا تُنشئ سطراً صفرياً يرفض القيد (الجولة 4 من ملاحظات العميل التجريبي)
+    await db.execute(sql`
+      insert into waybills (number, waybill_date, customer_id, route_id, shipper, consignee, delivery_address, is_international, currency_code, execution, vehicle_id, driver_id, carrier_id, amount, tax_code_id, status)
+      select 'WB-ACR-0', ${`${Y}-06-21`}, (select id from parties where id <> w.customer_id order by id limit 1), route_id, 'شاحن', 'مستلم', 'الرياض', false, 'SAR', execution, vehicle_id, driver_id, carrier_id, 0, tax_code_id, 'approved'
+      from waybills w where w.id = ${w.id}`);
     const p = await accrualPreview(db, `${Y}-06`);
-    expect([p.count, p.total]).toEqual([1, 4000]);
+    expect([p.count, p.total]).toEqual([2, 4000]);
     const { entry, reversal } = await postRevenueAccrual(db, `${Y}-06`);
     await expect(postRevenueAccrual(db, `${Y}-06`)).rejects.toThrow("رُحّل");
     const lines = await db

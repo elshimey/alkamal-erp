@@ -29,7 +29,6 @@ export async function createStatement(
 ) {
   return db.transaction(async (tx) => {
     if (input.periodTo < input.periodFrom) throw new Error("نهاية الفترة قبل بدايتها");
-    if (!input.lines.length) throw new Error("الصق سطور الكشف أولاً");
     const number = await nextDocumentNumber(tx, "fuel_statement", "FC", Number(input.periodTo.slice(0, 4)));
     const [st] = await tx
       .insert(s.fuelCardStatements)

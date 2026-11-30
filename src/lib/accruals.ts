@@ -88,8 +88,9 @@ export async function postRevenueAccrual(db: Db, month: string, userId?: number)
       .from(s.journalEntries)
       .where(and(eq(s.journalEntries.sourceType, ACCRUAL_SOURCE), eq(s.journalEntries.sourceId, m.id)));
     if (exists) throw new Error(`رُحّل استحقاق هذا الشهر بالقيد ${exists.number}`);
-    const rows = await unbilledWaybills(tx, m.monthEnd);
-    if (!rows.length) throw new Error("لا توجد رحلات معتمدة غير مفوترة حتى آخر الشهر");
+    // الرحلة بسعر صفر لا تُستحق (كانت تُنشئ سطراً صفرياً فيُرفض القيد كله؛ ملاحظة العميل التجريبي، الجولة 4)
+    const rows = (await unbilledWaybills(tx, m.monthEnd)).filter((r) => r.amountBase !== 0);
+    if (!rows.length) throw new Error("لا توجد رحلات معتمدة غير مفوترة بمبلغ حتى آخر الشهر");
     const codes = [UNBILLED_REVENUE, SALES_ACCOUNTS.domesticRevenue, SALES_ACCOUNTS.internationalRevenue];
     const accs = new Map((await tx.select({ id: s.accounts.id, code: s.accounts.code }).from(s.accounts).where(inArray(s.accounts.code, codes))).map((a) => [a.code, a.id]));
     const [ext] = await tx.select({ id: s.costCenters.id }).from(s.costCenters).where(eq(s.costCenters.code, "EXT"));
@@ -105,10 +106,12 @@ export async function postRevenueAccrual(db: Db, month: string, userId?: number)
       cr.set(k, c);
     }
     const description = `إيراد مستحق غير مفوتر – ${rows.length} رحلة حتى ${m.monthEnd}`;
+    // صافي عميل أو مركبة صفر (رحلة سالبة تقابل موجبة) لا يُكتب سطراً
     const lines: LineInput[] = [
-      ...[...dr].map(([partyId, amount]) => ({ accountId: accs.get(UNBILLED_REVENUE)!, partyId, debit: amount, description })),
-      ...[...cr.values()].map((c) => ({ accountId: c.accountId, costCenterId: c.costCenterId, credit: c.amount, description })),
+      ...[...dr].filter(([, amount]) => amount !== 0).map(([partyId, amount]) => (amount > 0 ? { accountId: accs.get(UNBILLED_REVENUE)!, partyId, debit: amount, description } : { accountId: accs.get(UNBILLED_REVENUE)!, partyId, credit: -amount, description })),
+      ...[...cr.values()].filter((c) => c.amount !== 0).map((c) => (c.amount > 0 ? { accountId: c.accountId, costCenterId: c.costCenterId, credit: c.amount, description } : { accountId: c.accountId, costCenterId: c.costCenterId, debit: -c.amount, description })),
     ];
+    if (!lines.length) throw new Error("صافي الرحلات غير المفوترة صفر؛ لا يوجد ما يُستحق");
     const reversed = lines.map((l) => ({ ...l, debit: l.credit, credit: l.debit, description: `عكس ${description}` }));
     const entry = await createJournalEntryTx(tx, { entryDate: m.monthEnd, description, source: { type: ACCRUAL_SOURCE, id: m.id }, post: true, userId, lines });
     await openYear(tx, m.nextYear);
