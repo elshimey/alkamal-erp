@@ -45,6 +45,10 @@ test("جدول أقساط: توليد ← حفظ ← تكلفة المتأخر �
   const dialog = page.getByRole("dialog");
   await expect(dialog.locator("input[name=amount]")).toHaveValue("1100.00");
   await dialog.getByRole("button", { name: "سداد", exact: true }).click();
+  // الصندوق في قاعدة الاختبار لا يكفي: البرنامج يسأل قبل أن يصبح رصيده سالباً
+  const neg = page.getByRole("alertdialog");
+  await expect(neg).toContainText("وسيصبح");
+  await neg.getByRole("button", { name: "نعم، احفظ" }).click();
   await expect.poll(async () => (await sql`select count(*)::int as n from installment_payments where installment_id = ${rows[0].id}`)[0].n).toBe(1);
   const [pv] = await sql`select p.kind, p.status, p.amount::float as amount, a.code from installment_payments ip join payments p on p.id = ip.payment_id join accounts a on a.id = p.debit_account_id where ip.installment_id = ${rows[0].id}`;
   expect(pv).toMatchObject({ kind: "installment", status: "posted", amount: 1100, code: "2201" });

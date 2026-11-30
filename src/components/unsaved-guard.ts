@@ -81,7 +81,9 @@ export function askConfirm(message: string, confirmLabel = "تجاهل التع�
     row.append(no, yes);
     box.append(x, text, row);
     overlay.append(box);
+    let closed = false;
     const done = (ok: boolean) => {
+      closed = true;
       window.removeEventListener("keydown", key, true);
       if (overlay.open) overlay.close();
       overlay.remove();
@@ -100,13 +102,17 @@ export function askConfirm(message: string, confirmLabel = "تجاهل التع�
     no.addEventListener("click", () => done(false));
     yes.addEventListener("click", () => done(true));
     window.addEventListener("keydown", key, true);
-    document.body.append(overlay);
     overlay.addEventListener("cancel", (e) => {
       e.preventDefault();
       done(false);
     });
-    overlay.showModal();
-    no.focus();
+    // بعد انتهاء ضغطة Esc الحالية: وإلا يصل «إلغاء» المتصفح الافتراضي لهذه النافذة الجديدة فتُغلق فوراً
+    window.setTimeout(() => {
+      if (closed) return;
+      document.body.append(overlay);
+      overlay.showModal();
+      no.focus();
+    }, 0);
   });
   return asking;
 }
