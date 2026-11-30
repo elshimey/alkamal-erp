@@ -32,7 +32,12 @@ import {
   saveLeaveType,
   type AttendanceMark,
 } from "@/lib/hr";
+import { ATTENDANCE_STATUS, HR_ACTION_KIND } from "@/data/hr";
 import type { FormState } from "@/components/action-form";
+import type { PanelResult } from "@/components/record-panel";
+import { inArray } from "drizzle-orm";
+import * as s from "@/db/schema";
+import type { Tx } from "@/db";
 
 const refresh = () => {
   for (const p of ["/hr", "/hr/custody", "/hr/discipline", "/hr/leaves", "/hr/attendance", "/hr/evaluations", "/hr/advances", "/payroll", "/settings/hr", "/driver/balance"]) revalidatePath(p);
@@ -352,4 +357,96 @@ export async function saveLeaveTypeAction(_: FormState, fd: FormData): Promise<F
     await saveLeaveType(db, { id: Number(str(fd, "id")) || null, nameAr: str(fd, "nameAr"), paid: fd.get("paid") === "on", yearlyDays: days ? Number(days) : null, active: fd.get("active") === "on" });
     return "حُفظ نوع الإجازة";
   });
+}
+
+// ───────────── نوافذ الإضافة لعدة موظفين (طلب أحمد 2026-11-30) ─────────────
+
+const numOrNull = (fd: FormData, k: string) => (str(fd, k) === "" ? null : Number(str(fd, k)));
+
+/**
+ * يُنشئ المستند نفسه لكل موظف مختار في عملية واحدة: كلها أو لا شيء، والخطأ يذكر اسم الموظف.
+ * الموظفون يأتون من خانة «الموظفون» (MultiCheck) مفصولين بفاصلة.
+ */
+async function forEmployees(fd: FormData, noun: string, fn: (tx: Tx, employeeId: number) => Promise<unknown>): Promise<PanelResult> {
+  const list = [...new Set(str(fd, "employeeIds").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!list.length) return { error: "اختر موظفاً واحداً على الأقل" };
+  const names = new Map((await db.select({ id: s.employees.id, name: s.employees.nameAr }).from(s.employees).where(inArray(s.employees.id, list))).map((e) => [e.id, e.name]));
+  try {
+    await db.transaction(async (tx) => {
+      for (const id of list) {
+        try {
+          await fn(tx, id);
+        } catch (err) {
+          throw new Error(`${names.get(id) ?? "موظف"}: ${errorMessage(err)}`);
+        }
+      }
+    });
+  } catch (err) {
+    return { error: `${errorMessage(err)}. لم يُحفظ شيء؛ صحّح ثم احفظ من جديد` };
+  }
+  refresh();
+  return { ok: list.length === 1 ? `حُفظ ${noun} لـ ${names.get(list[0])}` : `حُفظ ${noun} لـ ${list.length} موظفين`, id: list[0], label: noun };
+}
+
+export async function saveLeavePanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("leaves", "create");
+  return forEmployees(fd, "طلب الإجازة", (tx, employeeId) =>
+    createLeave(tx, { employeeId, typeId: Number(str(fd, "typeId")), fromDate: str(fd, "fromDate"), toDate: str(fd, "toDate"), reason: str(fd, "reason") || null, userId: user.id }),
+  );
+}
+
+export async function saveHrActionPanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("hr_actions", "create");
+  const kind = str(fd, "kind");
+  if (kind !== "warning" && kind !== "penalty" && kind !== "incentive") return { error: "اختر النوع: إنذار أو جزاء أو حافز" };
+  const points = numOrNull(fd, "points");
+  return forEmployees(fd, HR_ACTION_KIND[kind].label, (tx, employeeId) =>
+    createHrAction(tx, { kind, employeeId, actionDate: str(fd, "actionDate") || todayRiyadh(), amount: numOrNull(fd, "amount"), points: points == null ? null : Math.round(points), reason: str(fd, "reason"), userId: user.id }),
+  );
+}
+
+export async function saveCustodyPanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("custody", "create");
+  const kind = str(fd, "kind") === "in_kind" ? "in_kind" : "cash";
+  return forEmployees(fd, "العهدة", (tx, employeeId) =>
+    createCustody(tx, {
+      kind,
+      employeeId,
+      docDate: str(fd, "docDate") || todayRiyadh(),
+      description: str(fd, "description"),
+      quantity: numOrNull(fd, "quantity"),
+      amount: numOrNull(fd, "amount"),
+      serialNo: str(fd, "serialNo") || null,
+      isOpening: fd.get("isOpening") === "on",
+      notes: str(fd, "notes") || null,
+      userId: user.id,
+    }),
+  );
+}
+
+export async function saveAttendancePanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("leaves", "update");
+  const status = str(fd, "status") as AttendanceMark["status"];
+  if (!["present", "late", "absent", "leave"].includes(status)) return { error: "اختر الحالة" };
+  const list = str(fd, "employeeIds").split(",").map(Number).filter(Boolean);
+  if (!list.length) return { error: "اختر موظفاً واحداً على الأقل" };
+  try {
+    await saveAttendance(db, str(fd, "day"), list.map((employeeId) => ({ employeeId, status, lateMinutes: numOrNull(fd, "lateMinutes"), notes: str(fd, "notes") || null })), user.id);
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  refresh();
+  return { ok: `سُجل «${ATTENDANCE_STATUS[status].label}» لـ ${list.length} موظف`, id: list[0], label: "الحضور" };
+}
+
+export async function saveEvaluationPanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("evaluations", "create");
+  const month = str(fd, "month");
+  const scores: Record<string, number> = {};
+  for (const id of fd.getAll("criterion").map(String)) {
+    const v = str(fd, `c_${id}`);
+    if (v !== "") scores[id] = Number(v);
+  }
+  if (!Object.keys(scores).length) return { error: "أدخل درجة معيار واحد على الأقل" };
+  return forEmployees(fd, "التقييم", (tx, employeeId) => saveEvaluation(tx, { employeeId, month, scores, notes: str(fd, "notes") || null, userId: user.id }));
 }

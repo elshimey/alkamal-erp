@@ -19,6 +19,8 @@ import { Icon } from "@/components/icons";
 import { CustodyDocument } from "@/components/custody-document";
 import { bulkCustody, closeCustodyAction, custodyStep, deliverCustodyAction, saveCustodyRows } from "../actions";
 import { EntryPanel, fmt, HrTabs, Kpis, YES_NO } from "../ui";
+import { CustodyPanel, HrAddBar } from "../panels";
+import { EdgeCell } from "@/components/desk-list";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
 import { fmtDate } from "@/lib/format";
@@ -31,7 +33,7 @@ const BULK_FORM = "bulk-custody";
 const stepBack = (c: { status: string; isOpening: boolean }) => ["settled", "returned", "approved"].includes(c.status) || (c.status === "delivered" && !c.isOpening);
 const STATUSES = Object.fromEntries(Object.entries(CUSTODY_STATUS).map(([k, v]) => [k, v.label]));
 
-export default async function CustodyPage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string }> }) {
+export default async function CustodyPage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string; new?: string; view?: string }> }) {
   const user = await requirePermission("custody", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -64,6 +66,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
   const cashOpen = open.filter((x) => x.c.kind === "cash").reduce((t, x) => t + Number(x.c.amount) - Number(x.c.returnedAmount), 0);
   const kindOpen = open.filter((x) => x.c.kind === "in_kind").reduce((t, x) => t + Number(x.c.amount), 0);
   const waiting = all.filter((x) => x.c.status === "draft" || x.c.status === "approved").length;
+  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
   const selectable = canApprove ? list.filter((x) => x.c.status === "draft" || x.c.status === "approved") : [];
 
   return (
@@ -71,7 +74,10 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
       <PageHeader
         title="الموارد البشرية"
         description="العهدة النقدية تُقيد عند التسليم (مدين عهدة الموظف، دائن الصندوق) وتُغلق بإعادة المتبقي أو تسويته بمستندات. العينية (جوال، عدة، بطاقة وقود) سجل رقابي بقيمتها دون قيد. لا تُنهى خدمة موظف عليه عهدة مفتوحة."
-      />
+      >
+        <HrAddBar base={BASE} label="عهدة" view={view} canCreate={canCreate} />
+      </PageHeader>
+      {sp.new === "1" && canCreate && <CustodyPanel closeHref={BASE} />}
       <HrTabs active="custody" />
       <Kpis
         items={[
@@ -82,8 +88,8 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
         ]}
       />
 
-      {canCreate && (
-        <EntryPanel icon="handover" title="تسجيل عُهد" hint="اكتب أو الصق من Excel؛ «افتتاحية» للعهد القائمة قبل البرنامج">
+      {view === "sheet" && (
+        <EntryPanel open icon="handover" title="تسجيل عُهد (الورقة)" hint="اكتب أو الصق من Excel أو ارفع ملفاً؛ «افتتاحية» للعهد القائمة قبل البرنامج">
           <SheetEditor
             templateName="العهد"
             action={saveCustodyRows}
@@ -290,8 +296,8 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
         })}
       </DocCards>
       <div className="max-md:hidden">
-      <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "التاريخ", "الموظف", "العهدة", "النوع", "المبلغ / القيمة", "الحالة", ""]}>
-        {list.length === 0 && <EmptyRow cols={9}>{filter.q || filter.status || filter.kind || filter.employeeId ? "لا توجد عهد بهذه الشروط" : "لا توجد عهد بعد"}</EmptyRow>}
+      <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "التاريخ", "الموظف", "العهدة", "النوع", "المبلغ / القيمة", "الحالة", "", ""]}>
+        {list.length === 0 && <EmptyRow cols={10}>{filter.q || filter.status || filter.kind || filter.employeeId ? "لا توجد عهد بهذه الشروط" : "لا توجد عهد بعد"}</EmptyRow>}
         {list.map(({ c, employee, isDriver }) => {
           const href = listHref(BASE, sp, { open: String(c.id) });
           return (
@@ -328,6 +334,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
                   <Icon name="expand" className="size-4" />
                 </Link>
               </Td>
+              <EdgeCell tone={CUSTODY_STATUS[c.status].tone} />
             </tr>
           );
         })}

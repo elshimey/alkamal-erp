@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { alias } from "drizzle-orm/pg-core";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
@@ -12,16 +12,29 @@ import { monthLabel, monthRange, PAYROLL_STATUS } from "@/data/payroll";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
 import { Badge, Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
-import { adjustLines, approveRun, deleteRun, payRun, refreshRun, revertPay, revertRun } from "../actions";
+import { adjustLines, approveRun, deleteRun, excludeLine, payRun, refreshRun, revertPay, revertRun } from "../actions";
+import { LinePanel } from "./line-panel";
+import { ActionButton } from "@/components/actions-menu";
 import { fmt, fmtDate } from "@/lib/format";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
 
 const dash = (v: string | number) => (Number(v) ? fmt(v) : "—");
 
-export default async function PayrollRunPage({ params }: { params: Promise<{ id: string }> }) {
+/** رقم في المسير يفتح مصدره (طلب أحمد 2026-11-30: كل رقم واسم في المسير يفتح ما جاء منه). */
+function Src({ href, value, title }: { href: string; value: string | number; title: string }) {
+  if (!Number(value)) return <>—</>;
+  return (
+    <Link href={href} title={title} className="decoration-dotted underline-offset-4 hover:underline">
+      {fmt(value)}
+    </Link>
+  );
+}
+
+export default async function PayrollRunPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string }> }) {
   const user = await requirePermission("payroll", "view");
   const id = Number((await params).id);
+  const editId = Number((await searchParams).edit) || 0;
   if (!Number.isInteger(id)) notFound();
   const je = alias(s.journalEntries, "je");
   const pje = alias(s.journalEntries, "pje");
@@ -34,7 +47,7 @@ export default async function PayrollRunPage({ params }: { params: Promise<{ id:
     .where(eq(s.payrollRuns.id, id));
   if (!row) notFound();
   const { r } = row;
-  const [lines, banks] = await Promise.all([
+  const [lines, banks, excluded] = await Promise.all([
     db
       .select({ l: s.payrollLines, name: s.employees.nameAr, job: s.employees.jobTitle, iban: s.employees.iban, cc: s.costCenters.nameAr })
       .from(s.payrollLines)
@@ -43,10 +56,17 @@ export default async function PayrollRunPage({ params }: { params: Promise<{ id:
       .where(eq(s.payrollLines.runId, id))
       .orderBy(asc(s.employees.nameAr)),
     cashAccounts(db),
+    r.excludedEmployeeIds.length
+      ? db.select({ id: s.employees.id, name: s.employees.nameAr }).from(s.employees).where(inArray(s.employees.id, r.excludedEmployeeIds)).orderBy(asc(s.employees.nameAr))
+      : Promise.resolve([]),
   ]);
   const t = payrollTotals(lines.map((x) => x.l));
   const draft = r.status === "draft";
-  const { end } = monthRange(r.month);
+  const { start, end } = monthRange(r.month);
+  const canEdit = draft && can(user.perms, "payroll", "update");
+  const base = `/payroll/${id}`;
+  const statement = (empId: number) => `/reports/employee-statement?employee=${empId}&from=${start}&to=${end}`;
+  const editing = canEdit ? lines.find((x) => x.l.employeeId === editId) : undefined;
   const missingIban = lines.filter((x) => Number(x.l.net) > 0 && !x.iban).length;
 
   return (
@@ -89,36 +109,76 @@ export default async function PayrollRunPage({ params }: { params: Promise<{ id:
         ))}
       </div>
 
-      <Table head={["الموظف", "الأساسي", "السكن", "بدلات", "غياب", "إضافات وحوافز", "خصومات وجزاءات", "العمولات", "مخالفات", "قسط سلفة", "تأمينات", "الصافي"]}>
-        {lines.map(({ l, name, job, cc }) => (
+      {editing && <LinePanel runId={id} employeeId={editing.l.employeeId} name={editing.name} line={editing.l} closeHref={base} />}
+      <Table head={["الموظف", "الأساسي", "السكن", "بدلات", "غياب", "إضافات وحوافز", "خصومات وجزاءات", "العمولات", "مخالفات", "قسط سلفة", "تأمينات", "الصافي", ...(canEdit ? [""] : [])]}>
+        {lines.map(({ l, name, job, cc }) => {
+          const empHref = l.driverId ? `/drivers/${l.driverId}` : `/records/employees/${l.employeeId}`;
+          return (
           <tr key={l.id}>
             <Td className="font-medium">
-              {name}
+              <Link href={statement(l.employeeId)} title="كشف حساب الموظف لهذا الشهر" className="hover:text-brand-700 hover:underline">
+                {name}
+              </Link>
               <div className="text-xs font-normal text-gray-500">{l.driverId ? `سائق · ${cc ?? "بلا مركبة"}` : (job ?? "إداري")}</div>
               {l.notes && <div className="text-xs font-normal text-amber-700">{l.notes}</div>}
             </Td>
-            <Td className="ltr-nums">{dash(l.basic)}</Td>
-            <Td className="ltr-nums">{dash(l.housing)}</Td>
-            <Td className="ltr-nums">{dash(l.otherAllowances)}</Td>
+            <Td className="ltr-nums"><Src href={empHref} value={l.basic} title="بيانات راتب الموظف" /></Td>
+            <Td className="ltr-nums"><Src href={empHref} value={l.housing} title="بيانات راتب الموظف" /></Td>
+            <Td className="ltr-nums"><Src href={empHref} value={l.otherAllowances} title="بيانات راتب الموظف" /></Td>
             <Td className="ltr-nums text-red-600">
               {Number(l.absenceDays) + Number(l.leaveDays) ? `${Number(l.absenceDays) + Number(l.leaveDays)} يوم (${fmt(l.absenceDeduction)})` : "—"}
-              {Number(l.leaveDays) > 0 && <div className="text-[11px] text-gray-500">{Number(l.leaveDays)} من الإجازات والحضور</div>}
+              {Number(l.leaveDays) > 0 && (
+                <Link href={`/hr/leaves?employee=${l.employeeId}`} className="block text-[11px] text-gray-500 hover:underline">
+                  {Number(l.leaveDays)} من الإجازات والحضور
+                </Link>
+              )}
             </Td>
             <Td className="ltr-nums text-green-700">
               {dash(l.additions)}
-              {Number(l.incentives) > 0 && <div className="text-[11px]">حافز {fmt(l.incentives)}</div>}
+              {Number(l.incentives) > 0 && (
+                <Link href={`/hr/discipline?employee=${l.employeeId}&kind=incentive`} className="block text-[11px] hover:underline">
+                  حافز {fmt(l.incentives)}
+                </Link>
+              )}
             </Td>
             <Td className="ltr-nums text-red-600">
               {dash(l.deductions)}
-              {Number(l.penalties) > 0 && <div className="text-[11px]">جزاء {fmt(l.penalties)}</div>}
+              {Number(l.penalties) > 0 && (
+                <Link href={`/hr/discipline?employee=${l.employeeId}&kind=penalty`} className="block text-[11px] hover:underline">
+                  جزاء {fmt(l.penalties)}
+                </Link>
+              )}
             </Td>
-            <Td className="ltr-nums text-green-700">{dash(l.commissions)}</Td>
-            <Td className="ltr-nums text-red-600">{dash(l.violations)}</Td>
-            <Td className="ltr-nums text-red-600">{dash(l.advanceDeduction)}</Td>
+            <Td className="ltr-nums text-green-700"><Src href={statement(l.employeeId)} value={l.commissions} title="العمولات في كشف حساب الموظف" /></Td>
+            <Td className="ltr-nums text-red-600"><Src href={`/violations?driver=${l.driverId ?? 0}`} value={l.violations} title="مخالفات السائق" /></Td>
+            <Td className="ltr-nums text-red-600"><Src href={`/payroll/advances?employee=${l.employeeId}`} value={l.advanceDeduction} title="سلف الموظف" /></Td>
             <Td className="ltr-nums text-red-600">{dash(l.gosiEmployee)}</Td>
-            <Td className={`ltr-nums font-semibold ${Number(l.net) < 0 ? "text-red-600" : "text-brand-900"}`}>{fmt(l.net)}</Td>
+            <Td className={`ltr-nums font-semibold ${Number(l.net) < 0 ? "text-red-600" : "text-brand-900"}`}>
+              <Link href={statement(l.employeeId)} title="كشف حساب الموظف" className="hover:underline">
+                {fmt(l.net)}
+              </Link>
+            </Td>
+            {canEdit && (
+              <Td className="print:hidden">
+                <div className="flex items-center gap-1 whitespace-nowrap">
+                  <Link href={`${base}?edit=${l.employeeId}`} scroll={false} className="rounded-md px-2 py-1 text-xs font-medium text-brand-700 hover:bg-brand-50">
+                    تعديل
+                  </Link>
+                  <ActionButton
+                    className="rounded-md px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50"
+                    item={{
+                      label: "حذف من المسير",
+                      danger: true,
+                      action: excludeLine.bind(null, id, l.employeeId, true),
+                      confirm: { title: `حذف ${name} من مسير ${monthLabel(r.month)}؟`, text: "لا يُصرف له راتب في هذا المسير، و«تحديث المسير» لا يعيده حتى تضغط «إرجاع». مخالفاته وجزاءاته تنتظر مسيراً آخر.", submit: "حذف من المسير" },
+                    }}
+                  />
+                </div>
+              </Td>
+            )}
           </tr>
-        ))}
+          );
+        })}
         <tr className="bg-gray-50 font-semibold">
           <Td>الإجمالي</Td>
           <Td className="ltr-nums">{fmt(t.basic)}</Td>
@@ -132,8 +192,26 @@ export default async function PayrollRunPage({ params }: { params: Promise<{ id:
           <Td className="ltr-nums">{fmt(t.advanceDeduction)}</Td>
           <Td className="ltr-nums">{fmt(t.gosiEmployee)}</Td>
           <Td className="ltr-nums">{fmt(t.net)}</Td>
+          {canEdit && <Td />}
         </tr>
       </Table>
+      {excluded.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+          <span>محذوفون من هذا المسير:</span>
+          {excluded.map((e) => (
+            <span key={e.id} className="flex items-center gap-1 rounded-full bg-white px-3 py-1 shadow-sm">
+              {e.name}
+              {canEdit && (
+                <ActionForm action={excludeLine.bind(null, id, e.id, false)} resetOnSuccess={false}>
+                  <SubmitButton variant="secondary" className="!border-0 !px-1.5 !py-0 text-xs text-brand-700">
+                    إرجاع
+                  </SubmitButton>
+                </ActionForm>
+              )}
+            </span>
+          ))}
+        </div>
+      )}
       <p className="mt-3 mb-6 text-xs text-gray-500">
         على المنشأة أيضاً: حصتها في التأمينات <span className="ltr-nums">{fmt(t.gosiEmployer)}</span> ومخصص نهاية الخدمة{" "}
         <span className="ltr-nums">{fmt(t.eosbAccrual)}</span>. تكلفة السائق على مركز تكلفة مركبته (5103)، والإداريون على 6101.

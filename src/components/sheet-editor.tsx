@@ -10,6 +10,8 @@ import { DataGrid, emptyGridRow, GRID_HINT, isEmptyGridRow, normalizeCell, useGr
 import { parseDelimited, toCsv, type SheetResult } from "@/lib/sheet";
 import { newOpId, rowOpId } from "@/lib/op-id";
 import { useUnsavedGuard } from "./unsaved-guard";
+import { readSheetFile, sheetTemplate } from "@/app/sheet/actions";
+import { toLatinDigits } from "@/lib/digits";
 
 export type SheetColumn = GridColumn;
 
@@ -42,18 +44,42 @@ export function SheetEditor({
   // صفوف مكتوبة لم تُحفظ: سؤال قبل مغادرة الصفحة
   useUnsavedGuard(rows.some((r) => !isEmpty(r)));
 
-  const downloadTemplate = () => {
-    const blob = new Blob(["﻿" + toCsv([columns.map((c) => c.label)])], { type: "text/csv;charset=utf-8" });
+  // قالب Excel بعناوين الشيت (وإن تعذّر الاتصال: ملف CSV يفتحه Excel)
+  const downloadTemplate = async () => {
+    const headers = columns.map((c) => c.label);
+    let blob: Blob;
+    let ext = "xlsx";
+    try {
+      const b64 = await sheetTemplate(headers);
+      blob = new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    } catch {
+      blob = new Blob(["﻿" + toCsv([headers])], { type: "text/csv;charset=utf-8" });
+      ext = "csv";
+    }
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `قالب-${templateName}.csv`;
+    a.download = `قالب-${templateName}.${ext}`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
 
+  // ملف Excel (.xlsx) يُقرأ في الخادم، وCSV في المتصفح؛ ثم تدخل صفوفه الشيت للمراجعة والتعديل قبل الحفظ
   const importFile = async (file: File) => {
-    const text = (await file.text()).replace(/^﻿/, "");
-    const grid = parseDelimited(text, text.includes("\t") ? "\t" : ",");
+    let grid: string[][];
+    if (file.name.toLowerCase().endsWith(".xlsx")) {
+      const fd = new FormData();
+      fd.set("file", file);
+      const res = await readSheetFile(fd).catch(() => ({ error: "تعذّر الاتصال بالخادم؛ حاول مرة أخرى" }));
+      if ("error" in res) {
+        setMessage({ error: res.error });
+        return;
+      }
+      grid = res.grid;
+    } else {
+      const text = (await file.text()).replace(/^﻿/, "");
+      grid = parseDelimited(text, text.includes("\t") ? "\t" : ",");
+    }
+    grid = grid.map((r) => r.map((c) => toLatinDigits(c)));
     if (!grid.length) return;
     // الصف الأول عناوين: نرتّب الأعمدة حسبها، فلا يلزم أن تطابق ترتيب الشيت
     const header = grid[0].map((h) => h.trim());
@@ -125,7 +151,7 @@ export function SheetEditor({
         <input
           ref={fileRef}
           type="file"
-          accept=".csv,.tsv,.txt"
+          accept=".xlsx,.csv,.tsv,.txt"
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -134,7 +160,10 @@ export function SheetEditor({
           }}
         />
         <button type="button" onClick={history.undo} disabled={!history.canUndo} className="rounded-lg border border-gray-300 bg-white px-3 py-2 hover:bg-gray-50 disabled:opacity-40">
-          تراجع
+          تراجع خطوة
+        </button>
+        <button type="button" onClick={history.redo} disabled={!history.canRedo} className="rounded-lg border border-gray-300 bg-white px-3 py-2 hover:bg-gray-50 disabled:opacity-40">
+          إعادة
         </button>
         <span className="text-xs text-gray-400">الصق من Excel في أي خلية. {GRID_HINT}</span>
       </div>

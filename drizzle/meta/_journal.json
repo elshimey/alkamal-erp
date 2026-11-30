@@ -358,6 +358,13 @@
       "when": 1793490000000,
       "tag": "0050_purchase_order_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 51,
+      "version": "7",
+      "when": 1793500000000,
+      "tag": "0051_payroll_excluded",
+      "breakpoints": true
     }
   ]
 }

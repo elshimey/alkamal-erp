@@ -9,8 +9,10 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, EmptyRow, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { saveAttendanceAction } from "../actions";
 import { HrTabs, Kpis } from "../ui";
+import { AttendancePanel } from "../panels";
+import { AddMenu } from "@/components/add-menu";
 
-export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ day?: string }> }) {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ day?: string; new?: string }> }) {
   const user = await requirePermission("leaves", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -25,7 +27,10 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
       <PageHeader
         title="الموارد البشرية"
         description="حضور مبسط للموظفين الإداريين فقط؛ السائق حضوره رحلاته. يوم الغياب يُخصم في مسير الشهر تلقائياً (الراتب ÷ 30)، ويُغلق تعديل الحضور بعد اعتماد المسير."
-      />
+      >
+        {canEdit && <AddMenu main={{ href: `/hr/attendance?day=${day}&new=1`, label: "تسجيل حضور لعدة موظفين" }} more={[]} />}
+      </PageHeader>
+      {sp.new === "1" && canEdit && <AttendancePanel closeHref={`/hr/attendance?day=${day}`} day={day} staff={rows.map((r) => ({ value: String(r.id), label: r.name }))} />}
       <HrTabs active="attendance" />
       <Kpis
         items={[

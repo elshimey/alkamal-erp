@@ -1,10 +1,10 @@
-import Link from "next/link";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { getHrSettings, listCriteria, listLeaveTypes } from "@/lib/hr";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Card, Field, Input, PageHeader } from "@/components/ui";
+import { Badge, Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { EdgeCell } from "@/components/desk-list";
 import { saveCriterionAction, saveHrSettingsAction, saveLeaveTypeAction } from "../../hr/actions";
 
 const check = "size-4 accent-brand-600";
@@ -17,11 +17,7 @@ export default async function HrSettingsPage() {
 
   return (
     <>
-      <PageHeader title="إعدادات الموارد البشرية" description="نقاط الإنذار، والترقية، ونافذة مقدم العمولة وسقفه، ومعايير التقييم، وأنواع الإجازات.">
-        <Link href="/settings" className="text-sm text-brand-700 hover:underline">
-          → الإعدادات
-        </Link>
-      </PageHeader>
+      <PageHeader title="إعدادات الموارد البشرية" description="نقاط الإنذار، والترقية، ونافذة مقدم العمولة وسقفه، ومعايير التقييم، وأنواع الإجازات." />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="التقييم والانضباط ومقدم العمولة" className="lg:col-span-2">
@@ -61,50 +57,79 @@ export default async function HrSettingsPage() {
         </Card>
 
         <Card title={`معايير التقييم (مجموع الأوزان ${totalWeight})`}>
-          <div className="space-y-2">
-            {[...criteria, null].map((c) =>
-              !c && !edit ? null : (
-                <ActionForm key={c?.id ?? "new"} action={saveCriterionAction} resetOnSuccess={!c} className="flex flex-wrap items-center gap-2">
-                  <input type="hidden" name="id" value={c?.id ?? ""} />
-                  <Input name="nameAr" required defaultValue={c?.nameAr ?? ""} placeholder="معيار جديد" disabled={!edit} className="min-w-0 flex-1" />
-                  <Input type="number" name="weight" min={1} max={10} required defaultValue={c?.weight ?? 5} disabled={!edit} className="w-20" title="الوزن من 1 إلى 10" />
-                  <label className="flex items-center gap-1 text-xs text-gray-600">
-                    <input type="checkbox" name="active" defaultChecked={c?.active ?? true} disabled={!edit} className={check} />
-                    فعّال
-                  </label>
-                  {edit && <SubmitButton variant={c ? "secondary" : "primary"}>{c ? "حفظ" : "إضافة"}</SubmitButton>}
-                </ActionForm>
-              ),
-            )}
-          </div>
+          <Table head={["المعيار", "الوزن", "الحالة", "", ""]}>
+            {[...criteria, null].map((c) => {
+              if (!c && !edit) return null;
+              const f = `crit-${c?.id ?? "new"}`;
+              return (
+                <tr key={c?.id ?? "new"}>
+                  <Td>
+                    <Input form={f} name="nameAr" required defaultValue={c?.nameAr ?? ""} placeholder="+ معيار جديد" disabled={!edit} className="w-full min-w-40" />
+                  </Td>
+                  <Td>
+                    <Input form={f} type="number" name="weight" min={1} max={10} required defaultValue={c?.weight ?? 5} disabled={!edit} className="w-20" title="الوزن من 1 إلى 10" />
+                  </Td>
+                  <Td>
+                    <label className="flex items-center gap-1.5 text-xs whitespace-nowrap text-gray-600">
+                      <input form={f} type="checkbox" name="active" defaultChecked={c?.active ?? true} disabled={!edit} className={check} />
+                      {c ? <Badge tone={c.active ? "green" : "gray"}>{c.active ? "فعّال" : "موقوف"}</Badge> : "فعّال"}
+                    </label>
+                  </Td>
+                  <Td>
+                    {edit && (
+                      <ActionForm id={f} action={saveCriterionAction} resetOnSuccess={!c}>
+                        <input type="hidden" name="id" value={c?.id ?? ""} />
+                        <SubmitButton variant={c ? "secondary" : "primary"}>{c ? "حفظ" : "إضافة"}</SubmitButton>
+                      </ActionForm>
+                    )}
+                  </Td>
+                  <EdgeCell tone={!c ? "amber" : c.active ? "green" : "gray"} />
+                </tr>
+              );
+            })}
+          </Table>
           <p className="mt-3 text-xs text-gray-500">كل شهر يُقيَّم الموظف في كل معيار، ودرجته النهائية من 100 = متوسط المعايير مرجّحاً بأوزانها (الوزن من 1 إلى 10: الأكبر أهم)، ثم تُخصم نقاط الإنذارات. من يبلغ «درجة الترقية» عدد «الأشهر المتتالية» يظهر مرشحاً للترقية.</p>
         </Card>
 
         <Card title="أنواع الإجازات">
-          <div className="space-y-2">
-            {[...types, null].map((t) =>
-              !t && !edit ? null : (
-                <ActionForm key={t?.id ?? "new"} action={saveLeaveTypeAction} resetOnSuccess={!t} className="flex flex-wrap items-center gap-2">
-                  <input type="hidden" name="id" value={t?.id ?? ""} />
-                  <Input name="nameAr" required defaultValue={t?.nameAr ?? ""} placeholder="نوع جديد" disabled={!edit} className="min-w-0 flex-1" />
-                  {t?.isAnnual ? (
-                    <span className="w-24 text-center text-xs text-gray-500">21 / 30 يوماً</span>
-                  ) : (
-                    <Input type="number" name="yearlyDays" min={1} max={365} defaultValue={t?.yearlyDays ?? ""} placeholder="بلا رصيد" disabled={!edit} className="w-24" title="الرصيد السنوي بالأيام" />
-                  )}
-                  <label className="flex items-center gap-1 text-xs text-gray-600">
-                    <input type="checkbox" name="paid" defaultChecked={t?.paid ?? true} disabled={!edit} className={check} />
-                    مدفوعة
-                  </label>
-                  <label className="flex items-center gap-1 text-xs text-gray-600">
-                    <input type="checkbox" name="active" defaultChecked={t?.active ?? true} disabled={!edit} className={check} />
-                    فعّال
-                  </label>
-                  {edit && <SubmitButton variant={t ? "secondary" : "primary"}>{t ? "حفظ" : "إضافة"}</SubmitButton>}
-                </ActionForm>
-              ),
-            )}
-          </div>
+          <Table head={["النوع", "الرصيد السنوي", "مدفوعة", "الحالة", "", ""]}>
+            {[...types, null].map((lt) => {
+              if (!lt && !edit) return null;
+              const f = `leave-${lt?.id ?? "new"}`;
+              return (
+                <tr key={lt?.id ?? "new"}>
+                  <Td>
+                    <Input form={f} name="nameAr" required defaultValue={lt?.nameAr ?? ""} placeholder="+ نوع جديد" disabled={!edit} className="w-full min-w-36" />
+                  </Td>
+                  <Td>
+                    {lt?.isAnnual ? (
+                      <span className="text-xs whitespace-nowrap text-gray-500">21 / 30 يوماً</span>
+                    ) : (
+                      <Input form={f} type="number" name="yearlyDays" min={1} max={365} defaultValue={lt?.yearlyDays ?? ""} placeholder="بلا رصيد" disabled={!edit} className="w-24" title="الرصيد السنوي بالأيام" />
+                    )}
+                  </Td>
+                  <Td>
+                    <input form={f} type="checkbox" name="paid" defaultChecked={lt?.paid ?? true} disabled={!edit} className={check} aria-label="مدفوعة" />
+                  </Td>
+                  <Td>
+                    <label className="flex items-center gap-1.5 text-xs whitespace-nowrap text-gray-600">
+                      <input form={f} type="checkbox" name="active" defaultChecked={lt?.active ?? true} disabled={!edit} className={check} />
+                      {lt ? <Badge tone={lt.active ? "green" : "gray"}>{lt.active ? "فعّال" : "موقوف"}</Badge> : "فعّال"}
+                    </label>
+                  </Td>
+                  <Td>
+                    {edit && (
+                      <ActionForm id={f} action={saveLeaveTypeAction} resetOnSuccess={!lt}>
+                        <input type="hidden" name="id" value={lt?.id ?? ""} />
+                        <SubmitButton variant={lt ? "secondary" : "primary"}>{lt ? "حفظ" : "إضافة"}</SubmitButton>
+                      </ActionForm>
+                    )}
+                  </Td>
+                  <EdgeCell tone={!lt ? "amber" : lt.active ? "green" : "gray"} />
+                </tr>
+              );
+            })}
+          </Table>
           <p className="mt-3 text-xs text-gray-500">السنوية حسب نظام العمل: 21 يوماً، و30 بعد خمس سنوات. غير المدفوعة تُخصم من الراتب في المسير.</p>
         </Card>
       </div>

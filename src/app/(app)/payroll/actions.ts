@@ -20,8 +20,10 @@ import {
   revertAdvance,
   revertPayrollPayment,
   revertPayrollRun,
+  setPayrollLineExcluded,
 } from "@/lib/payroll";
 import type { FormState } from "@/components/action-form";
+import type { PanelResult } from "@/components/record-panel";
 
 const refresh = (id?: number) => {
   revalidatePath("/payroll");
@@ -70,6 +72,29 @@ export async function adjustLines(runId: number, rows: SheetRow[]) {
   });
   refresh(runId);
   return result;
+}
+
+/** نافذة «تعديل» سطر موظف في المسودة: الغياب والإضافات والخصومات وقسط السلفة والملاحظة. */
+export async function saveLinePanel(runId: number, employeeId: number, fd: FormData): Promise<PanelResult> {
+  await requirePermission("payroll", "update");
+  const n = (k: string) => {
+    const v = String(fd.get(k) ?? "").trim();
+    return v === "" ? 0 : Number(v);
+  };
+  try {
+    await adjustPayrollLines(db, runId, [
+      { employeeId, absenceDays: n("absenceDays"), additions: n("additions"), deductions: n("deductions"), advanceDeduction: n("advanceDeduction"), notes: String(fd.get("notes") ?? "").trim() },
+    ]);
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+  refresh(runId);
+  return { ok: "حُفظ سطر الموظف وأُعيد حساب صافيه", id: runId, label: "" };
+}
+
+export async function excludeLine(runId: number, employeeId: number, excluded: boolean): Promise<FormState> {
+  await requirePermission("payroll", "update");
+  return done(() => setPayrollLineExcluded(db, runId, employeeId, excluded), excluded ? "حُذف الموظف من هذا المسير، و«تحديث المسير» لا يعيده" : "أُرجع الموظف للمسير", runId);
 }
 
 export async function refreshRun(id: number): Promise<FormState> {
@@ -130,6 +155,26 @@ export async function saveAdvances(rows: SheetRow[]) {
   });
   refresh();
   return result;
+}
+
+/** نافذة «+ سلفة» لموظف أو عدة موظفين بالمبلغ والقسط نفسه، كلها أو لا شيء (طلب أحمد 2026-11-30). */
+export async function saveAdvancePanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("payroll", "create");
+  const s = (k: string) => String(fd.get(k) ?? "").trim();
+  const list = [...new Set(s("employeeIds").split(",").map(Number).filter((n) => n > 0))];
+  if (!list.length) return { error: "اختر موظفاً واحداً على الأقل" };
+  const amount = Number(s("amount"));
+  if (!(amount > 0)) return { error: "المبلغ إلزامي وأكبر من صفر" };
+  try {
+    await db.transaction(async (tx) => {
+      for (const employeeId of list)
+        await createAdvance(tx, { employeeId, advanceDate: s("date") || todayRiyadh(), amount, installment: s("installment") ? Number(s("installment")) : null, notes: s("notes") || null, userId: user.id });
+    });
+  } catch (err) {
+    return { error: `${errorMessage(err)}. لم يُحفظ شيء` };
+  }
+  refresh();
+  return { ok: list.length === 1 ? "حُفظت السلفة مسودة، اصرفها من القائمة" : `حُفظت ${list.length} سلف مسودات، اصرفها من القائمة`, id: list[0], label: "السلفة" };
 }
 
 export async function payAdvanceAction(id: number, _: FormState, fd: FormData): Promise<FormState> {
