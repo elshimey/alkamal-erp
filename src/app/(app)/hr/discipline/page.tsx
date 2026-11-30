@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { fmtDate } from "@/lib/format";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -15,13 +14,15 @@ import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection"
 import { DocToolbar } from "@/components/doc-toolbar";
 import { bulkHrActions, hrActionStep, saveHrActionRows } from "../actions";
 import { EntryPanel, fmt, HrTabs, Kpis } from "../ui";
+import { HrActionPanel, HrAddBar } from "../panels";
+import { EdgeCell, NumDateCell } from "@/components/desk-list";
 
 const BASE = "/hr/discipline";
 const BULK_FORM = "bulk-hr-actions";
 const STATUSES = Object.fromEntries(Object.entries(HR_ACTION_STATUS).map(([k, v]) => [k, v.label]));
 type Kind = keyof typeof HR_ACTION_KIND;
 
-export default async function DisciplinePage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string }> }) {
+export default async function DisciplinePage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string; new?: string; view?: string }> }) {
   const user = await requirePermission("hr_actions", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -45,6 +46,8 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
   const canCancel = can(user.perms, "hr_actions", "revert");
   const drafts = list.filter((x) => x.a.status === "draft");
   const sum = (k: Kind) => month.filter((x) => x.a.kind === k).reduce((t, x) => t + Number(x.a.amount), 0);
+  const canCreate = can(user.perms, "hr_actions", "create");
+  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
   const selectable = canApprove || canCancel ? list.filter((x) => x.a.status !== "cancelled" && !(x.a.payrollRunId && x.runStatus !== "draft")) : [];
 
   return (
@@ -52,7 +55,10 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
       <PageHeader
         title="الموارد البشرية"
         description={`الإنذار يخصم ${settings.warningPoints} نقطة من تقييم الشهر (تُعدّل لكل إنذار). الجزاء يُخصم من الراتب ويُحتجز في حساب 2116 لصالح العمال كما يشترط نظام العمل، والحافز يضاف للراتب. كلاهما يدخل مسير شهره تلقائياً بعد الاعتماد.`}
-      />
+      >
+        <HrAddBar base={BASE} label="إنذار أو جزاء أو حافز" view={view} canCreate={canCreate} />
+      </PageHeader>
+      {sp.new === "1" && canCreate && <HrActionPanel closeHref={BASE} kind={sp.kind} />}
       <HrTabs active="actions" />
       <Kpis
         items={[
@@ -63,8 +69,8 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
         ]}
       />
 
-      {can(user.perms, "hr_actions", "create") && (
-        <EntryPanel icon="alert" title="تسجيل إنذارات وجزاءات وحوافز" hint="عدة موظفين معاً، أو الصق من Excel">
+      {view === "sheet" && (
+        <EntryPanel open icon="alert" title="إنذارات وجزاءات وحوافز (الورقة)" hint="صف لكل مستند: اكتب أو الصق من Excel أو ارفع ملفاً">
           <SheetEditor
             templateName="الإنذارات والجزاءات والحوافز"
             action={saveHrActionRows}
@@ -116,13 +122,12 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
         </ActionForm>
       )}
 
-      <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "التاريخ", "الموظف", "النوع", "السبب", "الأثر", "المسير", "الحالة", ""]}>
+      <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "الموظف", "النوع", "السبب", "الأثر", "المسير", "الحالة", "", ""]}>
         {list.length === 0 && <EmptyRow cols={10}>{filter.q || filter.status || filter.kind || filter.employeeId ? "لا توجد مستندات بهذه الشروط" : "لا توجد إنذارات ولا جزاءات ولا حوافز بعد"}</EmptyRow>}
         {list.map(({ a, employee, run, runStatus }) => (
           <tr key={a.id} className="transition hover:bg-brand-50/40">
             <Td>{selectable.some((x) => x.a.id === a.id) && <RowCheck form={BULK_FORM} id={a.id} amount={a.amount} />}</Td>
-            <Td className="ltr-nums font-medium whitespace-nowrap text-brand-700">{a.number}</Td>
-            <Td className="ltr-nums whitespace-nowrap">{fmtDate(a.actionDate)}</Td>
+            <NumDateCell number={a.number} date={a.actionDate} />
             <Td className="font-medium">{employee}</Td>
             <Td>
               <Badge tone={HR_ACTION_KIND[a.kind].tone}>{HR_ACTION_KIND[a.kind].label}</Badge>
@@ -162,6 +167,7 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
                 )}
               </div>
             </Td>
+            <EdgeCell tone={HR_ACTION_STATUS[a.status].tone} />
           </tr>
         ))}
       </Table>

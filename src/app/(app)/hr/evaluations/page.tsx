@@ -11,10 +11,12 @@ import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } fr
 import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection";
 import { bulkEvaluations, promoteAction, saveEvaluationsAction } from "../actions";
 import { fmt, HrTabs, Kpis } from "../ui";
+import { EvaluationPanel } from "../panels";
+import { AddMenu } from "@/components/add-menu";
 
 const BULK_FORM = "bulk-evaluations";
 
-export default async function EvaluationsPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function EvaluationsPage({ searchParams }: { searchParams: Promise<{ month?: string; new?: string }> }) {
   const user = await requirePermission("evaluations", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -32,7 +34,10 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
       <PageHeader
         title="الموارد البشرية"
         description={`كل معيار من 0 إلى 10 بوزنه، والدرجة من 100. يُخصم عن كل إنذار معتمد نقاطه${settings.violationsAsWarnings ? `، وعن كل مخالفة مرورية للسائق ${settings.warningPoints} نقطة` : ""}. الترقية تظهر مستحقة بعد ${settings.promotionMonths} أشهر متتالية بدرجة ${settings.promotionScore} فأعلى.`}
-      />
+      >
+        {canEdit && criteria.length > 0 && <AddMenu main={{ href: `/hr/evaluations?month=${month}&new=1`, label: "تقييم لعدة موظفين" }} more={[]} />}
+      </PageHeader>
+      {sp.new === "1" && canEdit && <EvaluationPanel closeHref={`/hr/evaluations?month=${month}`} month={month} />}
       <HrTabs active="evaluations" />
       <Kpis
         items={[

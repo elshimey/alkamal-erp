@@ -6,10 +6,12 @@ import { can } from "@/lib/permissions";
 import { statementDetail } from "@/lib/fuel-cards";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, EmptyRow, PageHeader, Table, Td } from "@/components/ui";
-import { autoMatchAction, deleteStatementAction, matchAction, postExpenseAction, statusAction, unpostAction } from "../actions";
+import { addLinesAction, autoMatchAction, deleteLineAction, deleteStatementAction, matchAction, postExpenseAction, statusAction, unpostAction } from "../actions";
+import { SheetEditor } from "@/components/sheet-editor";
+import { ActionButton } from "@/components/actions-menu";
 import { fmt, fmtDate } from "@/lib/format";
 
-export default async function StatementPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function StatementPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ lines?: string }> }) {
   const user = await requirePermission("fuel_cards", "view");
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
@@ -20,6 +22,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   const canUpdate = open && can(user.perms, "fuel_cards", "update");
   const canPost = open && can(user.perms, "fuel_cards", "approve");
   const canRevert = open && can(user.perms, "fuel_cards", "revert");
+  const showSheet = canUpdate && ((await searchParams).lines === "1" || lines.length === 0);
   const closingDiff = st.closingBalance == null ? null : Math.round((Number(st.closingBalance) - summary.ledgerBalance) * 100) / 100;
 
   return (
@@ -60,6 +63,32 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
           الرصيد الختامي في الكشف <b className="ltr-nums">{fmt(st.closingBalance!)}</b>
           {closingDiff === 0 ? " يساوي رصيد حساب بطاقات الوقود في الدفاتر." : <> ويختلف عن رصيد الدفاتر بمبلغ <b className="ltr-nums">{fmt(closingDiff)}</b>؛ راجع التعبئات غير المسجلة وشحنات الرصيد.</>}
         </p>
+      )}
+
+      {canUpdate && (
+        <details open={showSheet} className="group mb-6 rounded-2xl border border-black/[0.06] bg-white shadow-sm print:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5">
+            <span className="font-semibold text-brand-900">إضافة سطور للكشف</span>
+            <span className="text-xs text-gray-500">نزّل القالب واملأه، ثم «استيراد ملف» (Excel أو CSV) أو الصق من Excel، وراجع السطور وعدّلها قبل «حفظ الكل». «تراجع خطوة» يلغي آخر تعديل.</span>
+            <span className="ms-auto text-xs text-gray-500 group-open:hidden">فتح</span>
+          </summary>
+          <div className="border-t border-gray-100 px-5 py-4">
+            <SheetEditor
+              templateName={`كشف وقود ${st.number}`}
+              action={addLinesAction.bind(null, id)}
+              initialRows={5}
+              columns={[
+                { key: "date", label: "التاريخ", type: "date", required: true },
+                { key: "plate", label: "رقم اللوحة", width: "9rem" },
+                { key: "station", label: "المحطة", width: "11rem" },
+                { key: "reference", label: "المرجع", ltr: true, width: "8rem" },
+                { key: "liters", label: "اللترات", type: "number", width: "6rem" },
+                { key: "amount", label: "المبلغ شامل الضريبة", type: "number", required: true, width: "9rem" },
+              ]}
+            />
+            <p className="mt-2 text-xs text-gray-500">يُطابق كل سطر جديد تلقائياً مع تعبئات «بطاقة وقود» في الشحنات. السطر الخاطئ بعد الحفظ يُحذف من الجدول تحت ثم يُدخل مصححاً.</p>
+          </div>
+        </details>
       )}
 
       <h2 className="mb-3 font-semibold text-brand-900">سطور الكشف</h2>
@@ -125,6 +154,12 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
                           قيد ديزل على المركبة
                         </SubmitButton>
                       </ActionForm>
+                    )}
+                    {canUpdate && !entry && (
+                      <ActionButton
+                        className="rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                        item={{ label: "حذف السطر", danger: true, action: deleteLineAction.bind(null, id, l.id), confirm: { title: `حذف السطر ${l.lineNo} من الكشف؟`, text: "أدخله مصححاً من «إضافة سطور للكشف».", submit: "حذف السطر" } }}
+                      />
                     )}
                     {canRevert && entry && (
                       <ActionForm action={unpostAction.bind(null, id, l.id)}>

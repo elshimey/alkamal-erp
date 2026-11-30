@@ -333,14 +333,15 @@ type LineRow = typeof s.payrollLines.$inferSelect;
 type Adjust = Pick<LineRow, "absenceDays" | "additions" | "deductions" | "advanceDeduction" | "notes">;
 
 /** يبني سطور المسير من بيانات الموظفين والعمولات والسلف، مع الإبقاء على التعديلات اليدوية. */
-async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number, Adjust>) {
+async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number, Adjust>, excluded: number[] = []) {
   const { start, end } = monthRange(month);
-  const emps = await tx
+  const out = new Set(excluded);
+  const emps = (await tx
     .select({ e: s.employees, driverId: s.drivers.id })
     .from(s.employees)
     .leftJoin(s.drivers, eq(s.drivers.employeeId, s.employees.id))
     .where(and(inArray(s.employees.status, ["active", "on_leave"]), or(isNull(s.employees.hireDate), lte(s.employees.hireDate, end))))
-    .orderBy(asc(s.employees.nameAr));
+    .orderBy(asc(s.employees.nameAr))).filter((x) => !out.has(x.e.id));
   const ids = emps.map((x) => x.e.id);
   const commissions = await commissionsFor(tx, emps.map((x) => x.e.payableAccountId).filter((v): v is number => v != null), start, end);
   const advances = await advanceDue(tx, ids);
@@ -410,7 +411,25 @@ export async function refreshPayrollRun(db: Db, runId: number) {
     const run = await lockRun(tx, runId);
     if (run.status !== "draft") throw new Error("التحديث متاح للمسودة فقط");
     const lines = await tx.select().from(s.payrollLines).where(eq(s.payrollLines.runId, runId));
-    await buildLines(tx, runId, run.month, new Map(lines.map((l) => [l.employeeId, l])));
+    await buildLines(tx, runId, run.month, new Map(lines.map((l) => [l.employeeId, l])), run.excludedEmployeeIds);
+  });
+}
+
+/**
+ * حذف موظف من مسودة المسير أو إرجاعه (طلب أحمد 2026-11-30): المحذوف لا يعيده «تحديث المسير»،
+ * وتُفك عنه مخالفاته وجزاءاته المحجوزة فتنتظر مسيراً آخر. تعديلات باقي الموظفين تبقى.
+ */
+export async function setPayrollLineExcluded(db: Db, runId: number, employeeId: number, excluded: boolean) {
+  return db.transaction(async (tx) => {
+    const run = await lockRun(tx, runId);
+    if (run.status !== "draft") throw new Error("المسير معتمد؛ أرجعه لمسودة أولاً");
+    const list = new Set(run.excludedEmployeeIds);
+    if (excluded) list.add(employeeId);
+    else list.delete(employeeId);
+    const next = [...list];
+    await tx.update(s.payrollRuns).set({ excludedEmployeeIds: next }).where(eq(s.payrollRuns.id, runId));
+    const lines = await tx.select().from(s.payrollLines).where(eq(s.payrollLines.runId, runId));
+    await buildLines(tx, runId, run.month, new Map(lines.map((l) => [l.employeeId, l])), next);
   });
 }
 
@@ -448,7 +467,7 @@ export async function adjustPayrollLines(db: Db, runId: number, rows: PayrollAdj
         notes: r.notes !== undefined && r.notes !== null ? r.notes || null : cur.notes,
       });
     }
-    await buildLines(tx, runId, run.month, keep);
+    await buildLines(tx, runId, run.month, keep, run.excludedEmployeeIds);
   });
 }
 

@@ -1,4 +1,4 @@
-import { asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
@@ -11,12 +11,21 @@ import { SheetEditor } from "@/components/sheet-editor";
 import { Badge, Card, EmptyRow, Input, PageHeader, Table, Td } from "@/components/ui";
 import { PayrollTabs } from "../tabs";
 import { deleteAdvanceAction, payAdvanceAction, revertAdvanceAction, saveAdvances } from "../actions";
-import { fmt, fmtDate } from "@/lib/format";
+import { fmt } from "@/lib/format";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
+import { AdvancePanel, HrAddBar } from "../../hr/panels";
+import { EdgeCell, NumDateCell } from "@/components/desk-list";
+import Link from "next/link";
 
-export default async function AdvancesPage() {
+const BASE = "/payroll/advances";
+
+export default async function AdvancesPage({ searchParams }: { searchParams: Promise<{ new?: string; view?: string; employee?: string }> }) {
   const user = await requirePermission("payroll", "view");
+  const sp = await searchParams;
+  const employeeId = Number(sp.employee) || 0;
+  const canCreate = can(user.perms, "payroll", "create");
+  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
   const [employees, cashes, list] = await Promise.all([
     db.select({ id: s.employees.id, name: s.employees.nameAr }).from(s.employees).where(ne(s.employees.status, "terminated")).orderBy(asc(s.employees.nameAr)),
     cashAccounts(db),
@@ -25,6 +34,7 @@ export default async function AdvancesPage() {
       .from(s.employeeAdvances)
       .innerJoin(s.employees, eq(s.employees.id, s.employeeAdvances.employeeId))
       .leftJoin(s.accounts, eq(s.accounts.id, s.employeeAdvances.cashAccountId))
+      .where(employeeId ? and(eq(s.employeeAdvances.employeeId, employeeId)) : undefined)
       .orderBy(desc(s.employeeAdvances.advanceDate), desc(s.employeeAdvances.id))
       .limit(300),
   ]);
@@ -37,13 +47,25 @@ export default async function AdvancesPage() {
         title="الرواتب"
         description="السلفة (ومنها مقدم العمولة للسائق) تُصرف من صندوق أو بنك على حساب سلف الموظفين، ويُستقطع قسطها تلقائياً في مسير كل شهر حتى تُسدد."
       >
-        <div className="rounded-2xl bg-white px-4 py-3 text-sm shadow-sm">
-          المتبقي على الموظفين: <span className="ltr-nums font-semibold text-brand-900">{fmt(outstanding)}</span> ر.س
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="rounded-2xl bg-white px-4 py-3 text-sm shadow-sm">
+            المتبقي على {employeeId ? (list[0]?.name ?? "الموظف") : "الموظفين"}: <span className="ltr-nums font-semibold text-brand-900">{fmt(outstanding)}</span> ر.س
+          </div>
+          <HrAddBar base={BASE} label="سلفة" view={view} canCreate={canCreate} />
         </div>
       </PageHeader>
+      {sp.new === "1" && canCreate && <AdvancePanel closeHref={BASE} />}
       <PayrollTabs active="advances" />
-      {can(user.perms, "payroll", "create") && (
-        <Card title="تسجيل سلف" className="mb-6">
+      {employeeId > 0 && (
+        <p className="mb-4 text-sm text-gray-600">
+          سلف {list[0]?.name ?? "الموظف"} فقط.{" "}
+          <Link href={BASE} className="text-brand-700 underline">
+            كل السلف
+          </Link>
+        </p>
+      )}
+      {view === "sheet" && (
+        <Card title="تسجيل سلف (الورقة)" className="mb-6">
           <SheetEditor
             templateName="السلف"
             action={saveAdvances}
@@ -58,12 +80,11 @@ export default async function AdvancesPage() {
           />
         </Card>
       )}
-      <Table head={["الرقم", "التاريخ", "الموظف", "المبلغ", "القسط", "المسدد", "المتبقي", "الحالة", ""]}>
+      <Table head={["الرقم", "الموظف", "المبلغ", "القسط", "المسدد", "المتبقي", "الحالة", "", ""]}>
         {list.length === 0 && <EmptyRow cols={9}>لا توجد سلف</EmptyRow>}
         {list.map(({ a, name, cash }) => (
           <tr key={a.id}>
-            <Td className="ltr-nums font-medium whitespace-nowrap">{a.number}</Td>
-            <Td className="ltr-nums whitespace-nowrap">{fmtDate(a.advanceDate)}</Td>
+            <NumDateCell number={a.number} date={a.advanceDate} />
             <Td className="font-medium">
               {name}
               {a.notes && <div className="text-xs font-normal text-gray-500">{a.notes}</div>}
@@ -97,6 +118,7 @@ export default async function AdvancesPage() {
                 )}
               </div>
             </Td>
+            <EdgeCell tone={ADVANCE_STATUS[a.status].tone} />
           </tr>
         ))}
       </Table>

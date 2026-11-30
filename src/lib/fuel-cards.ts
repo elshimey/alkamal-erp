@@ -30,28 +30,62 @@ export async function createStatement(
   return db.transaction(async (tx) => {
     if (input.periodTo < input.periodFrom) throw new Error("نهاية الفترة قبل بدايتها");
     if (!input.lines.length) throw new Error("الصق سطور الكشف أولاً");
-    const vehicles = await tx.select({ id: s.vehicles.id, plate: s.vehicles.plate }).from(s.vehicles);
     const number = await nextDocumentNumber(tx, "fuel_statement", "FC", Number(input.periodTo.slice(0, 4)));
     const [st] = await tx
       .insert(s.fuelCardStatements)
       .values({ number, providerId: input.providerId ?? null, periodFrom: input.periodFrom, periodTo: input.periodTo, closingBalance: input.closingBalance == null ? null : String(input.closingBalance), notes: input.notes || null, createdBy: input.userId ?? null })
       .returning();
-    await tx.insert(s.fuelCardLines).values(
-      input.lines.map((l, i) => ({
-        statementId: st.id,
-        lineNo: i + 1,
-        txnDate: l.date,
-        plate: l.plate?.trim() || null,
-        vehicleId: matchPlate(vehicles, l.plate),
-        station: l.station?.trim() || null,
-        reference: l.reference?.trim() || null,
-        liters: l.liters == null ? null : String(l.liters),
-        amount: String(l.amount),
-      })),
-    );
+    await insertLines(tx as unknown as Db, st.id, input.lines, 0);
     await autoMatchTx(tx as unknown as Db, st.id);
     return st;
   });
+}
+
+/** سطور الكشف بأرقامها التالية، واللوحة تُربط بمركبتها (مقارنة دون مسافات). */
+async function insertLines(db: Db, statementId: number, lines: StatementLineInput[], after: number) {
+  if (!lines.length) return;
+  const vehicles = await db.select({ id: s.vehicles.id, plate: s.vehicles.plate }).from(s.vehicles);
+  await db.insert(s.fuelCardLines).values(
+    lines.map((l, i) => ({
+      statementId,
+      lineNo: after + i + 1,
+      txnDate: l.date,
+      plate: l.plate?.trim() || null,
+      vehicleId: matchPlate(vehicles, l.plate),
+      station: l.station?.trim() || null,
+      reference: l.reference?.trim() || null,
+      liters: l.liters == null ? null : String(l.liters),
+      amount: String(l.amount),
+    })),
+  );
+}
+
+/**
+ * إضافة سطور لكشف مفتوح من شيته (رفع ملف Excel أو لصق أو كتابة، ومراجعتها قبل الحفظ؛ طلب أحمد 2026-11-30)،
+ * ثم مطابقة تلقائية للجديد. التاريخ خارج فترة الكشف بأكثر من 3 أيام يُرفض.
+ */
+export async function addStatementLines(db: Db, statementId: number, lines: StatementLineInput[]) {
+  return db.transaction(async (tx) => {
+    const [st] = await tx.select().from(s.fuelCardStatements).where(eq(s.fuelCardStatements.id, statementId)).for("update");
+    if (!st) throw new Error("الكشف غير موجود");
+    if (st.status === "reconciled") throw new Error("الكشف مُطابق ومقفل؛ أعد فتحه أولاً");
+    for (const l of lines) {
+      if (!(l.amount > 0)) throw new Error("المبلغ يجب أن يكون أكبر من صفر");
+      if (l.date < addDays(st.periodFrom, -3) || l.date > addDays(st.periodTo, 3)) throw new Error(`التاريخ ${l.date} خارج فترة الكشف (${st.periodFrom} إلى ${st.periodTo})`);
+    }
+    const [{ n }] = await tx.select({ n: sql<number>`coalesce(max(${s.fuelCardLines.lineNo}), 0)::int` }).from(s.fuelCardLines).where(eq(s.fuelCardLines.statementId, statementId));
+    await insertLines(tx as unknown as Db, statementId, lines, n);
+    return autoMatchTx(tx as unknown as Db, statementId);
+  });
+}
+
+/** حذف سطر من كشف مفتوح (لم يُطابق ولم يُقيد) لتصحيحه وإدخاله من جديد. */
+export async function deleteStatementLine(db: Db, lineId: number) {
+  const [l] = await db.select().from(s.fuelCardLines).where(eq(s.fuelCardLines.id, lineId));
+  if (!l) throw new Error("السطر غير موجود");
+  await assertOpen(db, l.statementId);
+  if (l.journalEntryId) throw new Error("السطر قُيد مصروفاً؛ احذف قيده أولاً");
+  await db.delete(s.fuelCardLines).where(eq(s.fuelCardLines.id, lineId));
 }
 
 /** تعبئات البطاقة المسجلة في الفترة (الشامل = المبلغ + الضريبة بالريال). */
