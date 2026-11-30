@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { EdgeCell, StatusTabs } from "@/components/desk-list";
+import { fmtDate } from "@/lib/format";
 import { PaymentsTabs } from "../tabs";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
@@ -73,18 +75,10 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
         )}
       </PageHeader>
       <PaymentsTabs active="review" />
-      <nav className="mb-4 flex flex-wrap gap-2 text-sm" aria-label="الأقسام">
-        {(Object.keys(TABS) as Tab[]).map((t) => (
-          <Link
-            key={t}
-            href={href(t)}
-            aria-current={t === tab ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 ${t === tab ? "border-brand-600 bg-brand-50 font-semibold text-brand-900" : "border-gray-200 bg-white text-gray-600 hover:bg-gray-50"}`}
-          >
-            {TABS[t]} <span className="ltr-nums">({counts[t]})</span>
-          </Link>
-        ))}
-      </nav>
+      <StatusTabs
+        label="الأقسام"
+        tabs={(Object.keys(TABS) as Tab[]).map((k) => ({ key: k, label: TABS[k], count: counts[k], attn: counts[k] > 0, href: href(k), active: k === tab }))}
+      />
 
       {tab === "charges" && (
         <Card>
@@ -96,7 +90,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
               </Link>
             </p>
           )}
-          <Table head={["الشحنة / الفاتورة", "التاريخ", "العميل", "السائق والمركبة", "المسار", "البند", "المستفيد", "المبلغ", "الحالة", ""]}>
+          <Table head={["الشحنة / الفاتورة", "التاريخ", "العميل", "السائق والمركبة", "المسار", "البند", "المستفيد", "المبلغ", "الحالة", "", ""]}>
             {charges.length === 0 && <EmptyRow cols={10}>لا توجد مصاريف على العميل تنتظر الاعتماد أو السداد</EmptyRow>}
             {charges.map((c) => (
               <tr key={c.id} className="border-t border-gray-100">
@@ -158,6 +152,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
                   {c.approved && canPay && payButton("charge", c.id, `سداد ${c.type} – ${c.waybill ?? c.invoice}`)}
                   </div>
                 </Td>
+                <EdgeCell tone={c.approved ? "blue" : "amber"} />
               </tr>
             ))}
           </Table>
@@ -166,7 +161,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
 
       {tab === "expenses" && (
         <Card>
-          <Table head={["المصروف", "التاريخ", "البيان", "الحساب", "السائق والمركبة", "الشحنة", "المستفيد", "المبلغ", "الحالة", ""]}>
+          <Table head={["المصروف", "التاريخ", "البيان", "الحساب", "السائق والمركبة", "الشحنة", "المستفيد", "المبلغ", "الحالة", "", ""]}>
             {expenses.length === 0 && <EmptyRow cols={10}>لا توجد مصروفات «لم يُدفع بعد» تنتظر الاعتماد أو السداد</EmptyRow>}
             {expenses.map((e) => (
               <tr key={e.id} className="border-t border-gray-100">
@@ -212,6 +207,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
                   {e.approved && canPay && payButton("expense", e.id, `سداد المصروف ${e.number}`)}
                   </div>
                 </Td>
+                <EdgeCell tone={e.approved ? "blue" : "amber"} />
               </tr>
             ))}
           </Table>
@@ -227,7 +223,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
 
       {tab === "custody" && (
         <Card>
-          <Table head={["الشحنة", "التاريخ", "السائق", "المركبة", "المسار", "عهدة الرحلة", ""]}>
+          <Table head={["الشحنة", "التاريخ", "السائق", "المركبة", "المسار", "عهدة الرحلة", "", ""]}>
             {custody.length === 0 && <EmptyRow cols={7}>كل عهد الرحلات المرسلة صُرفت</EmptyRow>}
             {custody.map((w) => (
               <tr key={w.id} className="border-t border-gray-100">
@@ -236,7 +232,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
                     {w.number}
                   </Link>
                 </Td>
-                <Td className="ltr-nums">{w.date}</Td>
+                <Td className="ltr-nums">{fmtDate(w.date)}</Td>
                 <Td>{w.driver ?? "—"}</Td>
                 <Td>{w.vehicle ?? "—"}</Td>
                 <Td>{w.route ?? "—"}</Td>
@@ -252,6 +248,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
                     </DialogButton>
                   )}
                 </Td>
+                <EdgeCell tone="amber" />
               </tr>
             ))}
           </Table>

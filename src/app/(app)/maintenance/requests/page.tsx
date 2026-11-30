@@ -16,9 +16,15 @@ import { DocToolbar } from "@/components/doc-toolbar";
 import { Icon } from "@/components/icons";
 import { AddModeBar, ListActions } from "@/components/list-actions";
 import { BreakdownRequestDocument } from "@/components/maintenance-document";
-import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection";
+import { RowCheck, SelectAll, SelectionGate, SelectionTotal } from "@/components/row-selection";
+import type { MenuItem } from "@/components/actions-menu";
+import { ClickRow } from "@/components/click-row";
+import { DeskDrawer } from "@/components/desk-drawer";
+import { BulkBar, EdgeCell, NextStepCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
+import { DocCard, DocCards, Plate, SheetFacts, sheetBtn, sheetPrimary } from "@/components/doc-card";
+import { MobileSheet } from "@/components/mobile-sheet";
 import { SheetEditor } from "@/components/sheet-editor";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyRow, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { RequestPanel } from "../request-panel";
 import { MaintenanceTabs } from "../tabs";
 import { approveRequest, bulkRequests, rejectRequest, reviewRequest, saveRequests } from "../actions";
@@ -60,9 +66,77 @@ export default async function BreakdownRequestsPage({ searchParams }: { searchPa
   const canApprove = can(user.perms, "maintenance", "approve");
   const actionable = (st: BreakdownStatus, hasOrder: boolean) => (st === "pending_supervisor" && canReview) || (st === "pending_approval" && canApprove) || (st === "approved" && !hasOrder && canCreate);
   const selectable = list.filter(({ r, order }) => actionable(r.status, !!order?.id));
-  const waiting = list.filter(({ r }) => r.status === "pending_supervisor" || r.status === "pending_approval").length;
   const urgent = list.filter(({ r }) => r.priority === "urgent" && !["completed", "rejected"].includes(r.status)).length;
 
+  const counts = new Map<string, number>();
+  // العدادات من القائمة دون فلتر الحالة، فتبقى أرقام التبويبات ثابتة عند التنقل بينها
+  for (const { r } of filter.status ? await listRequests(db, { ...filter, status: undefined }) : list) counts.set(r.status, (counts.get(r.status) ?? 0) + 1);
+  const empty = filter.q || filter.status || filter.from || filter.vehicleId ? "لا توجد بلاغات بهذه الشروط" : "لا توجد بلاغات أعطال بعد";
+  const nextLabel = (st: BreakdownStatus, hasOrder: boolean) =>
+    st === "pending_supervisor" && canReview ? "راجعه" : st === "pending_approval" && canApprove ? "اعتمده" : st === "approved" && !hasOrder && canCreate ? "أنشئ أمر صيانة" : null;
+  type R = (typeof list)[number]["r"];
+  const rowNext = (r: R, hasOrder: boolean, open: string): { item?: MenuItem; label?: string; go?: boolean; note?: string; href?: string } => {
+    if (r.status === "pending_supervisor") return canReview ? { href: open, label: "راجعه", go: true } : { note: "بانتظار المشرف" };
+    if (r.status === "pending_approval")
+      return canApprove ? { item: { label: "اعتمده", action: approveRequest.bind(null, r.id), confirm: { title: `اعتماد البلاغ ${r.number}`, text: "يصبح البلاغ معتمداً جاهزاً لأمر صيانة.", submit: "اعتماد" } }, go: true } : { note: "بانتظار الاعتماد" };
+    if (r.status === "approved" && !hasOrder) return canCreate ? { href: `/maintenance?new=1&vehicle=${r.vehicleId}&request=${r.id}`, label: "أنشئ أمر صيانة", go: true } : { note: "معتمد" };
+    if (r.status === "rejected") return { note: "مرفوض" };
+    return { note: r.status === "completed" ? "اكتمل" : "في الورشة" };
+  };
+  const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
+  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+  const docHeader = openDoc && (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-display text-lg font-semibold text-brand-900">
+          بلاغ عطل <span className="ltr-nums">{openDoc.r.number}</span>
+        </span>
+        <Badge tone={BREAKDOWN_STATUS[openDoc.r.status].tone}>{BREAKDOWN_STATUS[openDoc.r.status].label}</Badge>
+      </div>
+      <p className="mt-0.5 line-clamp-1 text-sm text-gray-600">{openDoc.r.description}</p>
+    </>
+  );
+  const docFacts = openDoc && (
+    <SheetFacts
+      items={[
+        ["التاريخ", <span key="d" className="ltr-nums">{fmtDate(openDoc.r.reportDate)}</span>],
+        ["الأولوية", PRIORITIES[openDoc.r.priority].label],
+        ["التكلفة التقديرية", openDoc.r.estimatedCost != null ? <span key="c" className="ltr-nums">{fmt(openDoc.r.estimatedCost)} SAR</span> : "—"],
+        ["أمر الصيانة", openDoc.order?.id ? <Link key="o" href={`/maintenance?open=${openDoc.order.id}`} className="ltr-nums text-brand-700 underline">{openDoc.order.number}</Link> : "—"],
+      ]}
+    />
+  );
+  const docActions = (btn: string, primary: string) =>
+    openDoc && (
+      <>
+        {openDoc.r.status === "pending_supervisor" && canReview && (
+          <ActionForm action={reviewRequest.bind(null, openDoc.r.id)} resetOnSuccess={false} className="flex items-center gap-2">
+            <Input name="estimatedCost" type="number" min={0} placeholder="التكلفة التقديرية" defaultValue={openDoc.r.estimatedCost ?? ""} className="w-36" />
+            <SubmitButton className={primary}>مراجعة المشرف</SubmitButton>
+          </ActionForm>
+        )}
+        {openDoc.r.status === "pending_approval" && canApprove && (
+          <ActionForm action={approveRequest.bind(null, openDoc.r.id)} resetOnSuccess={false}>
+            <SubmitButton className={primary}>اعتماد المدير</SubmitButton>
+          </ActionForm>
+        )}
+        {openDoc.r.status === "approved" && !openDoc.order?.id && canCreate && (
+          <Link href={`/maintenance?new=1&vehicle=${openDoc.r.vehicleId}&request=${openDoc.r.id}`} className={primary}>
+            إنشاء أمر صيانة
+          </Link>
+        )}
+        <Link href={`/print/breakdowns?ids=${openDoc.r.id}`} target="_blank" className={btn}>
+          <Icon name="printer" className="size-4" />
+          طباعة
+        </Link>
+        {["pending_supervisor", "pending_approval", "approved"].includes(openDoc.r.status) && !openDoc.order?.id && canReview && (
+          <ActionForm action={rejectRequest.bind(null, openDoc.r.id)} className="flex items-center gap-2">
+            <Input name="reason" placeholder="سبب الرفض" className="w-36" />
+            <SubmitButton variant="secondary">رفض</SubmitButton>
+          </ActionForm>
+        )}
+      </>
+    );
   const listParams = { ...sp, new: undefined, add: undefined };
   const description = `بلاغ العطل من السائق أو المكتب. يراجعه المشرف ويعتمده إن كانت تكلفته حتى ${BREAKDOWN_APPROVAL_LIMIT.toLocaleString("en")} ر.س، وما فوقها يعتمده المدير، ثم يتحول إلى أمر صيانة.`;
 
@@ -103,18 +177,15 @@ export default async function BreakdownRequestsPage({ searchParams }: { searchPa
       </PageHeader>
       <MaintenanceTabs active="requests" />
 
-      {(waiting > 0 || urgent > 0) && (
-        <div className="mb-4 flex flex-wrap gap-2 text-sm">
-          {waiting > 0 && (
-            <Link href={listHref(BASE, sp, { status: "pending_supervisor", open: undefined })} className="rounded-xl bg-brand-50 px-3 py-2 text-amber-900 hover:bg-brand-100">
-              {waiting} بلاغ بانتظار المراجعة أو الاعتماد
-            </Link>
-          )}
-          {urgent > 0 && <span className="rounded-xl bg-red-50 px-3 py-2 text-red-800">{urgent} بلاغ عاجل لم يكتمل</span>}
-        </div>
-      )}
-
-      <DocToolbar base={BASE} params={sp} statuses={STATUSES} pay={false} views={false} sorts={SORTS} noun="بلاغ" exportName="بلاغات-الأعطال" count={list.length} placeholder="ابحث بالرقم أو اللوحة أو السائق أو العطل" />
+      <StatusTabs
+        label="حالة بلاغات الأعطال"
+        tabs={[
+          { key: "", label: "الكل", count: list.length },
+          ...(Object.keys(BREAKDOWN_STATUS) as BreakdownStatus[]).map((k) => ({ key: k, label: BREAKDOWN_STATUS[k].label, count: counts.get(k) ?? 0, attn: k === "pending_supervisor" || k === "pending_approval" })),
+        ].map((x) => ({ ...x, href: listHref(BASE, sp, { status: x.key || undefined, open: undefined }), active: (sp.status ?? "") === x.key }))}
+        summary={urgent > 0 ? <span className="text-red-700">{urgent} عاجل لم يكتمل</span> : null}
+      />
+      <DocToolbar base={BASE} params={sp} statuses={{}} pay={false} views={false} sorts={SORTS} noun="بلاغ" exportName="بلاغات-الأعطال" count={list.length} placeholder="ابحث بالرقم أو اللوحة أو السائق أو العطل" />
       <form className="mb-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
         {(["q", "period", "status"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
         <Select name="vehicle" defaultValue={filter.vehicleId ?? ""} className="w-36">
@@ -139,118 +210,114 @@ export default async function BreakdownRequestsPage({ searchParams }: { searchPa
         </span>
       </form>
 
+      <div className="md:hidden">
+        <DocCards empty={empty}>
+          {list.map(({ r, plate, driver }) => (
+            <DocCard
+              key={r.id}
+              href={listHref(BASE, sp, { open: String(r.id) })}
+              number={r.number}
+              status={BREAKDOWN_STATUS[r.status]}
+              date={r.reportDate}
+              party={
+                <>
+                  <Plate>{plate}</Plate> {driver}
+                </>
+              }
+              meta={
+                <>
+                  <span className="line-clamp-1">{r.description}</span>
+                  {r.priority === "urgent" && <span className="text-red-700">عاجل</span>}
+                </>
+              }
+              amount={r.estimatedCost != null ? fmt(r.estimatedCost) : null}
+              currency="SAR"
+              next={nextLabel(r.status, false)}
+              active={r.id === openId}
+            />
+          ))}
+        </DocCards>
+      </div>
+      <div className="max-md:hidden">
+        {selectable.length > 0 && (
+          <ActionForm id={BULK_FORM} action={bulkRequests} resetOnSuccess={false}>
+            <input type="hidden" name="op" defaultValue="" />
+            <input type="hidden" name="date" defaultValue={today} />
+            <SelectionGate form={BULK_FORM} empty={null}>
+              <BulkBar>
+                <SelectionTotal form={BULK_FORM} noun="بلاغ" />
+                <span className="mx-1 h-6 w-px bg-white/15" aria-hidden />
+                {canReview && (
+                  <SubmitButton op="review" pendingLabel="جارٍ…" className="!py-1.5">
+                    مراجعة المشرف
+                  </SubmitButton>
+                )}
+                {canApprove && (
+                  <SubmitButton op="approve" variant="secondary" pendingLabel="جارٍ…" className="!py-1.5">
+                    اعتماد المدير
+                  </SubmitButton>
+                )}
+                {canCreate && (
+                  <SubmitButton op="order" variant="secondary" pendingLabel="جارٍ…" className="!py-1.5">
+                    أوامر صيانة للمعتمد (اليوم)
+                  </SubmitButton>
+                )}
+              </BulkBar>
+            </SelectionGate>
+          </ActionForm>
+        )}
+        <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "البلاغ", "المركبة والسائق", "العطل", "التكلفة التقديرية", "الحالة", "الخطوة التالية", ""]}>
+          {list.length === 0 && <EmptyRow cols={8}>{empty}</EmptyRow>}
+          {list.map(({ r, plate, driver, order }) => {
+            const open = listHref(BASE, sp, { open: String(r.id) });
+            return (
+              <ClickRow key={r.id} href={open} className={`transition hover:bg-brand-50/40 ${r.id === openId ? "bg-brand-50/70" : ""}`}>
+                <Td>{actionable(r.status, !!order?.id) && <RowCheck form={BULK_FORM} id={r.id} amount={r.estimatedCost ?? "0"} />}</Td>
+                <NumDateCell number={r.number} date={r.reportDate} href={open} />
+                <Td>
+                  <Plate>{plate}</Plate>
+                  {driver && <Sub>{driver}</Sub>}
+                </Td>
+                <Td>
+                  <span className="line-clamp-2">{r.description}</span>
+                  <Sub>
+                    <Badge tone={PRIORITIES[r.priority].tone}>{PRIORITIES[r.priority].label}</Badge>
+                    {photoOf.has(r.id) && (
+                      <a href={`/files/${photoOf.get(r.id)}`} target="_blank" rel="noreferrer" className="ms-2 font-medium text-brand-700 hover:underline">
+                        📷 صورة السائق
+                      </a>
+                    )}
+                  </Sub>
+                  {r.rejectReason && <Sub className="!text-red-600">سبب الرفض: {r.rejectReason}</Sub>}
+                </Td>
+                <Td className="ltr-nums whitespace-nowrap">{r.estimatedCost != null ? fmt(r.estimatedCost) : "—"}</Td>
+                <StatusCell status={BREAKDOWN_STATUS[r.status]}>
+                  {order?.id && (
+                    <Link href={`/maintenance?open=${order.id}`} className="ltr-nums mt-1 block text-xs text-brand-700 hover:underline">
+                      {order.number} · {MAINTENANCE_STATUS[order.status!].label}
+                    </Link>
+                  )}
+                </StatusCell>
+                <NextStepCell {...rowNext(r, !!order?.id, open)} />
+                <EdgeCell tone={BREAKDOWN_STATUS[r.status].tone} />
+              </ClickRow>
+            );
+          })}
+        </Table>
+      </div>
       {openDoc && (
-        <section className="animate-flyout mb-6 rounded-2xl bg-gray-100/70 shadow-inner">
-          <div className="flex flex-wrap items-center gap-3 rounded-t-2xl border-b border-gray-200 bg-white px-5 py-3">
-            <Link href={listHref(BASE, sp, { open: undefined })} scroll={false} aria-label="إغلاق المعاينة" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100">
-              <Icon name="close" className="size-4" />
-            </Link>
-            <span className="ltr-nums font-display text-lg font-semibold text-brand-900">{openDoc.r.number}</span>
-            <Badge tone={BREAKDOWN_STATUS[openDoc.r.status].tone}>{BREAKDOWN_STATUS[openDoc.r.status].label}</Badge>
-            <div className="ms-auto flex flex-wrap items-center gap-2">
-              <Link href={`/print/breakdowns?ids=${openDoc.r.id}`} target="_blank" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
-                طباعة
-              </Link>
-              {openDoc.r.status === "pending_supervisor" && canReview && (
-                <ActionForm action={reviewRequest.bind(null, openDoc.r.id)} resetOnSuccess={false} className="flex items-center gap-2">
-                  <Input name="estimatedCost" type="number" min={0} placeholder="التكلفة التقديرية" defaultValue={openDoc.r.estimatedCost ?? ""} className="w-36" />
-                  <SubmitButton>مراجعة المشرف</SubmitButton>
-                </ActionForm>
-              )}
-              {openDoc.r.status === "pending_approval" && canApprove && (
-                <ActionForm action={approveRequest.bind(null, openDoc.r.id)} resetOnSuccess={false}>
-                  <SubmitButton>اعتماد المدير</SubmitButton>
-                </ActionForm>
-              )}
-              {openDoc.r.status === "approved" && !openDoc.order?.id && canCreate && (
-                <Link href={`/maintenance?new=1&vehicle=${openDoc.r.vehicleId}&request=${openDoc.r.id}`} className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
-                  إنشاء أمر صيانة
-                </Link>
-              )}
-              {openDoc.order?.id && (
-                <Link href={`/maintenance?open=${openDoc.order.id}`} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
-                  أمر الصيانة <span className="ltr-nums">{openDoc.order.number}</span>
-                </Link>
-              )}
-              {["pending_supervisor", "pending_approval", "approved"].includes(openDoc.r.status) && !openDoc.order?.id && canReview && (
-                <ActionForm action={rejectRequest.bind(null, openDoc.r.id)} className="flex items-center gap-2">
-                  <Input name="reason" placeholder="سبب الرفض" className="w-36" />
-                  <SubmitButton variant="secondary">رفض</SubmitButton>
-                </ActionForm>
-              )}
-            </div>
-          </div>
-          <div className="p-4 sm:p-6">
-            <div className="mx-auto max-w-3xl">
+        <>
+          <MobileSheet closeHref={listHref(BASE, sp, { open: undefined })} label={`معاينة البلاغ ${openDoc.r.number}`} header={docHeader} footer={docActions(sheetBtn, sheetPrimary)}>
+            {docFacts}
+          </MobileSheet>
+          <DeskDrawer closeHref={listHref(BASE, sp, { open: undefined })} label={`معاينة البلاغ ${openDoc.r.number}`} header={docHeader} footer={docActions(drawerBtn, goBtn)}>
+            {docFacts}
+            <div className="mt-5 overflow-hidden rounded-2xl bg-gray-100/70 p-3 shadow-inner">
               <BreakdownRequestDocument company={company} doc={openDoc} template={template} compact />
             </div>
-          </div>
-        </section>
+          </DeskDrawer>
+        </>
       )}
-
-      {selectable.length > 0 && (
-        <ActionForm id={BULK_FORM} action={bulkRequests} className="mb-3 flex flex-wrap items-end gap-3 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
-          <SelectionTotal form={BULK_FORM} noun="بلاغ" />
-          <Field label="الإجراء">
-            <Select name="op" defaultValue={canReview ? "review" : canApprove ? "approve" : "order"} className="w-56">
-              {canReview && <option value="review">مراجعة المشرف (بالتكلفة المسجلة)</option>}
-              {canApprove && <option value="approve">اعتماد المدير</option>}
-              {canCreate && <option value="order">إنشاء أوامر صيانة للمعتمد</option>}
-            </Select>
-          </Field>
-          <Field label="تاريخ الأمر">
-            <Input type="date" name="date" defaultValue={today} className="w-40" />
-          </Field>
-          <SubmitButton variant="secondary">تنفيذ على المحدد</SubmitButton>
-        </ActionForm>
-      )}
-      <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "التاريخ", "المركبة", "العطل", "الأولوية", "التكلفة التقديرية", "الحالة", ""]}>
-        {list.length === 0 && <EmptyRow cols={9}>{filter.q || filter.status || filter.from || filter.vehicleId ? "لا توجد بلاغات بهذه الشروط" : "لا توجد بلاغات أعطال بعد"}</EmptyRow>}
-        {list.map(({ r, plate, driver, order }) => {
-          const open = listHref(BASE, sp, { open: String(r.id) });
-          return (
-            <tr key={r.id} className={r.id === openId ? "bg-brand-50/70" : "transition hover:bg-brand-50/40"}>
-              <Td>{actionable(r.status, !!order?.id) && <RowCheck form={BULK_FORM} id={r.id} amount={r.estimatedCost ?? "0"} />}</Td>
-              <Td className="font-medium whitespace-nowrap">
-                <Link href={open} scroll={false} className="ltr-nums text-brand-700 hover:underline">
-                  {r.number}
-                </Link>
-              </Td>
-              <Td className="ltr-nums whitespace-nowrap">{fmtDate(r.reportDate)}</Td>
-              <Td className="font-medium">
-                {plate}
-                {driver && <div className="text-xs font-normal text-gray-500">{driver}</div>}
-              </Td>
-              <Td>
-                <span className="line-clamp-2">{r.description}</span>
-                {photoOf.has(r.id) && (
-                  <a href={`/files/${photoOf.get(r.id)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand-700 hover:underline">
-                    📷 صورة السائق
-                  </a>
-                )}
-                {r.rejectReason && <div className="text-xs text-red-600">سبب الرفض: {r.rejectReason}</div>}
-              </Td>
-              <Td>
-                <Badge tone={PRIORITIES[r.priority].tone}>{PRIORITIES[r.priority].label}</Badge>
-              </Td>
-              <Td className="ltr-nums">{r.estimatedCost != null ? fmt(r.estimatedCost) : "—"}</Td>
-              <Td>
-                <Badge tone={BREAKDOWN_STATUS[r.status].tone}>{BREAKDOWN_STATUS[r.status].label}</Badge>
-                {order?.id && (
-                  <Link href={`/maintenance?open=${order.id}`} className="ltr-nums mt-1 block text-xs text-brand-700 hover:underline">
-                    {order.number} · {MAINTENANCE_STATUS[order.status!].label}
-                  </Link>
-                )}
-              </Td>
-              <Td>
-                <Link href={open} scroll={false} aria-label="معاينة" className="inline-flex rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-700">
-                  <Icon name="expand" className="size-4" />
-                </Link>
-              </Td>
-            </tr>
-          );
-        })}
-      </Table>
       {sp.new === "1" && canCreate && (
         <RequestPanel closeHref={listHref(BASE, listParams as Params, {})} savedHref={listHref(BASE, listParams as Params, { open: "ID" }).replace("open=ID", "open={id}")} />
       )}

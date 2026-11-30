@@ -13,7 +13,10 @@ import { Icon } from "@/components/icons";
 import { getCompany, getInvoiceTemplate } from "@/lib/company";
 import { handoverByAssignment, handoverDoc, handoverForEdit, handoverItemNames, itemsOfAssignment, type HandoverTarget } from "@/lib/handovers";
 import { HANDOVER_KIND } from "@/data/handovers";
-import { DocCards, sheetBtn, sheetPrimary } from "@/components/doc-card";
+import { DocCards, Plate, sheetBtn, sheetPrimary } from "@/components/doc-card";
+import { DeskDrawer } from "@/components/desk-drawer";
+import { EdgeCell } from "@/components/desk-list";
+import { MobileSheet } from "@/components/mobile-sheet";
 import { RecordCardFace, TapCard } from "@/components/list-card";
 import { cardShell } from "@/components/card-styles";
 import { fmtDate } from "@/lib/format";
@@ -126,39 +129,49 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
     </Link>
   );
 
+  const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
+  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+  const docHeader = openDoc && (
+    <>
+      <span className="ltr-nums font-display text-lg font-semibold text-brand-900">{openDoc.h.number}</span>
+      <p className="mt-0.5 truncate text-sm text-gray-600">
+        {HANDOVER_KIND[openDoc.h.kind].title} · {openDoc.plate}
+      </p>
+    </>
+  );
+  const docActions = (btn: string, primary: string) =>
+    openDoc && (
+      <>
+        <Link href={`/print/handovers?ids=${openDoc.h.id}&print=1`} target="_blank" className={primary}>
+          طباعة المحضر
+        </Link>
+        <Link href={`/print/handovers?ids=${openDoc.h.id}&pdf=1`} target="_blank" className={btn}>
+          تنزيل PDF
+        </Link>
+        {canEdit && (
+          <Link href={`/assignments?edit=${openDoc.h.id}`} scroll={false} className={btn}>
+            تعديل المحضر
+          </Link>
+        )}
+      </>
+    );
+
   return (
     <>
       <PageHeader title="الإسناد والتسليم" description="من يقود كل مركبة ومتى، ومحضر كل استلام وتسليم يُطبع ليوقّع عليه السائق. منه يُعرف السائق وقت المخالفة، ويُحدَّث عداد المركبة.">
         <ListActions newHref={canEdit && "/assignments?new=1"} newLabel="محضر استلام / تسليم" />
       </PageHeader>
       {openDoc && (
-        <section className="animate-flyout mb-6 rounded-2xl bg-gray-100/70 shadow-inner">
-          <div className="flex flex-wrap items-center gap-3 rounded-t-2xl border-b border-gray-200 bg-white px-5 py-3">
-            <Link href="/assignments" scroll={false} aria-label="إغلاق المعاينة" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100">
-              <Icon name="close" className="size-4" />
-            </Link>
-            <span className="ltr-nums font-display text-lg font-semibold text-brand-900">{openDoc.h.number}</span>
-            <span className="text-sm text-gray-500">{HANDOVER_KIND[openDoc.h.kind].title} · {openDoc.plate}</span>
-            <div className="ms-auto flex flex-wrap items-center gap-2">
-              {canEdit && (
-                <Link href={`/assignments?edit=${openDoc.h.id}`} scroll={false} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
-                  تعديل المحضر
-                </Link>
-              )}
-              <Link href={`/print/handovers?ids=${openDoc.h.id}&print=1`} target="_blank" className="rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
-                طباعة المحضر
-              </Link>
-              <Link href={`/print/handovers?ids=${openDoc.h.id}&pdf=1`} target="_blank" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
-                تنزيل PDF
-              </Link>
-            </div>
-          </div>
-          <div className="p-4 sm:p-6">
-            <div className="mx-auto max-w-3xl">
+        <>
+          <MobileSheet closeHref="/assignments" label={`المحضر ${openDoc.h.number}`} header={docHeader} footer={docActions(sheetBtn, sheetPrimary)}>
+            <HandoverDocument company={company} doc={openDoc} template={template} compact />
+          </MobileSheet>
+          <DeskDrawer closeHref="/assignments" label={`المحضر ${openDoc.h.number}`} header={docHeader} footer={docActions(drawerBtn, goBtn)}>
+            <div className="overflow-hidden rounded-2xl bg-gray-100/70 p-3 shadow-inner">
               <HandoverDocument company={company} doc={openDoc} template={template} compact />
             </div>
-          </div>
-        </section>
+          </DeskDrawer>
+        </>
       )}
       <h2 className="mb-3 font-semibold text-gray-800">المسندة حالياً</h2>
       <DocCards empty="لا توجد مركبات مسندة">
@@ -213,12 +226,14 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
         })}
       </DocCards>
       <div className="max-md:hidden">
-      <Table head={["المركبة", "السائق", "منذ", "عداد الاستلام", "المحضر", ""]}>
-        {open.length === 0 && <EmptyRow cols={6}>لا توجد مركبات مسندة</EmptyRow>}
+      <Table head={["المركبة", "السائق", "منذ", "عداد الاستلام", "المحضر", "", ""]}>
+        {open.length === 0 && <EmptyRow cols={7}>لا توجد مركبات مسندة</EmptyRow>}
         {open.map(({ a, plate, driver }) => (
           <tr key={a.id}>
-            <Td className="font-medium">{plate}</Td>
-            <Td>{driver}</Td>
+            <Td>
+              <Plate>{plate}</Plate>
+            </Td>
+            <Td className="font-medium text-gray-800">{driver}</Td>
             <Td className="ltr-nums">{fmtDate(a.fromDate)}</Td>
             <Td className="ltr-nums">{a.odometerStart?.toLocaleString("en") ?? "—"}</Td>
             <Td>{docCell(docs.opened.get(a.id), a.id, "opened")}</Td>
@@ -234,6 +249,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
                 </span>
               )}
             </Td>
+            <EdgeCell tone="blue" />
           </tr>
         ))}
       </Table>
@@ -258,11 +274,13 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
         ))}
       </DocCards>
       <div className="max-md:hidden">
-      <Table head={["المركبة", "السائق", "من", "إلى", "الكيلومترات", "ملاحظات", "المحاضر"]}>
-        {history.length === 0 && <EmptyRow cols={7}>لا يوجد سجل بعد</EmptyRow>}
+      <Table head={["المركبة", "السائق", "من", "إلى", "الكيلومترات", "ملاحظات", "المحاضر", ""]}>
+        {history.length === 0 && <EmptyRow cols={8}>لا يوجد سجل بعد</EmptyRow>}
         {history.map(({ a, plate, driver }) => (
           <tr key={a.id}>
-            <Td>{plate}</Td>
+            <Td>
+              <Plate>{plate}</Plate>
+            </Td>
             <Td>{driver}</Td>
             <Td className="ltr-nums">{fmtDate(a.fromDate)}</Td>
             <Td className="ltr-nums">{fmtDate(a.toDate)}</Td>
@@ -276,6 +294,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
                 {docCell(docs.closed.get(a.id), a.id, "closed", "التسليم")}
               </span>
             </Td>
+            <EdgeCell tone="gray" />
           </tr>
         ))}
       </Table>

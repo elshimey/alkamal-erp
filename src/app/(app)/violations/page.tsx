@@ -23,6 +23,10 @@ import { AddModeBar, ListActions } from "@/components/list-actions";
 import { ViolationDocument } from "@/components/violation-document";
 import { fmt, fmtDate } from "@/lib/format";
 import { DocCards, Plate, sheetBtn } from "@/components/doc-card";
+import { ClickRow } from "@/components/click-row";
+import { DeskDrawer } from "@/components/desk-drawer";
+import { EdgeCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
+import { MobileSheet } from "@/components/mobile-sheet";
 import { DocCardFace, Facts, SheetActions, TapCard } from "@/components/list-card";
 import { listAttachments } from "@/lib/attachments";
 import { ViolationPanel } from "./violation-panel";
@@ -83,6 +87,35 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
   const deduction = ({ v, run, runStatus }: Row) =>
     v.chargeTo === "company" ? "—" : run ? `${runStatus === "draft" ? "في مسودة" : "خُصمت في"} ${run}` : "بانتظار المسير";
 
+  const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
+  const docHeader = openDoc && (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-display text-lg font-semibold text-brand-900">
+          مخالفة <span className="ltr-nums">{openDoc.v.number}</span>
+        </span>
+        <Badge tone={openDoc.v.status === "paid" ? "green" : "red"}>{openDoc.v.status === "paid" ? "مسددة" : "غير مسددة"}</Badge>
+      </div>
+      <p className="mt-0.5 truncate text-sm text-gray-600">
+        {openDoc.v.violationType} · <span className="ltr-nums">{fmt(openDoc.v.amount)}</span> SAR
+      </p>
+    </>
+  );
+  const docActions = (btn: string) =>
+    openDoc && (
+      <>
+        {photo && (
+          <a href={`/files/${photo.id}`} target="_blank" rel="noreferrer" className={btn}>
+            📎 صورة المخالفة
+          </a>
+        )}
+        <Link href={`/print/violations?ids=${openDoc.v.id}`} target="_blank" className={btn}>
+          <Icon name="printer" className="size-4" />
+          طباعة
+        </Link>
+      </>
+    );
+
   return (
     <>
       <PageHeader
@@ -102,21 +135,19 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
       {adding && <AddModeBar backHref="/violations" backLabel="المخالفات المرورية" title="تسجيل مخالفات" />}
 
       {!adding && (
-      <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        {[
-          { label: "غير مسدد للمرور", value: sum.unpaid, hint: `${sum.unpaidCount} مخالفة`, strong: true },
-          { label: "على السائقين ولم تُخصم", value: sum.undeducted, hint: "تُخصم في مسير الرواتب القادم" },
-          { label: "محمّلة على الشركة", value: sum.company, hint: "مصروف على مراكز تكلفة المركبات" },
-        ].map((k) => (
-          <div key={k.label} className={`rounded-2xl p-4 shadow-sm ${k.strong ? "bg-asphalt-900 text-white" : "bg-white"}`}>
-            <div className={`text-xs ${k.strong ? "text-white/70" : "text-gray-500"}`}>{k.label}</div>
-            <div className="mt-1 text-xl font-semibold">
-              <span className="ltr-nums">{fmt(k.value)}</span>
-            </div>
-            <div className={`mt-1 text-xs ${k.strong ? "text-brand-500" : "text-gray-400"}`}>{k.hint}</div>
-          </div>
-        ))}
-      </div>
+        <StatusTabs
+          label="حالة المخالفات"
+          tabs={[
+            { key: "", label: "الكل", count: sum.total },
+            { key: "posted", label: "غير مسددة للمرور", count: sum.unpaidCount, attn: true },
+            { key: "paid", label: "مسددة", count: sum.total - sum.unpaidCount },
+          ].map((x) => ({ ...x, href: listHref(BASE, sp, { status: x.key || undefined, open: undefined, page: undefined }), active: (sp.status ?? "") === x.key }))}
+          summary={
+            <>
+              غير مسدد <b className="ltr-nums text-asphalt-900">{fmt(sum.unpaid)}</b> · على السائقين ولم تُخصم <b className="ltr-nums text-asphalt-900">{fmt(sum.undeducted)}</b> · على الشركة <b className="ltr-nums text-asphalt-900">{fmt(sum.company)}</b>
+            </>
+          }
+        />
       )}
 
       {adding && (
@@ -159,7 +190,7 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
 
       {!adding && (
         <>
-      <DocToolbar base={BASE} params={sp} statuses={STATUSES} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="مخالفة" exportName="المخالفات" count={list[0]?.n ?? 0} placeholder="ابحث بالرقم أو اللوحة أو السائق أو النوع" />
+      <DocToolbar base={BASE} params={sp} statuses={{}} pay={false} views={false} sorts={{}} noun="مخالفة" exportName="المخالفات" count={list[0]?.n ?? 0} placeholder="ابحث بالرقم أو اللوحة أو السائق أو النوع" />
       <form className="mb-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
         {(["q", "period", "status"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
         <Select name="charge" defaultValue={filter.chargeTo ?? ""} className="w-32">
@@ -188,31 +219,6 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
           <BulkPdfButton kind="violations" ids={list.map((x) => x.v.id)} />
         </span>
       </form>
-
-      {openDoc && (
-        <section className="animate-flyout mb-6 rounded-2xl bg-gray-100/70 shadow-inner">
-          <div className="flex flex-wrap items-center gap-3 rounded-t-2xl border-b border-gray-200 bg-white px-5 py-3">
-            <Link href={listHref(BASE, sp, { open: undefined })} scroll={false} aria-label="إغلاق المعاينة" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100">
-              <Icon name="close" className="size-4" />
-            </Link>
-            <span className="ltr-nums font-display text-lg font-semibold text-brand-900">{openDoc.v.number}</span>
-            <Badge tone={openDoc.v.status === "paid" ? "green" : "red"}>{openDoc.v.status === "paid" ? "مسددة" : "غير مسددة"}</Badge>
-            {photo && (
-              <a href={`/files/${photo.id}`} target="_blank" rel="noreferrer" className="ms-auto rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-brand-700 shadow-sm hover:bg-gray-50">
-                📎 صورة المخالفة
-              </a>
-            )}
-            <Link href={`/print/violations?ids=${openDoc.v.id}`} target="_blank" className={`${photo ? "" : "ms-auto "}rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50`}>
-              طباعة
-            </Link>
-          </div>
-          <div className="p-4 sm:p-6">
-            <div className="mx-auto max-w-3xl">
-              <ViolationDocument company={company} doc={openDoc} template={template} compact />
-            </div>
-          </div>
-        </section>
-      )}
 
       {canPay && unpaid.length > 0 && (
         <Card title="سداد المخالفات للمرور" className="mb-4">
@@ -296,57 +302,69 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
         })}
       </DocCards>
       <div className="max-md:hidden">
-      <Table head={[canPay && unpaid.length ? <SelectAll key="all" form={PAY_FORM} /> : "", "الرقم", "التاريخ", "المركبة", "المخالفة", "على", "المبلغ", "الخصم من الراتب", "الحالة", ""]}>
-        {list.length === 0 && <EmptyRow cols={10}>لا توجد مخالفات</EmptyRow>}
-        {list.map(({ v, plate, driver, entry, run, runStatus }) => (
-          <tr key={v.id} className={v.id === openId ? "bg-brand-50/70" : undefined}>
-            <Td>{canPay && v.status === "posted" && <RowCheck form={PAY_FORM} id={v.id} amount={v.amount} />}</Td>
-            <Td className="font-medium whitespace-nowrap">
-              <Link href={listHref(BASE, sp, { open: String(v.id) })} scroll={false} className="ltr-nums text-brand-700 hover:underline">
-                {v.number}
-              </Link>
-              {v.reference && <div className="ltr-nums text-xs font-normal text-gray-400">{v.reference}</div>}
-            </Td>
-            <Td className="ltr-nums whitespace-nowrap">{fmtDate(v.violationDate)}</Td>
-            <Td className="whitespace-nowrap">{plate}</Td>
-            <Td>
-              {v.violationType}
-              {v.location && (
-                <div className="text-xs text-gray-400">
-                  <bdi>{v.location}</bdi>
-                </div>
-              )}
-            </Td>
-            <Td>
-              <Badge tone={v.chargeTo === "driver" ? "amber" : "blue"}>{v.chargeTo === "driver" ? "السائق" : "الشركة"}</Badge>
-              {driver && <div className="text-xs text-gray-500">{driver}</div>}
-            </Td>
-            <Td className="ltr-nums font-semibold">{fmt(v.amount)}</Td>
-            <Td className="text-xs whitespace-nowrap">
-              {v.chargeTo === "company" ? (
-                "—"
-              ) : run ? (
-                <span className={`whitespace-nowrap ${runStatus === "draft" ? "text-amber-700" : "text-green-700"}`}>
-                  {runStatus === "draft" ? "في مسودة " : "خُصمت في "}
-                  <span className="ltr-nums">{run}</span>
-                </span>
-              ) : (
-                <span className="text-gray-500">بانتظار المسير</span>
-              )}
-            </Td>
-            <Td>
-              <Badge tone={v.status === "paid" ? "green" : "red"}>{v.status === "paid" ? "مسددة" : "غير مسددة"}</Badge>
-              {v.paymentDate && <div className="ltr-nums text-[11px] text-gray-400">{fmtDate(v.paymentDate)}</div>}
-              {entry && <div className="ltr-nums text-[11px] whitespace-nowrap text-gray-400">{entry}</div>}
-            </Td>
-            <Td>
-              <div className="flex flex-wrap gap-2">{rowActions({ v, run, runStatus })}</div>
-            </Td>
-          </tr>
-        ))}
+      <Table head={[canPay && unpaid.length ? <SelectAll key="all" form={PAY_FORM} /> : "", "المخالفة", "المركبة والنوع", "على", "المبلغ", "الخصم من الراتب", "الحالة", "", ""]}>
+        {list.length === 0 && <EmptyRow cols={9}>لا توجد مخالفات</EmptyRow>}
+        {list.map(({ v, plate, driver, entry, run, runStatus }) => {
+          const go = listHref(BASE, sp, { open: String(v.id) });
+          const st = v.status === "paid" ? { label: "مسددة", tone: "green" as const } : { label: "غير مسددة", tone: "red" as const };
+          return (
+            <ClickRow key={v.id} href={go} className={`transition hover:bg-brand-50/40 ${v.id === openId ? "bg-brand-50/70" : ""}`}>
+              <Td>{canPay && v.status === "posted" && <RowCheck form={PAY_FORM} id={v.id} amount={v.amount} />}</Td>
+              <NumDateCell number={v.number} date={v.violationDate} href={go} extra={v.reference ? <span className="ltr-nums">{v.reference}</span> : undefined} />
+              <Td>
+                {plate ? <Plate>{plate}</Plate> : "—"}
+                <Sub>
+                  {v.violationType}
+                  {v.location && (
+                    <>
+                      {" · "}
+                      <bdi>{v.location}</bdi>
+                    </>
+                  )}
+                </Sub>
+              </Td>
+              <Td>
+                <Badge tone={v.chargeTo === "driver" ? "amber" : "blue"}>{v.chargeTo === "driver" ? "السائق" : "الشركة"}</Badge>
+                {driver && <Sub>{driver}</Sub>}
+              </Td>
+              <Td className="whitespace-nowrap">
+                <span className="ltr-nums font-display font-semibold text-asphalt-900">{fmt(v.amount)}</span> <span className="text-xs text-gray-400">SAR</span>
+              </Td>
+              <Td className="text-xs whitespace-nowrap">
+                {v.chargeTo === "company" ? (
+                  "—"
+                ) : run ? (
+                  <span className={runStatus === "draft" ? "text-amber-700" : "text-green-700"}>
+                    {runStatus === "draft" ? "في مسودة " : "خُصمت في "}
+                    <span className="ltr-nums">{run}</span>
+                  </span>
+                ) : (
+                  <span className="text-gray-500">بانتظار المسير</span>
+                )}
+              </Td>
+              <StatusCell status={st} sub={v.paymentDate ? fmtDate(v.paymentDate) : entry} />
+              <Td>
+                <div className="flex flex-wrap gap-2">{rowActions({ v, run, runStatus })}</div>
+              </Td>
+              <EdgeCell tone={st.tone} />
+            </ClickRow>
+          );
+        })}
       </Table>
       </div>
       <Pager page={page} size={PAGE_SIZE} total={list[0]?.n ?? 0} hrefFor={(p) => listHref(BASE, sp, { page: p > 1 ? String(p) : undefined, open: undefined })} />
+      {openDoc && (
+        <>
+          <MobileSheet closeHref={listHref(BASE, sp, { open: undefined })} label={`معاينة المخالفة ${openDoc.v.number}`} header={docHeader} footer={docActions(sheetBtn)}>
+            <ViolationDocument company={company} doc={openDoc} template={template} compact />
+          </MobileSheet>
+          <DeskDrawer closeHref={listHref(BASE, sp, { open: undefined })} label={`معاينة المخالفة ${openDoc.v.number}`} header={docHeader} footer={docActions(drawerBtn)}>
+            <div className="overflow-hidden rounded-2xl bg-gray-100/70 p-3 shadow-inner">
+              <ViolationDocument company={company} doc={openDoc} template={template} compact />
+            </div>
+          </DeskDrawer>
+        </>
+      )}
         </>
       )}
       {creating && <ViolationPanel closeHref={listHref(BASE, { ...sp, new: undefined } as DocListParams, {})} />}

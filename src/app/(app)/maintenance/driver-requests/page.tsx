@@ -10,7 +10,12 @@ import { supplierOptions } from "@/lib/purchases";
 import { fmtDate } from "@/lib/format";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { ConfirmSubmit } from "@/components/confirm-submit";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { Badge, EmptyRow, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { ClickRow } from "@/components/click-row";
+import { DeskDrawer } from "@/components/desk-drawer";
+import { EdgeCell, NextStepCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
+import { DocCard, DocCards, Plate, SheetFacts, SheetMoney } from "@/components/doc-card";
+import { MobileSheet } from "@/components/mobile-sheet";
 import { MaintenanceTabs } from "../tabs";
 import { approveDriverRequest, rejectDriverRequest, revertDriverRequest } from "../actions";
 import { ReviewForm } from "./review-form";
@@ -46,6 +51,71 @@ export default async function DriverRequestsPage({ searchParams }: { searchParam
   };
   const total = (e: (typeof list)[number]["e"]) => Number(e.amount) + Number(e.vatAmount);
 
+  const empty = `لا توجد طلبات ${status ? `«${STATUS[status].label}»` : ""}`;
+  const docHeader = open && (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-display text-lg font-semibold text-brand-900">
+          طلب صيانة <span className="ltr-nums">{open.e.number}</span>
+        </span>
+        <Badge tone={STATUS[open.e.status].tone}>{STATUS[open.e.status].label}</Badge>
+      </div>
+      <p className="mt-0.5 truncate text-sm text-gray-600">
+        {open.driver ?? "—"} · {open.plate ?? "—"}
+      </p>
+    </>
+  );
+  const docBody = open && (
+    <>
+      <SheetFacts
+        items={[
+          ["التاريخ", <span key="d" className="ltr-nums">{fmtDate(open.e.expenseDate)}</span>],
+          ["البيان", open.e.description],
+          ["أمر الصيانة", open.order ? <Link key="o" href={`/maintenance/${open.e.maintenanceOrderId}`} className="ltr-nums text-brand-700 underline">{open.order}</Link> : "—"],
+          ["القيد", open.entry ? <span key="j" className="ltr-nums">{open.entry}</span> : "—"],
+        ]}
+      />
+      <SheetMoney lines={[["المبلغ", fmt(Number(open.e.amount))], ["الضريبة", fmt(Number(open.e.vatAmount))]]} total={["الإجمالي", `${fmt(total(open.e))} SAR`]} />
+      {open.e.rejectReason && <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">سبب الرفض: {open.e.rejectReason}</p>}
+      {photos.has(open.e.id) && (
+        <a href={`/files/${photos.get(open.e.id)}`} target="_blank" rel="noreferrer" className="mt-4 block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/files/${photos.get(open.e.id)}`} loading="lazy" decoding="async" alt="صورة الفاتورة" className="max-h-64 w-full rounded-lg border border-gray-200 object-contain" />
+        </a>
+      )}
+      {open.e.status === "pending" && canApprove && (
+        <div className="mt-5 rounded-2xl border border-gray-200 bg-white p-4">
+          <ReviewForm
+            action={approveDriverRequest.bind(null, open.e.id)}
+            kinds={kinds}
+            defaultKind={open.e.driverKind === "tires" ? "tires" : "mechanical"}
+            suppliers={suppliers}
+            cashes={await toAccountOptions(cashes)}
+            moreCashes={await payFromTree()}
+            reportedPayer={open.e.reportedPayer}
+          />
+          <details className="mt-4 border-t border-gray-100 pt-3">
+            <summary className="cursor-pointer text-sm text-red-700">رفض الطلب</summary>
+            <ActionForm action={rejectDriverRequest.bind(null, open.e.id)} className="mt-2 flex flex-wrap items-end gap-2">
+              <Field label="سبب الرفض (يصل للسائق)">
+                <Input name="reason" required className="w-64" />
+              </Field>
+              <SubmitButton>رفض</SubmitButton>
+            </ActionForm>
+          </details>
+        </div>
+      )}
+      {open.e.status === "approved" && canApprove && (
+        <ActionForm action={revertDriverRequest.bind(null, open.e.id)} resetOnSuccess={false} className="mt-4">
+          <input type="hidden" name="op" />
+          <ConfirmSubmit op="revert" danger title={`إرجاع الطلب ${open.e.number}`} text={`يلغي القيد${open.order ? " ويحذف أمر الصيانة الذي أُنشئ له" : ""}، ويعود الطلب «بانتظار الاعتماد».`} submit="إرجاع">
+            إرجاع لبانتظار الاعتماد
+          </ConfirmSubmit>
+        </ActionForm>
+      )}
+    </>
+  );
+
   return (
     <>
       <PageHeader
@@ -54,134 +124,88 @@ export default async function DriverRequestsPage({ searchParams }: { searchParam
       />
       <MaintenanceTabs active="driver" badges={{ driver: counts.pending }} />
 
-      <div className="mb-4 flex flex-wrap gap-2 text-sm">
-        {(Object.entries(STATUS) as [DriverRequestStatus, (typeof STATUS)[DriverRequestStatus]][]).map(([k, v]) => (
-          <Link key={k} href={href({ status: k })} scroll={false} className={`rounded-full border px-3 py-1.5 ${status === k ? "border-brand-600 bg-brand-50 font-semibold text-brand-900" : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"}`}>
-            {v.label} <span className="ltr-nums text-xs text-gray-500">{counts[k]}</span>
-          </Link>
-        ))}
-        <Link href={href({ status: "all" })} scroll={false} className={`rounded-full border px-3 py-1.5 ${!status ? "border-brand-600 bg-brand-50 font-semibold text-brand-900" : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"}`}>
-          الكل <span className="ltr-nums text-xs text-gray-500">{all.length}</span>
-        </Link>
-      </div>
+      <StatusTabs
+        label="حالة طلبات صيانة السائقين"
+        tabs={[
+          ...(Object.keys(STATUS) as DriverRequestStatus[]).map((k) => ({ key: k, label: STATUS[k].label, count: counts[k], attn: k === "pending", href: href({ status: k }), active: status === k })),
+          { key: "all", label: "الكل", count: all.length, href: href({ status: "all" }), active: !status },
+        ]}
+      />
 
-      <div className={open ? "grid items-start gap-4 lg:grid-cols-[1fr_minmax(22rem,28rem)]" : ""}>
-        <Table head={["الرقم", "التاريخ", "السائق", "المركبة", "النوع", "المبلغ", "الفاتورة", "الحالة", ""]}>
-          {list.length === 0 && <EmptyRow cols={9}>لا توجد طلبات {status ? `«${STATUS[status].label}»` : ""}</EmptyRow>}
-          {list.map(({ e, plate, driver, kind, order }) => (
-            <tr key={e.id} className={e.id === open?.e.id ? "bg-brand-50/60" : undefined}>
-              <Td className="ltr-nums whitespace-nowrap font-medium">
-                <Link href={href({ open: e.id })} scroll={false} className="text-brand-700 hover:underline">
-                  {e.number}
-                </Link>
-              </Td>
-              <Td className="ltr-nums whitespace-nowrap">{fmtDate(e.expenseDate)}</Td>
-              <Td>{driver ?? "—"}</Td>
-              <Td className="whitespace-nowrap">{plate ?? "—"}</Td>
-              <Td>{kind ?? (e.driverKind === "tires" ? "إطارات" : "صيانة")}</Td>
-              <Td className="ltr-nums font-semibold whitespace-nowrap">{fmt(total(e))}</Td>
-              <Td>
-                {photos.has(e.id) ? (
-                  <a href={`/files/${photos.get(e.id)}`} target="_blank" rel="noreferrer" className="text-xs font-medium text-brand-700 hover:underline">
-                    عرض الصورة
-                  </a>
-                ) : (
-                  <span className="text-xs text-gray-400">بلا صورة</span>
-                )}
-              </Td>
-              <Td>
-                <Badge tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Badge>
-                {order && <div className="ltr-nums mt-1 text-xs text-gray-500">أمر {order}</div>}
-              </Td>
-              <Td>
-                <Link href={href({ open: e.id })} scroll={false} className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50">
-                  {e.status === "pending" && canApprove ? "مراجعة" : "عرض"}
-                </Link>
-              </Td>
-            </tr>
+      <div className="md:hidden">
+        <DocCards empty={empty}>
+          {list.map(({ e, plate, driver, kind }) => (
+            <DocCard
+              key={e.id}
+              href={href({ open: e.id })}
+              number={e.number}
+              status={STATUS[e.status]}
+              date={e.expenseDate}
+              party={driver ?? "—"}
+              meta={
+                <>
+                  {plate && <Plate>{plate}</Plate>}
+                  <span>{kind ?? (e.driverKind === "tires" ? "إطارات" : "صيانة")}</span>
+                </>
+              }
+              amount={fmt(total(e))}
+              currency="SAR"
+              next={e.status === "pending" && canApprove ? "راجعه" : null}
+              active={e.id === open?.e.id}
+            />
           ))}
-        </Table>
-
-        {open && (
-          <Card title={`طلب ${open.e.number}`} className="lg:sticky lg:top-20">
-            <div className="mb-4 flex items-start justify-between gap-2">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-                <dt className="text-gray-500">السائق</dt>
-                <dd>{open.driver ?? "—"}</dd>
-                <dt className="text-gray-500">المركبة</dt>
-                <dd>{open.plate ?? "—"}</dd>
-                <dt className="text-gray-500">التاريخ</dt>
-                <dd className="ltr-nums">{fmtDate(open.e.expenseDate)}</dd>
-                <dt className="text-gray-500">البيان</dt>
-                <dd>{open.e.description}</dd>
-                <dt className="text-gray-500">المبلغ</dt>
-                <dd className="ltr-nums font-semibold">{fmt(total(open.e))}</dd>
-                {open.order && (
-                  <>
-                    <dt className="text-gray-500">أمر الصيانة</dt>
-                    <dd className="ltr-nums">
-                      <Link href={`/maintenance/${open.e.maintenanceOrderId}`} className="text-brand-700 hover:underline">
-                        {open.order}
-                      </Link>
-                    </dd>
-                  </>
-                )}
-                {open.entry && (
-                  <>
-                    <dt className="text-gray-500">القيد</dt>
-                    <dd className="ltr-nums">{open.entry}</dd>
-                  </>
-                )}
-                {open.e.rejectReason && (
-                  <>
-                    <dt className="text-gray-500">سبب الرفض</dt>
-                    <dd className="text-red-700">{open.e.rejectReason}</dd>
-                  </>
-                )}
-              </dl>
-              <Link href={href({})} scroll={false} aria-label="إغلاق" className="rounded-lg px-2 text-lg text-gray-400 hover:bg-gray-100 hover:text-gray-700">
-                ×
-              </Link>
-            </div>
-            {photos.has(open.e.id) && (
-              <a href={`/files/${photos.get(open.e.id)}`} target="_blank" rel="noreferrer" className="mb-4 block">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/files/${photos.get(open.e.id)}`} loading="lazy" decoding="async" alt="صورة الفاتورة" className="max-h-64 w-full rounded-lg border border-gray-200 object-contain" />
-              </a>
-            )}
-            {open.e.status === "pending" && canApprove && (
-              <>
-                <ReviewForm
-                  action={approveDriverRequest.bind(null, open.e.id)}
-                  kinds={kinds}
-                  defaultKind={open.e.driverKind === "tires" ? "tires" : "mechanical"}
-                  suppliers={suppliers}
-                  cashes={await toAccountOptions(cashes)}
-                  moreCashes={await payFromTree()}
-                  reportedPayer={open.e.reportedPayer}
-                />
-                <details className="mt-4 border-t border-gray-100 pt-3">
-                  <summary className="cursor-pointer text-sm text-red-700">رفض الطلب</summary>
-                  <ActionForm action={rejectDriverRequest.bind(null, open.e.id)} className="mt-2 flex flex-wrap items-end gap-2">
-                    <Field label="سبب الرفض (يصل للسائق)">
-                      <Input name="reason" required className="w-64" />
-                    </Field>
-                    <SubmitButton>رفض</SubmitButton>
-                  </ActionForm>
-                </details>
-              </>
-            )}
-            {open.e.status === "approved" && canApprove && (
-              <ActionForm action={revertDriverRequest.bind(null, open.e.id)} resetOnSuccess={false}>
-                <input type="hidden" name="op" />
-                <ConfirmSubmit op="revert" danger title={`إرجاع الطلب ${open.e.number}`} text={`يلغي القيد${open.order ? " ويحذف أمر الصيانة الذي أُنشئ له" : ""}، ويعود الطلب «بانتظار الاعتماد».`} submit="إرجاع">
-                  إرجاع لبانتظار الاعتماد
-                </ConfirmSubmit>
-              </ActionForm>
-            )}
-          </Card>
-        )}
+        </DocCards>
       </div>
+      <div className="max-md:hidden">
+        <Table head={["الطلب", "السائق والمركبة", "النوع والفاتورة", "المبلغ", "الحالة", "الخطوة التالية", ""]}>
+          {list.length === 0 && <EmptyRow cols={7}>{empty}</EmptyRow>}
+          {list.map(({ e, plate, driver, kind, order }) => {
+            const go = href({ open: e.id });
+            return (
+              <ClickRow key={e.id} href={go} className={`transition hover:bg-brand-50/40 ${e.id === open?.e.id ? "bg-brand-50/70" : ""}`}>
+                <NumDateCell number={e.number} date={e.expenseDate} href={go} />
+                <Td>
+                  <span className="text-gray-800">{driver ?? "—"}</span>
+                  {plate && (
+                    <Sub>
+                      <Plate>{plate}</Plate>
+                    </Sub>
+                  )}
+                </Td>
+                <Td>
+                  {kind ?? (e.driverKind === "tires" ? "إطارات" : "صيانة")}
+                  <Sub>
+                    {photos.has(e.id) ? (
+                      <a href={`/files/${photos.get(e.id)}`} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline">
+                        📷 صورة الفاتورة
+                      </a>
+                    ) : (
+                      "بلا صورة"
+                    )}
+                  </Sub>
+                </Td>
+                <Td className="whitespace-nowrap">
+                  <span className="ltr-nums font-display font-semibold text-asphalt-900">{fmt(total(e))}</span> <span className="text-xs text-gray-400">SAR</span>
+                </Td>
+                <StatusCell status={STATUS[e.status]} sub={order ? `أمر ${order}` : null} />
+                <NextStepCell {...(e.status === "pending" ? (canApprove ? { href: go, label: "راجعه", go: true } : { note: "ينتظر الاعتماد" }) : { note: e.status === "approved" ? "اكتمل" : STATUS[e.status].label })} />
+                <EdgeCell tone={STATUS[e.status].tone} />
+              </ClickRow>
+            );
+          })}
+        </Table>
+      </div>
+
+      {open && (
+        <>
+          <MobileSheet closeHref={href({})} label={`مراجعة الطلب ${open.e.number}`} header={docHeader}>
+            {docBody}
+          </MobileSheet>
+          <DeskDrawer closeHref={href({})} label={`مراجعة الطلب ${open.e.number}`} header={docHeader}>
+            {docBody}
+          </DeskDrawer>
+        </>
+      )}
     </>
   );
 }

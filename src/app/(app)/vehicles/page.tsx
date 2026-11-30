@@ -7,9 +7,11 @@ import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { customLabels } from "@/lib/custom-lists";
-import { Badge, EmptyRow, PageHeader, Table, Td } from "@/components/ui";
+import { EmptyRow, PageHeader, Table, Td } from "@/components/ui";
+import { ClickRow } from "@/components/click-row";
+import { EdgeCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
 import { ListActions } from "@/components/list-actions";
-import { DocCards, sheetBtn, sheetPrimary } from "@/components/doc-card";
+import { DocCards, Plate, sheetBtn, sheetPrimary } from "@/components/doc-card";
 import { Facts, RecordCardFace, TapCard } from "@/components/list-card";
 import { VehiclePanel } from "./vehicle-panel";
 
@@ -20,7 +22,7 @@ const STATUS = {
   sold: { label: "مباعة", tone: "gray" },
 } as const;
 
-export default async function VehiclesPage({ searchParams }: { searchParams: Promise<{ add?: string; new?: string; edit?: string; embed?: string; q?: string }> }) {
+export default async function VehiclesPage({ searchParams }: { searchParams: Promise<{ add?: string; new?: string; edit?: string; embed?: string; q?: string; status?: string; kind?: string }> }) {
   const user = await requirePermission("vehicles", "view");
   const sp = await searchParams;
   const canCreate = can(user.perms, "vehicles", "create");
@@ -32,7 +34,7 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
   // من داخل مستند: النافذة وحدها دون الجدول
   if (panel && sp.embed === "1") return panel;
   const asset = alias(s.accounts, "asset");
-  const [rows, labels] = await Promise.all([
+  const [allRows, labels] = await Promise.all([
     db
       .select({ v: s.vehicles, typeName: s.vehicleTypes.nameAr, ccCode: s.costCenters.code, accCode: asset.code, accName: asset.nameAr })
       .from(s.vehicles)
@@ -43,6 +45,17 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
     customLabels(db),
   ]);
   const custom = (id: number | null) => (id ? labels.get(id) : undefined);
+  const isTrailer = (v: (typeof allRows)[number]["v"]) => v.assetKind === "trailer" || !!v.assetClassId;
+  const byKind = allRows.filter(({ v }) => !sp.kind || (sp.kind === "trailer") === isTrailer(v));
+  const rows = byKind.filter(({ v }) => !sp.status || v.status === sp.status);
+  const tabHref = (p: { status?: string; kind?: string }) => {
+    const q = new URLSearchParams();
+    const st = "status" in p ? p.status : sp.status;
+    const kd = "kind" in p ? p.kind : sp.kind;
+    if (st) q.set("status", st);
+    if (kd) q.set("kind", kd);
+    return `/vehicles${q.size ? `?${q}` : ""}`;
+  };
 
   return (
     <>
@@ -57,8 +70,27 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
           />
         )}
       </PageHeader>
-      {rows.length > 0 && canEdit && <p className="mb-2 text-sm max-md:hidden text-gray-500">اضغط اللوحة لتعديل بيانات المركبة ووثائقها.</p>}
-      <DocCards empty="لا توجد مركبات بعد">
+      <StatusTabs
+        label="حالة المركبات"
+        tabs={[
+          { key: "", label: "الكل", count: byKind.length },
+          ...(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((k) => ({ key: k, label: STATUS[k].label, count: byKind.filter(({ v }) => v.status === k).length, attn: k === "maintenance" })),
+        ].map((x) => ({ ...x, href: tabHref({ status: x.key || undefined }), active: (sp.status ?? "") === x.key }))}
+        summary={
+          <span className="flex gap-1">
+            {[
+              ["", "الكل"],
+              ["head", "الرؤوس"],
+              ["trailer", "المقطورات"],
+            ].map(([k, l]) => (
+              <Link key={k} href={tabHref({ kind: k || undefined })} scroll={false} className={`rounded-full px-2.5 py-1 ${(sp.kind ?? "") === k ? "bg-asphalt-900 text-white" : "text-gray-600 hover:bg-gray-100"}`}>
+                {l}
+              </Link>
+            ))}
+          </span>
+        }
+      />
+      <DocCards empty={allRows.length ? "لا توجد مركبات بهذه الشروط" : "لا توجد مركبات بعد"}>
         {rows.map(({ v, typeName, ccCode, accCode, accName }) => {
           const trailer = v.assetKind === "trailer" || !!v.assetClassId;
           const status = { label: custom(v.statusClassId) ?? STATUS[v.status].label, tone: STATUS[v.status].tone };
@@ -94,38 +126,50 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       </DocCards>
       {(
       <div className="max-md:hidden">
-      <Table head={["اللوحة", "الفئة", "الماركة والطراز", "السنة", "العداد", "الملكية", "الحالة", "حساب الأصل", "مركز التكلفة", ""]}>
-        {rows.length === 0 && <EmptyRow cols={10}>لا توجد مركبات بعد</EmptyRow>}
-        {rows.map(({ v, typeName, ccCode, accCode, accName }) => (
-          <tr key={v.id}>
-            <Td className="font-medium">
-              {canEdit ? (
-                <Link href={`/vehicles?edit=${v.id}`} scroll={false} prefetch={false} className="text-brand-700 hover:underline">
-                  {v.plate}
+      <Table head={["اللوحة", "الفئة والطراز", "العداد", "الملكية", "الحالة", "حساب الأصل", "", ""]}>
+        {rows.length === 0 && <EmptyRow cols={8}>{allRows.length ? "لا توجد مركبات بهذه الشروط" : "لا توجد مركبات بعد"}</EmptyRow>}
+        {rows.map(({ v, typeName, ccCode, accCode, accName }) => {
+          const trailer = isTrailer(v);
+          const edit = `/vehicles?edit=${v.id}`;
+          const row = (
+            <>
+              <Td className="whitespace-nowrap">
+                {canEdit ? (
+                  <Link href={edit} scroll={false} prefetch={false} className="hover:opacity-80">
+                    <Plate>{v.plate}</Plate>
+                  </Link>
+                ) : (
+                  <Plate>{v.plate}</Plate>
+                )}
+                <Sub>{trailer ? "مقطورة" : "رأس"}</Sub>
+              </Td>
+              <Td>
+                {trailer ? (custom(v.assetClassId) ?? "مقطورة") : (typeName ?? "—")}
+                <Sub>{[v.make, v.model, v.year].filter(Boolean).join(" ") || "—"}</Sub>
+              </Td>
+              <Td className="ltr-nums whitespace-nowrap">{v.odometer.toLocaleString("en")} كم</Td>
+              <Td>{custom(v.ownershipClassId) ?? (v.ownership === "owned" ? "مملوكة" : "مستأجرة")}</Td>
+              <StatusCell status={{ label: custom(v.statusClassId) ?? STATUS[v.status].label, tone: STATUS[v.status].tone }} />
+              <Td className="text-xs">
+                {accCode ? `${accCode} ${accName}` : <span className="text-amber-700">غير مربوطة</span>}
+                <Sub>مركز {ccCode}</Sub>
+              </Td>
+              <Td>
+                <Link href={`/fleet-documents/owner/${trailer ? "trailer" : "vehicle"}-${v.id}`} className="text-xs font-medium text-brand-700 hover:underline">
+                  الوثائق
                 </Link>
-              ) : (
-                v.plate
-              )}
-            </Td>
-            <Td>
-              {(v.assetKind === "trailer" || v.assetClassId) && <Badge tone="blue">{custom(v.assetClassId) ?? "مقطورة"}</Badge>} {typeName ?? (v.assetKind === "trailer" || v.assetClassId ? "" : "—")}
-            </Td>
-            <Td>{[v.make, v.model].filter(Boolean).join(" ") || "—"}</Td>
-            <Td className="ltr-nums">{v.year ?? "—"}</Td>
-            <Td className="ltr-nums">{v.odometer.toLocaleString("en")}</Td>
-            <Td>{custom(v.ownershipClassId) ?? (v.ownership === "owned" ? "مملوكة" : "مستأجرة")}</Td>
-            <Td>
-              <Badge tone={STATUS[v.status].tone}>{custom(v.statusClassId) ?? STATUS[v.status].label}</Badge>
-            </Td>
-            <Td className="text-xs">{accCode ? `${accCode} ${accName}` : <span className="text-amber-700">غير مربوطة</span>}</Td>
-            <Td className="text-gray-500">{ccCode}</Td>
-            <Td>
-              <Link href={`/fleet-documents/owner/${v.assetKind === "trailer" ? "trailer" : "vehicle"}-${v.id}`} className="text-xs font-medium text-brand-700 hover:underline">
-                الوثائق
-              </Link>
-            </Td>
-          </tr>
-        ))}
+              </Td>
+              <EdgeCell tone={STATUS[v.status].tone} />
+            </>
+          );
+          return canEdit ? (
+            <ClickRow key={v.id} href={edit} className="transition hover:bg-brand-50/40">
+              {row}
+            </ClickRow>
+          ) : (
+            <tr key={v.id}>{row}</tr>
+          );
+        })}
       </Table>
       </div>
       )}
