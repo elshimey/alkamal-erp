@@ -14,6 +14,9 @@ test("مصروف معتمد يُفتح من «تعديل» ويُعاد ترحي
   const form = page.getByRole("dialog");
   await pick(page, form, /^نوع المصروف/, "5101");
   await form.locator("input[name=amount]").fill("200");
+  // نوع الضريبة يُقترح من نوع المصروف فتُحسب الضريبة والإجمالي وحدهما
+  await expect(form.locator("input[name=vat]")).toHaveValue("30.00");
+  await expect(form.getByText("الإجمالي بعد الضريبة").locator("..")).toContainText("230.00");
   await pick(page, form, /^السائق/, E2E.driver.name);
   await form.getByText("الشركة", { exact: true }).click();
   await form.locator("input[name=vendor]").fill("محطة التعديل");
@@ -33,7 +36,9 @@ test("مصروف معتمد يُفتح من «تعديل» ويُعاد ترحي
   const [after] = await sql`select status, journal_entry_id from expenses where id = ${e.id}`;
   expect(after.status).toBe("approved");
   expect(after.journal_entry_id).not.toBe(e.journal_entry_id);
-  expect(await creditOf(after.journal_entry_id, "1101")).toBe(260);
+  // المبلغ الجديد وضريبته المحسوبة من جديد (260 + 15%)
+  expect(Number((await sql`select vat_amount from expenses where id = ${e.id}`)[0].vat_amount)).toBe(39);
+  expect(await creditOf(after.journal_entry_id, "1101")).toBe(299);
   expect(await unbalancedEntries()).toEqual([]);
 });
 

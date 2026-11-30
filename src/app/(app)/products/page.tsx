@@ -216,7 +216,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Pro
             <Td className="ltr-nums">{r.p.kind === "stock" ? fmt(r.avgCost) : "—"}</Td>
             <Td className="ltr-nums">{r.p.kind === "stock" ? fmt(r.value) : "—"}</Td>
             <Td className="ltr-nums">{fmt(r.p.purchasePrice)}</Td>
-            <Td>{r.p.kind === "service" ? <Badge>خدمة</Badge> : r.low ? <Badge tone="amber">أعد الطلب</Badge> : null}</Td>
+            <Td>
+              <span className="flex items-center gap-2">
+                {r.p.kind === "service" ? <Badge>خدمة</Badge> : r.low ? <Badge tone="amber">أعد الطلب</Badge> : <Badge tone="blue">مخزني</Badge>}
+                {canEdit && (
+                  <Link href={href({ open: String(r.p.id) })} scroll={false} className="rounded-lg border border-gray-300 bg-white px-2.5 py-1 text-xs text-gray-700 hover:bg-gray-50 print:hidden">
+                    تعديل
+                  </Link>
+                )}
+              </span>
+            </Td>
           </tr>
         ))}
       </Table>

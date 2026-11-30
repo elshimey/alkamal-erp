@@ -25,30 +25,31 @@ export default async function HrSettingsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="التقييم والانضباط ومقدم العمولة" className="lg:col-span-2">
+          <p className="mb-4 rounded-lg bg-brand-50/60 px-3 py-2 text-xs text-gray-700">مقدم العمولة: مبلغ يطلبه السائق من تطبيقه قبل نهاية الشهر من عمولات رحلاته، فيُعتمد ويُصرف، ثم يُخصم كاملاً من مسير الشهر نفسه. يُطلب في «نافذة الطلب» فقط وبحد «السقف الشهري» لفئته.</p>
           <ActionForm action={saveHrSettingsAction} resetOnSuccess={false} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="نقاط الإنذار الافتراضية" hint="تُخصم من تقييم الشهر عن كل إنذار">
               <Input type="number" name="warningPoints" min={0} max={50} defaultValue={st.warningPoints} disabled={!edit} />
             </Field>
-            <Field label="درجة الترقية" hint="من 100">
+            <Field label="درجة الترقية" hint="أقل درجة شهرية (من 100) تُحسب للترقية">
               <Input type="number" name="promotionScore" min={50} max={100} defaultValue={st.promotionScore} disabled={!edit} />
             </Field>
-            <Field label="أشهر متتالية للترقية">
+            <Field label="أشهر متتالية للترقية" hint="كم شهراً متتالياً بهذه الدرجة ليظهر الموظف مرشحاً للترقية">
               <Input type="number" name="promotionMonths" min={1} max={12} defaultValue={st.promotionMonths} disabled={!edit} />
             </Field>
             <label className="flex items-center gap-2 self-end pb-2 text-sm">
               <input type="checkbox" name="violationsAsWarnings" defaultChecked={st.violationsAsWarnings} disabled={!edit} className={check} />
               المخالفة المرورية تُحسب إنذاراً
             </label>
-            <Field label="يوم فتح طلب مقدم العمولة">
+            <Field label="يوم فتح طلب مقدم العمولة" hint="من هذا اليوم في الشهر يستطيع السائق طلب مقدم من عمولاته من تطبيقه">
               <Input type="number" name="advanceOpenDay" min={1} max={31} defaultValue={st.advanceOpenDay} disabled={!edit} />
             </Field>
-            <Field label="يوم الإغلاق">
+            <Field label="يوم الإغلاق" hint="بعد هذا اليوم يُغلق الطلب حتى الشهر التالي (الفترة بين اليومين = «نافذة الطلب»)">
               <Input type="number" name="advanceCloseDay" min={1} max={31} defaultValue={st.advanceCloseDay} disabled={!edit} />
             </Field>
-            <Field label="السقف الشهري – سائق داخلي">
+            <Field label="السقف الشهري – سائق داخلي" hint="أقصى مبلغ يطلبه السائق الداخلي مقدماً في الشهر الواحد">
               <Input type="number" name="advanceCapDomestic" min={0} step="0.01" defaultValue={Number(st.advanceCapDomestic)} disabled={!edit} />
             </Field>
-            <Field label="السقف الشهري – سائق دولي">
+            <Field label="السقف الشهري – سائق دولي" hint="أقصى مبلغ للسائق الدولي في الشهر (عمولاته أكبر عادة)">
               <Input type="number" name="advanceCapInternational" min={0} step="0.01" defaultValue={Number(st.advanceCapInternational)} disabled={!edit} />
             </Field>
             {edit && (
@@ -76,7 +77,7 @@ export default async function HrSettingsPage() {
               ),
             )}
           </div>
-          <p className="mt-3 text-xs text-gray-500">الوزن من 1 إلى 10 يحدد أهمية المعيار في الدرجة النهائية.</p>
+          <p className="mt-3 text-xs text-gray-500">كل شهر يُقيَّم الموظف في كل معيار، ودرجته النهائية من 100 = متوسط المعايير مرجّحاً بأوزانها (الوزن من 1 إلى 10: الأكبر أهم)، ثم تُخصم نقاط الإنذارات. من يبلغ «درجة الترقية» عدد «الأشهر المتتالية» يظهر مرشحاً للترقية.</p>
         </Card>
 
         <Card title="أنواع الإجازات">

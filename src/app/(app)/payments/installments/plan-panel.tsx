@@ -4,37 +4,47 @@ import * as s from "@/db/schema";
 import { toAccountOptions, vehicleOptions } from "@/lib/lookups";
 import { creditorAccounts } from "@/lib/installments";
 import { todayRiyadh } from "@/lib/dates";
-import { AccountField } from "@/components/account-field";
 import { FormCombo } from "@/components/form-combo";
 import { PanelField, PanelSection } from "@/components/panel-ui";
 import { RecordPanel } from "@/components/record-panel";
 import { Input } from "@/components/ui";
 import { savePlanAction } from "./actions";
 import { ScheduleEditor } from "./schedule-editor";
+import { CreditorFields } from "./creditor-fields";
+import { PAYABLE_BY_ROLE } from "@/data/purchases";
 
 /**
  * نافذة «جدول أقساط جديد» (ملاحظة التشغيل 16): حساب الدائن من الشجرة (قرض بنكي 2114/2201، أقساط سيارات،
  * دائن شخصي، مورد) والجهة والمركبة إن وُجدت، ثم الأقساط مولّدة أو ملصوقة من جدول البنك.
  */
 export async function PlanPanel({ closeHref, paste }: { closeHref: string; paste: boolean }) {
-  const [accounts, parties, vehicles] = await Promise.all([
+  const [accounts, parties, vehicles, roles] = await Promise.all([
     creditorAccounts(db),
     db.select({ id: s.parties.id, nameAr: s.parties.nameAr }).from(s.parties).orderBy(asc(s.parties.nameAr)),
     vehicleOptions(),
+    db.select({ partyId: s.partyRoles.partyId, role: s.partyRoles.role }).from(s.partyRoles),
   ]);
+  // حساب ذمة كل جهة حسب دورها، والافتراضي الذمم الدائنة التجارية 2101
+  const idOf = (code: string) => accounts.find((a) => a.code === code)?.id;
+  const suggested: Record<string, string> = {};
+  for (const p of PAYABLE_BY_ROLE) {
+    const id = idOf(p.code);
+    if (!id) continue;
+    for (const r of roles) if (r.role === p.role && !suggested[r.partyId]) suggested[r.partyId] = String(id);
+  }
   return (
     <RecordPanel title="جدول أقساط جديد" subtitle="خطة سداد لدين مقيد في الشجرة؛ لا قيد عند الحفظ إلا تكلفة أقساط فات استحقاقها" closeHref={closeHref} action={savePlanAction} creating={false} savedHref="/payments/installments/{id}" wide>
       <PanelSection title="الدائن">
-        <PanelField label="اسم الجدول" required hint="مثل: قرض البنك الأهلي، أقساط الشاحنة">
+        <PanelField label="اسم الجدول" required hint="اسم تعرفه به في القائمة، مثل: قرض البنك الأهلي، أقساط الشاحنة">
           <Input name="name" required className="w-full" />
         </PanelField>
-        <PanelField label="حساب الدائن" required hint="الحساب الذي فيه الدين (2xxx)">
-          <AccountField name="accountId" options={await toAccountOptions(accounts)} scope="2114,2201,2101" required />
-        </PanelField>
-        <PanelField label="الجهة الدائنة" hint="البنك أو الشخص أو المورد، إن وُجد">
-          <FormCombo name="partyId" options={parties.map((p) => ({ value: String(p.id), label: p.nameAr }))} create="supplier" />
-        </PanelField>
-        <PanelField label="المركبة" hint="تكلفة التمويل على مركز تكلفتها (ربحية المركبات)">
+        <CreditorFields
+          parties={parties.map((p) => ({ value: String(p.id), label: p.nameAr }))}
+          accounts={await toAccountOptions(accounts)}
+          suggested={suggested}
+          fallback={String(idOf("2101") ?? "")}
+        />
+        <PanelField label="المركبة" hint="اختيارية: إن كان الدين لشراء مركبة، تُحمَّل تكلفة التمويل على ربحيتها">
           <FormCombo name="vehicleId" options={vehicles} create="vehicle" />
         </PanelField>
         <PanelField label="ملاحظات">

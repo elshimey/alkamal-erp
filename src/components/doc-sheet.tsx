@@ -1,5 +1,6 @@
 "use client";
 
+import { toLatinDigits } from "@/lib/digits";
 import { MsgText } from "@/components/msg-text";
 import { useUnsavedGuard } from "./unsaved-guard";
 import Link from "next/link";
@@ -338,7 +339,7 @@ export function DocSheet({
       e.stopPropagation();
       if (editing?.caret) return;
       e.preventDefault();
-      onPaste(e.clipboardData.getData("text"));
+      onPaste(toLatinDigits(e.clipboardData.getData("text")));
     },
   };
 
@@ -384,7 +385,7 @@ export function DocSheet({
         onPaste={(e) => {
           if (editing?.caret) return;
           e.preventDefault();
-          onPaste(e.clipboardData.getData("text"));
+          onPaste(toLatinDigits(e.clipboardData.getData("text")));
         }}
         className="max-h-[70vh] overflow-auto outline-none"
       >

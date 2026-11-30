@@ -1,3 +1,4 @@
+import { FormCombo } from "@/components/form-combo";
 import Link from "next/link";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
@@ -5,7 +6,7 @@ import { can } from "@/lib/permissions";
 import { listStatements } from "@/lib/fuel-cards";
 import { partyOptions } from "@/lib/lookups";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyRow, Field, Input, PageHeader, Table, Td } from "@/components/ui";
 import { newStatement } from "./actions";
 import { fmt } from "@/lib/format";
 
@@ -44,15 +45,8 @@ export default async function FuelCardsPage() {
       {canCreate && (
         <Card title="كشف جديد">
           <ActionForm action={newStatement} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="المزود" hint="جهة بدور «محطة وقود»">
-              <Select name="providerId" defaultValue="">
-                <option value="">—</option>
-                {stations.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
+            <Field label="المزود" hint="شركة بطاقات الوقود التي أصدرت الكشف (الدريس، بترومين…). «+ إضافة» يضيفها جهةً بدور محطة وقود">
+              <FormCombo name="providerId" options={stations} create="fuel_station" placeholder="اختر أو أضف المزود…" />
             </Field>
             <Field label="من تاريخ">
               <Input name="periodFrom" type="date" required />

@@ -81,7 +81,7 @@ import { once, onceForOp } from "@/lib/once";
 import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import * as rec from "@/lib/reconciliation";
 import { accrualPreview, postRevenueAccrual, undoRevenueAccrual } from "@/lib/accruals";
-import { averageCost, createProduct, createStockDoc, createWarehouse, listProducts, onHand, postStockDoc, productCard, revertStockDoc, saveCount, stockDoc } from "@/lib/inventory";
+import { averageCost, createProduct, updateProduct, createStockDoc, createWarehouse, listProducts, onHand, postStockDoc, productCard, revertStockDoc, saveCount, stockDoc } from "@/lib/inventory";
 import { createAsset, deleteAsset, disposeAsset, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
 import { IMPORT_SPECS } from "@/data/import-specs";
 import * as hr from "@/lib/hr";
@@ -2507,6 +2507,10 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect([svc.code, svc.accountId]).toEqual(["S-0002", acc["5107"]]);
       await expect(createProduct(db, { code: "OIL-1", nameAr: "مكرر", kind: "stock" })).rejects.toThrow("مستخدم");
       await expect(createProduct(db, { nameAr: "خطأ", kind: "stock", accountId: acc["5107"] })).rejects.toThrow("مخزون");
+      // صنف بلا رصيد يتغير نوعه، وحسابه يعود لافتراضي النوع الجديد
+      const tmp = await createProduct(db, { code: "TMP-1", nameAr: "قطعة مؤقتة", kind: "stock" });
+      const asService = await updateProduct(db, tmp.id, { nameAr: "قطعة مؤقتة", kind: "service", accountId: tmp.accountId });
+      expect([asService.kind, asService.accountId]).toEqual(["service", acc["5107"]]);
       sup = (await createParty(db, { nameAr: "مورد قطع الغيار", roles: ["supplier"] })).id;
     });
 
@@ -2519,6 +2523,8 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await buy("ST-2", 10, 1200);
       expect(await onHand(db, oil, wh1)).toBe(20);
       expect(await averageCost(db, oil)).toBe(110);
+      // والرصيد في المستودع لا يتغير نوع الصنف (لا أثر رجعي ولا قيمة معلّقة)
+      await expect(updateProduct(db, oil, { nameAr: "زيت محرك", kind: "service" })).rejects.toThrow("اصرفه أولاً");
       const draft = await buy("ST-3", 5, 500, false);
       expect(await onHand(db, oil, wh1)).toBe(20);
       await postPurchaseInvoice(db, draft.id);

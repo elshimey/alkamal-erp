@@ -62,13 +62,13 @@ export default async function AdvanceRequestsPage({ searchParams }: { searchPara
     <>
       <PageHeader
         title="الرواتب"
-        description="يطلب السائق من تطبيقه مقدم عمولة نقداً (في أيام الطلب وبحد شهري حسب فئته) أو سلفة من العهدة التي معه. مقدم العمولة يُستقطع كاملاً من مسير الشهر ويُصرف من الصندوق أو البنك. سلفة العهدة تُقيد على عهدة السائق (مدين سلف الموظفين، دائن عهدة السائق) وتُقسّط على الرواتب بالقسط الذي تحدده."
+        description="الرقم CAR-سنة-تسلسل هو رقم طلب السائق. «معتمد – سلفة» يعني أنه اعتُمد فصار سلفة تُخصم من المسير (تظهر في «السلف»). الطلب يأتي من السائق فقط، والسلفة التي يعطيها المكتب تُسجَّل في «السلف». يطلب السائق من تطبيقه مقدم عمولة نقداً (في أيام الطلب وبحد شهري حسب فئته) أو سلفة من العهدة التي معه. مقدم العمولة يُستقطع كاملاً من مسير الشهر ويُصرف من الصندوق أو البنك. سلفة العهدة تُقيد على عهدة السائق (مدين سلف الموظفين، دائن عهدة السائق) وتُقسّط على الرواتب بالقسط الذي تحدده."
       />
       <PayrollTabs active="commission" />
       <Kpis
         items={[
-          { label: "نافذة الطلب", value: `${settings.advanceOpenDay} – ${settings.advanceCloseDay}`, hint: isOpen ? "مفتوحة اليوم" : "مغلقة اليوم", href: "/settings/hr" },
-          { label: "سقف الداخلي / الدولي", value: `${fmt(settings.advanceCapDomestic)} / ${fmt(settings.advanceCapInternational)}`, href: "/settings/hr" },
+          { label: "نافذة الطلب", value: `${settings.advanceOpenDay} – ${settings.advanceCloseDay}`, hint: `أيام الشهر التي يطلب فيها السائق · ${isOpen ? "مفتوحة اليوم" : "مغلقة اليوم"}`, href: "/settings/hr" },
+          { label: "سقف الداخلي / الدولي", value: `${fmt(settings.advanceCapDomestic)} / ${fmt(settings.advanceCapInternational)}`, hint: "أقصى ما يطلبه السائق في الشهر", href: "/settings/hr" },
           { label: "مقدم العمولة هذا الشهر", value: fmt(month.filter((x) => x.r.status !== "rejected" && x.r.source !== "custody").reduce((t, x) => t + Number(x.r.amount), 0)) },
           { label: "بانتظار الاعتماد", value: pending.length, strong: true },
         ]}

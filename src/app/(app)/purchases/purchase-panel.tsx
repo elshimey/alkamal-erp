@@ -23,7 +23,15 @@ export async function PurchasePanel({ closeHref, canPost }: { closeHref: string;
     supplierOptions(db),
     expenseAccountOptions(db),
     vehicleOptions(),
-    productOptions(db).then((r) => r.map((p) => ({ value: String(p.id), label: `${p.code} ${p.nameAr}` }))),
+    productOptions(db).then((r) =>
+      r.map((p) => ({
+        value: String(p.id),
+        label: `${p.code} ${p.nameAr}${p.kind === "service" ? " (خدمة)" : ""}`,
+        fill: { description: p.nameAr },
+        // نوع الصنف وحسابه يتبعان الصنف: المخزني يأخذ المستودع والكمية وحساب المخزون وحده، والخدمة حساب مصروفها
+        set: { accountId: p.kind === "service" ? String(p.accountId) : "", _kind: p.kind },
+      })),
+    ),
     db
       .select({ id: s.warehouses.id, nameAr: s.warehouses.nameAr })
       .from(s.warehouses)

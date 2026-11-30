@@ -4,6 +4,7 @@ import { IBM_Plex_Sans_Arabic, Readex_Pro } from "next/font/google";
 import { RouteProgress } from "@/components/route-progress";
 import { DropdownDismiss } from "@/components/dropdown-dismiss";
 import { PrintPrep } from "@/components/print-prep";
+import { DigitsNormalizer } from "@/components/digits-normalizer";
 import { getBrand } from "@/lib/brand";
 import "./globals.css";
 
@@ -31,6 +32,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </Suspense>
         <DropdownDismiss />
         <PrintPrep />
+        <DigitsNormalizer />
         {children}
       </body>
     </html>

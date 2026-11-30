@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Input } from "@/components/ui";
-import { LinesEditor, type LineColumn } from "@/components/lines-editor";
+import { type LineOption, LinesEditor, type LineColumn } from "@/components/lines-editor";
 import { PanelField } from "@/components/panel-ui";
 
 type Opt = { value: string; label: string };
@@ -57,7 +57,7 @@ export function PurchaseLines({
   vehicles,
   taxes,
 }: {
-  products: Opt[];
+  products: LineOption[];
   warehouses: Opt[];
   accounts: Opt[];
   vehicles: Opt[];
@@ -66,9 +66,9 @@ export function PurchaseLines({
   const base = taxes.find((t) => t.rate === 15 && !t.reverse) ?? taxes[0];
   const columns: LineColumn[] = [
     { key: "productId", label: "الصنف", type: "select", options: products, create: "product", placeholder: "اختياري", wide: true, defaultValue: "" },
-    { key: "warehouseId", label: "المستودع", type: "select", options: warehouses, placeholder: "للصنف المخزني" },
-    { key: "quantity", label: "الكمية", type: "number" },
-    { key: "accountId", label: "الحساب", type: "select", options: accounts, create: "account", placeholder: "حساب الصنف", wide: true, defaultValue: "" },
+    { key: "warehouseId", label: "المستودع", type: "select", options: warehouses, placeholder: "للصنف المخزني", when: (r) => r._kind === "stock" },
+    { key: "quantity", label: "الكمية", type: "number", when: (r) => r._kind === "stock" },
+    { key: "accountId", label: "الحساب", type: "select", options: accounts, create: "account", placeholder: "يأتي من الصنف، أو اختر", wide: true, defaultValue: "", when: (r) => r._kind !== "stock" },
     { key: "vehicleId", label: "المركبة", type: "select", options: vehicles, create: "vehicle", placeholder: "اللوحة…", wide: true, defaultValue: "" },
     { key: "description", label: "البيان", wide: true },
     { key: "amount", label: "المبلغ قبل الضريبة", type: "number", required: true },
