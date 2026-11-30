@@ -68,6 +68,7 @@ export function ActionForm({
   className = "",
   resetOnSuccess = true,
   id,
+  confirm,
 }: {
   action: (state: FormState, data: FormData) => Promise<FormState>;
   children: ReactNode;
@@ -75,6 +76,8 @@ export function ActionForm({
   resetOnSuccess?: boolean;
   /** لربط حقول خارج النموذج به عبر الخاصية form (مثل مربعات الاختيار في جدول) */
   id?: string;
+  /** إجراء له أثر كبير (قفل الشهر…): سؤال بنافذة البرنامج قبل الإرسال */
+  confirm?: { text: string; yes: string };
 }) {
   // انقطاع الاتصال لا يُسقط الصفحة: يظهر تنبيه ويبقى ما كُتب لإعادة الإرسال
   const [state, formAction, pending] = useActionState(async (prev: FormState, data: FormData): Promise<FormState> => {
@@ -127,9 +130,13 @@ export function ActionForm({
         onSubmit={(e) => {
           e.preventDefault();
           const data = new FormData(e.currentTarget);
-          op.current ||= newOpId();
-          data.set("_op", op.current);
-          startTransition(() => formAction(data));
+          const send = () => {
+            op.current ||= newOpId();
+            data.set("_op", op.current);
+            startTransition(() => formAction(data));
+          };
+          if (!confirm) return send();
+          void askConfirm(confirm.text, confirm.yes, "إلغاء").then((yes) => yes && send());
         }}
       >
         {children}

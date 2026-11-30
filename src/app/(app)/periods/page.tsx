@@ -20,8 +20,12 @@ const previousMonth = (today: string) => {
 export default async function PeriodsPage({ searchParams }: { searchParams: Promise<{ accrual?: string }> }) {
   const user = await requirePermission("fiscal_periods", "view");
   const sp = await searchParams;
-  const month = /^\d{4}-\d{2}$/.test(sp.accrual ?? "") ? sp.accrual! : previousMonth(todayRiyadh());
-  const accruals = await listAccruals(db);
+  const [accruals, years] = await Promise.all([listAccruals(db), listPeriods(db)]);
+  // الشهر الافتراضي: الماضي، إلا إن كان مقفلاً أو رُحّل استحقاقه فالحالي (لا يُقترح شهر مقفل لا يُرحَّل فيه شيء)
+  const today = todayRiyadh();
+  const isClosed = (mm: string) => years.some((y) => y.months.some((x) => `${y.year}-${String(x.month).padStart(2, "0")}` === mm && x.status === "closed"));
+  const usable = (mm: string) => !isClosed(mm) && !accruals.some((a) => a.month === mm);
+  const month = /^\d{4}-\d{2}$/.test(sp.accrual ?? "") ? sp.accrual! : [previousMonth(today), today.slice(0, 7)].find(usable) ?? previousMonth(today);
   const posted = accruals.find((a) => a.month === month);
   let preview: Awaited<ReturnType<typeof accrualPreview>> | null = null;
   let previewError = "";
@@ -32,7 +36,6 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
       previewError = errorMessage(err);
     }
   }
-  const years = await listPeriods(db);
   const canUpdate = can(user.perms, "fiscal_periods", "update");
   const canYear = can(user.perms, "fiscal_periods", "approve");
   const canCreate = can(user.perms, "fiscal_periods", "create");
@@ -165,7 +168,15 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
                         {m.posted} قيد مرحّل{m.drafts > 0 && <span className="text-amber-700"> · {m.drafts} مسودة</span>}
                       </div>
                       {canUpdate && !y.closing && (
-                        <ActionForm action={togglePeriod.bind(null, m.id, closed ? "open" : "closed")} resetOnSuccess={false}>
+                        <ActionForm
+                          action={togglePeriod.bind(null, m.id, closed ? "open" : "closed")}
+                          resetOnSuccess={false}
+                          confirm={
+                            closed
+                              ? { text: `فتح ${MONTHS_AR[m.month - 1]} ${y.year} يسمح من جديد بترحيل مستندات بتاريخه وإرجاعها لمسودة، فقد تتغير أرقام شهر قدمت إقراره.\nهل تريد فتحه؟`, yes: "نعم، افتح الشهر" }
+                              : { text: `قفل ${MONTHS_AR[m.month - 1]} ${y.year} يمنع ترحيل أي مستند بتاريخه أو إرجاعه لمسودة حتى يُفتح.${m.drafts > 0 ? `\nفيه ${m.drafts} مسودة لن تُرحَّل حتى تفتحه.` : ""}\nهل تريد قفله؟`, yes: "نعم، اقفل الشهر" }
+                          }
+                        >
                           <SubmitButton variant="secondary" className="w-full py-1 text-xs">
                             {closed ? "فتح" : "قفل"}
                           </SubmitButton>

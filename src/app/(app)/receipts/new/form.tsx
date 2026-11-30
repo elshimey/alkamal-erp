@@ -13,7 +13,7 @@ import { DateInput } from "@/components/date-input";
 import { newOpId } from "@/lib/op-id";
 import { RETRY_MESSAGE } from "@/components/action-form";
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; code?: string };
 type OpenInvoice = Awaited<ReturnType<typeof customerOpenItems>>["invoices"][number];
 type Credit = Awaited<ReturnType<typeof customerOpenItems>>["credit"];
 
@@ -198,7 +198,12 @@ export function ReceiptForm({
             <ComboBox value={customerId} options={customers} onChange={(v) => setCustomerId(v)} create="customer" placeholder="ابحث عن العميل…" className={inputCls} />
           </Row>
           <Row label={kind === "refund" ? "تم الصرف من خلال" : "تم الدفع من خلال"} required hint="الصندوق أو البنك أو عهدة الموظف الذي استلم">
-            <ComboBox value={cashId} options={cash} moreOptions={extraCash} onChange={(v) => setCashId(v)} create="account" scope="1101,1102,1105" placeholder="ابحث باسم الحساب أو رقمه…" className={inputCls} />
+            <ComboBox value={cashId} options={cash} moreOptions={extraCash} onChange={(v) => {
+                setCashId(v);
+                // الطريقة تتبع الحساب: بنك ← تحويل، وصندوق أو عهدة ← نقداً (ويبقى تغييرها يدوياً)
+                const code = [...cash, ...extraCash].find((c) => c.value === v)?.code;
+                if (code) setMethod(code.startsWith("1102") ? "transfer" : "cash");
+              }} create="account" scope="1101,1102,1105" placeholder="ابحث باسم الحساب أو رقمه…" className={inputCls} />
             {cashCurrency && cashCurrency !== currency && <span className="text-xs text-red-700">الحساب بعملة {cashCurrency}</span>}
           </Row>
           <Row label="عملة الدفع" required>

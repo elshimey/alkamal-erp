@@ -162,7 +162,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 )}
               </div>
             </Td>
-            <Td className="ltr-nums text-xs text-gray-500">{u.lastLoginAt?.toLocaleString("en-GB") ?? "—"}</Td>
+            <Td className="ltr-nums text-xs text-gray-500">{u.lastLoginAt?.toLocaleString("en-GB", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }) ?? "—"}</Td>
             <Td>
               <div className="flex flex-wrap gap-1">
                 {u.isActive ? <Badge tone="green">نشط</Badge> : <Badge tone="red">موقوف</Badge>}

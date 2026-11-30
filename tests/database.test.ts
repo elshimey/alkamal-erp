@@ -3223,7 +3223,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
 
     // مخصص الخسائر الائتمانية: يطابق المطلوب، ولا يتكرر في نفس التاريخ
     const asOf = `${YEAR + 2}-12-31`;
-    const { required, customers } = eclCompute(await eclAging(db, asOf), DEFAULT_ECL_RATES);
+    const { required, customers, total: eclBase } = eclCompute(await eclAging(db, asOf), DEFAULT_ECL_RATES);
+    // الوعاء = مجموع أرصدة العملاء المدينة في الدفتر (1103) بعد الإشعارات والتحصيل غير المطبق
+    const [ar] = (await db.execute(sql`
+      select coalesce(sum(greatest(b, 0)), 0)::float8 as v from (
+        select sum(l.debit_base - l.credit_base) as b from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+        where a.code like '1103%' and e.status = 'posted' and e.entry_date <= ${asOf} and l.party_id is not null group by l.party_id) x`)) as unknown as { v: number }[];
+    expect(eclBase).toBeCloseTo(Number(ar.v), 2);
     if (required > 0) {
       expect(customers.length).toBeGreaterThan(0);
       const e = await postEcl(db, asOf, DEFAULT_ECL_RATES, admin.id);

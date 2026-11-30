@@ -95,7 +95,7 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
             <Td className="ltr-nums font-semibold">{fmt(Number(a.amount) - Number(a.repaidAmount))}</Td>
             <Td>
               <Badge tone={ADVANCE_STATUS[a.status].tone}>{ADVANCE_STATUS[a.status].label}</Badge>
-              {cash && <div className="mt-1 text-xs text-gray-500">من {cash}</div>}
+              {cash && <div className="mt-1 text-xs text-gray-500">صُرفت من {cash}</div>}
             </Td>
             <Td>
               <div className="flex flex-wrap gap-2">

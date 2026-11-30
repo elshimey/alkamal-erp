@@ -9,6 +9,7 @@ import { fmt } from "@/lib/format";
 import { PAYMENT_KINDS } from "@/data/purchases";
 import { PAYMENT_METHODS } from "@/data/sales";
 import { AccountField } from "@/components/account-field";
+import { PayMethodFollows } from "@/components/pay-from-method";
 import { FormCombo } from "@/components/form-combo";
 import { PanelField, PanelSection } from "@/components/panel-ui";
 import { RecordPanel } from "@/components/record-panel";
@@ -133,6 +134,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
             ))}
           </Select>
         </PanelField>
+        <PayMethodFollows account="cashAccountId" method="method" bankIds={cashes.filter((a) => a.code.startsWith("1102")).map((a) => a.id)} />
       </PanelSection>
 
       {!locked && (
