@@ -121,3 +121,36 @@ export async function removeOrder(id: number, _: FormState): Promise<FormState> 
   revalidatePath("/purchase-requests");
   redirect("/purchase-orders");
 }
+
+/** نافذة «+ أمر شراء» بالنمط الموحد: نفس createPurchaseOrder، ومن طلب معتمد يصبح الطلب «صدر له أمر شراء». */
+export async function saveOrderPanel(fd: FormData): Promise<PanelResult> {
+  const user = await requirePermission("purchase_invoices", "create");
+  try {
+    const items = lines(fd);
+    if (!items.length) throw new Error("أضف بنداً واحداً على الأقل");
+    const po = await createPurchaseOrder(db, {
+      date: str(fd, "date"),
+      supplierId: Number(str(fd, "supplierId")),
+      expectedDate: str(fd, "expectedDate") || null,
+      requestId: Number(str(fd, "requestId")) || null,
+      vehicleId: Number(str(fd, "vehicleId")) || null,
+      currencyCode: str(fd, "currencyCode") || "SAR",
+      notes: str(fd, "notes"),
+      userId: user.id,
+      lines: items.map((l) => ({ productId: Number(l.productId) || null, accountId: Number(l.accountId) || null, description: l.description ?? "", quantity: num(l.quantity), unitPrice: num(l.price), vatRate: num(l.vatRate) })),
+    });
+    revalidatePath("/purchase-orders");
+    revalidatePath("/purchase-requests");
+    return { ok: `حُفظ أمر الشراء ${po.number} مسودة، اعتمده ثم أرسله للمورد`, id: po.id, label: po.number };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+/** «الخطوة التالية» في صف القائمة: اعتماد الطلب أو الأمر بضغطة (نفس الإجراء بتأكيده). */
+export async function approveRequestStep(id: number): Promise<FormState> {
+  return requestDecision(id, "approve", {}, new FormData());
+}
+export async function approveOrderStep(id: number): Promise<FormState> {
+  return orderStatus(id, "approved", {});
+}

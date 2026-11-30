@@ -14,10 +14,12 @@ import type { DocSheetResult, SheetChange } from "@/components/doc-sheet";
 import type { FormState } from "@/components/action-form";
 import type { PanelResult } from "@/components/record-panel";
 import { saveDataUrl } from "@/lib/attachments";
+import { linkOrderInvoice } from "@/lib/purchasing";
 
 const refresh = (id?: number) => {
   revalidatePath("/purchases");
   revalidatePath("/payments");
+  revalidatePath("/purchase-orders");
   revalidatePath("/");
   if (id) revalidatePath(`/purchases/${id}`);
 };
@@ -112,6 +114,9 @@ export async function savePurchaseAction(data: FormData): Promise<PanelResult> {
         userId: user.id,
       });
       await saveDataUrl(tx, { entity: "purchase_invoices", entityId: row.id, kind: "supplier_invoice", dataUrl: get("file"), userId: user.id });
+      // من أمر شراء: الأمر يصبح «فُوتر» ويُربط بالفاتورة في العملية نفسها
+      const orderId = Number(get("orderId")) || null;
+      if (orderId) await linkOrderInvoice(tx, orderId, row);
       return row;
     });
     refresh(inv.id);

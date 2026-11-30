@@ -351,6 +351,13 @@
       "when": 1793480000000,
       "tag": "0049_handover_fuel_level",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1793490000000,
+      "tag": "0050_purchase_order_indexes",
+      "breakpoints": true
     }
   ]
 }

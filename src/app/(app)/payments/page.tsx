@@ -29,7 +29,7 @@ import { DocCards } from "@/components/doc-card";
 import { DocCardFace, Facts, SheetActions, TapCard } from "@/components/list-card";
 import { payFromSheetOptions } from "@/lib/lookups";
 
-type Search = { add?: string; new?: string; edit?: string; open?: string; view?: string; q?: string; period?: string; page?: string };
+type Search = { add?: string; new?: string; invoice?: string; edit?: string; open?: string; view?: string; q?: string; period?: string; page?: string };
 const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -390,7 +390,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           />
         </DeskDrawer>
       )}
-      {(creating || editing) && <PaymentPanel closeHref={href({ new: undefined, edit: undefined })} canPost={canPost} payment={editing} />}
+      {(creating || editing) && <PaymentPanel closeHref={href({ new: undefined, edit: undefined })} canPost={canPost} payment={editing} forInvoice={Number(sp.invoice) || null} />}
     </>
   );
 }

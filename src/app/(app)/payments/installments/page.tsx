@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { EdgeCell } from "@/components/desk-list";
+import { Plate } from "@/components/doc-card";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -63,7 +65,7 @@ export default async function InstallmentsPage({ searchParams }: { searchParams:
       </div>
 
       <Card title="المستحق هذا الشهر والمتأخر">
-        <Table head={["الاستحقاق", "الجدول", "الدائن", "القسط", "الأصل", "تكلفة التمويل", "المسدد", "الباقي", "الحالة", ""]}>
+        <Table head={["الاستحقاق", "الجدول", "الدائن", "القسط", "الأصل", "تكلفة التمويل", "المسدد", "الباقي", "الحالة", "", ""]}>
           {due.length === 0 && <EmptyRow cols={10}>لا أقساط مستحقة هذا الشهر</EmptyRow>}
           {due.map((d) => (
             <tr key={d.id} className={`border-t border-gray-100 ${d.state === "overdue" ? "bg-red-50/60" : ""}`}>
@@ -87,6 +89,7 @@ export default async function InstallmentsPage({ searchParams }: { searchParams:
                 <InstallmentBadge state={d.state} partial={d.paid > 0} />
               </Td>
               <Td>{canPay && <PayInstallmentButton id={d.id} planId={d.planId} title={`سداد ${d.plan} – القسط ${d.seq}`} remaining={d.remaining} today={today} from={from} />}</Td>
+              <EdgeCell tone={d.state === "overdue" ? "red" : "amber"} />
             </tr>
           ))}
         </Table>
@@ -94,7 +97,7 @@ export default async function InstallmentsPage({ searchParams }: { searchParams:
 
       <div className="mt-4">
         <Card title="جداول الأقساط">
-          <Table head={["الجدول", "حساب الدائن", "المركبة", "الأقساط", "القسط القادم", "الباقي", "رصيد الحساب", "الفرق", "الحالة"]}>
+          <Table head={["الجدول", "حساب الدائن", "المركبة", "الأقساط", "القسط القادم", "الباقي", "رصيد الحساب", "الفرق", "الحالة", ""]}>
             {plans.length === 0 && <EmptyRow cols={9}>لا توجد جداول أقساط بعد</EmptyRow>}
             {plans.map((p) => (
               <tr key={p.id} className="border-t border-gray-100">
@@ -107,7 +110,7 @@ export default async function InstallmentsPage({ searchParams }: { searchParams:
                 <Td>
                   {p.account} <span className="text-xs text-gray-500 ltr-nums">{p.code}</span>
                 </Td>
-                <Td>{p.vehicle ?? "—"}</Td>
+                <Td>{p.vehicle ? <Plate>{p.vehicle}</Plate> : "—"}</Td>
                 <Td className="ltr-nums">
                   {p.items.filter((i) => i.state === "paid").length} / {p.items.length}
                 </Td>
@@ -116,6 +119,7 @@ export default async function InstallmentsPage({ searchParams }: { searchParams:
                 <Td className="ltr-nums">{fmt(p.balance)}</Td>
                 <Td className={`ltr-nums ${Math.abs(p.difference) >= 0.005 ? "font-semibold text-amber-700" : "text-gray-500"}`}>{fmt(p.difference)}</Td>
                 <Td>{p.status === "settled" ? <InstallmentBadge state="settled" /> : p.remaining < 0.005 ? <InstallmentBadge state="paid" /> : <InstallmentBadge state={p.next?.state ?? "upcoming"} />}</Td>
+                <EdgeCell tone={p.status === "settled" || p.remaining < 0.005 ? "green" : p.next?.state === "overdue" ? "red" : "blue"} />
               </tr>
             ))}
           </Table>

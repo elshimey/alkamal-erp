@@ -56,7 +56,9 @@ export function PurchaseLines({
   accounts,
   vehicles,
   taxes,
+  initial,
 }: {
+  initial?: Record<string, string>[];
   products: LineOption[];
   warehouses: Opt[];
   accounts: Opt[];
@@ -78,6 +80,7 @@ export function PurchaseLines({
   return (
     <LinesEditor
       columns={columns}
+      initial={initial}
       minRows={1}
       layout="cards"
       addLabel="+ إضافة بند"

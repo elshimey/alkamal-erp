@@ -22,7 +22,7 @@ const radio = "flex items-center gap-2 rounded-lg border border-gray-300 bg-whit
  * وعلى أي فاتورة مورد. المرحّل يُعاد ترحيله عند الحفظ. سند سداد القسط أو المصروف المستحق يُعدَّل
  * تاريخه وحسابه وطريقته ومرجعه فقط لأن مبلغه وجهته مربوطان بما سدده.
  */
-export async function PaymentPanel({ closeHref, canPost, payment }: { closeHref: string; canPost: boolean; payment?: typeof s.payments.$inferSelect | null }) {
+export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: { closeHref: string; canPost: boolean; payment?: typeof s.payments.$inferSelect | null; forInvoice?: number | null }) {
   const p = payment ?? null;
   const allocated = p ? await db.select({ invoiceId: s.paymentAllocations.invoiceId }).from(s.paymentAllocations).where(eq(s.paymentAllocations.paymentId, p.id)) : [];
   const currentInvoice = allocated.length === 1 ? allocated[0].invoiceId : null;
@@ -32,7 +32,7 @@ export async function PaymentPanel({ closeHref, canPost, payment }: { closeHref:
     payFromAccounts(db),
     payFromTree(),
     db
-      .select({ id: s.purchaseInvoices.id, number: s.purchaseInvoices.number, supplier: s.parties.nameAr, total: s.purchaseInvoices.total, paid: s.purchaseInvoices.paidAmount })
+      .select({ id: s.purchaseInvoices.id, number: s.purchaseInvoices.number, supplierId: s.purchaseInvoices.supplierId, supplier: s.parties.nameAr, total: s.purchaseInvoices.total, paid: s.purchaseInvoices.paidAmount, currency: s.purchaseInvoices.currencyCode })
       .from(s.purchaseInvoices)
       .innerJoin(s.parties, eq(s.parties.id, s.purchaseInvoices.supplierId))
       .where(
@@ -49,6 +49,9 @@ export async function PaymentPanel({ closeHref, canPost, payment }: { closeHref:
   const locked = p?.kind === "expense" || p?.kind === "installment";
   const kind = p?.kind ?? "supplier";
   const val = (v: string | number | null | undefined) => (v == null ? "" : String(v));
+  // «سدّدها» من فاتورة المورد: الجهة والمبلغ المتبقي والفاتورة جاهزة
+  const inv = !p && forInvoice ? invoices.find((i) => i.id === forInvoice) : undefined;
+  const invoiceDefault = currentInvoice ?? inv?.id ?? null;
   return (
     <RecordPanel
       key={p ? `edit-${p.id}` : "new"}
@@ -89,7 +92,7 @@ export async function PaymentPanel({ closeHref, canPost, payment }: { closeHref:
             </span>
             <div className="group-has-[#pay-supplier:checked]/kind:block hidden">
               <PanelField label="المورد / الناقل / الورشة">
-                <FormCombo name="partyId" defaultValue={val(p?.partyId)} options={suppliers} create="supplier" placeholder="اكتب اسم الجهة…" />
+                <FormCombo name="partyId" defaultValue={val(p?.partyId ?? inv?.supplierId)} options={suppliers} create="supplier" placeholder="اكتب اسم الجهة…" />
               </PanelField>
             </div>
             <div className="group-has-[#pay-custody:checked]/kind:block hidden">
@@ -106,13 +109,13 @@ export async function PaymentPanel({ closeHref, canPost, payment }: { closeHref:
 
       <PanelSection title="المبلغ والحساب">
         <PanelField label="المبلغ" required>
-          <Input name="amount" type="number" min={0.01} step="0.01" required dir="ltr" defaultValue={val(p?.amount)} readOnly={locked} className="w-full" />
+          <Input name="amount" type="number" min={0.01} step="0.01" required dir="ltr" defaultValue={val(p?.amount ?? (inv ? (Number(inv.total) - Number(inv.paid)).toFixed(2) : null))} readOnly={locked} className="w-full" />
         </PanelField>
         <PanelField label="العملة">
           {locked ? (
             <Input name="currency" value={p!.currencyCode} readOnly dir="ltr" className="w-full" />
           ) : (
-            <Select name="currency" defaultValue={p?.currencyCode ?? "SAR"} className="w-full">
+            <Select name="currency" defaultValue={p?.currencyCode ?? inv?.currency ?? "SAR"} className="w-full">
               <option value="SAR">SAR</option>
               <option value="KWD">KWD</option>
             </Select>
@@ -133,9 +136,9 @@ export async function PaymentPanel({ closeHref, canPost, payment }: { closeHref:
       </PanelSection>
 
       {!locked && (
-        <PanelSection title="على أي فاتورة" optional open={!!currentInvoice}>
+        <PanelSection title="على أي فاتورة" optional open={!!invoiceDefault}>
           <PanelField label="فاتورة المورد" hint="فارغ = يُخصص على أقدم فواتير المورد استحقاقاً، والباقي رصيد للجهة">
-            <Select name="invoiceId" defaultValue={val(currentInvoice)} className="w-full">
+            <Select name="invoiceId" defaultValue={val(invoiceDefault)} className="w-full">
               <option value="">الأقدم استحقاقاً</option>
               {invoices.map((i) => (
                 <option key={i.id} value={i.id}>

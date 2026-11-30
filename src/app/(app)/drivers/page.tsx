@@ -7,7 +7,9 @@ import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { SheetEditor } from "@/components/sheet-editor";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { ClickRow } from "@/components/click-row";
+import { EdgeCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { createDriverLoginAction, saveDrivers } from "./actions";
@@ -22,7 +24,7 @@ const STATUS = {
   terminated: { label: "منتهية خدمته", tone: "gray" },
 } as const;
 
-export default async function DriversPage({ searchParams }: { searchParams: Promise<{ deleted?: string; add?: string; new?: string; edit?: string; embed?: string; q?: string }> }) {
+export default async function DriversPage({ searchParams }: { searchParams: Promise<{ deleted?: string; add?: string; new?: string; edit?: string; embed?: string; q?: string; status?: string }> }) {
   const sp = await searchParams;
   const { deleted, add } = sp;
   const user = await requirePermission("drivers", "view");
@@ -34,7 +36,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
     (sp.new === "1" && canCreate) || (editId && canEdit) ? <DriverPanel id={editId} embed={sp.embed === "1"} initial={sp.q} canLogin={can(user.perms, "users", "create")} /> : null;
   if (panel && sp.embed === "1") return panel;
   const custody = alias(s.accounts, "custody");
-  const rows = await db
+  const allRows = await db
     .select({
       d: s.drivers,
       name: s.employees.nameAr,
@@ -49,6 +51,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
     .leftJoin(s.vehicles, eq(s.vehicles.id, s.vehicleAssignments.vehicleId))
     .leftJoin(s.users, eq(s.users.id, s.drivers.userId))
     .orderBy(asc(s.employees.nameAr));
+  const rows = allRows.filter(({ d }) => !sp.status || d.status === sp.status);
 
   return (
     <>
@@ -82,7 +85,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
           />
         </Card>
       )}
-      {!adding && can(user.perms, "users", "create") && rows.some((r) => !r.login) && (
+      {!adding && can(user.perms, "users", "create") && allRows.some((r) => !r.login) && (
         <Card title="حساب دخول لتطبيق السائق" className="mb-6">
           <p className="mb-4 text-sm text-gray-500">
             يدخل السائق بهذا الحساب من جواله على الرابط <a href="/driver" dir="ltr" className="font-medium text-brand-700 hover:underline" style={{ unicodeBidi: "isolate" }}>/driver</a>، ويرى رحلاته ومصاريفه وعهدته بلغته فقط. رابط الإرسال ورمز التطبيق في <a href="/settings/driver-app" className="font-medium text-brand-700 hover:underline">الإعدادات ← تطبيق السائق</a>.
@@ -93,7 +96,7 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                 <option value="" disabled>
                   اختر السائق
                 </option>
-                {rows
+                {allRows
                   .filter((r) => !r.login)
                   .map(({ d, name }) => (
                     <option key={d.id} value={d.id}>
@@ -115,7 +118,19 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
       )}
       {!adding && (
       <>
-      <DocCards empty="لا يوجد سائقون بعد">
+      <StatusTabs
+        label="حالة السائقين"
+        tabs={[
+          { key: "", label: "الكل", count: allRows.length },
+          ...(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((k) => ({ key: k, label: STATUS[k].label, count: allRows.filter(({ d }) => d.status === k).length })),
+        ].map((x) => ({ ...x, href: x.key ? `/drivers?status=${x.key}` : "/drivers", active: (sp.status ?? "") === x.key }))}
+        summary={
+          <>
+            {allRows.filter(({ d, plate }) => d.status === "active" && !plate).length} نشط بلا مركبة
+          </>
+        }
+      />
+      <DocCards empty={allRows.length ? "لا يوجد سائقون بهذه الحالة" : "لا يوجد سائقون بعد"}>
         {rows.map(({ d, name, custodyCode, plate, login }) => {
           const facts: [string, React.ReactNode][] = [
             ["المركبة الحالية", plate ? <Plate>{plate}</Plate> : "بلا مركبة"],
@@ -151,30 +166,37 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
         })}
       </DocCards>
       <div className="max-md:hidden">
-      <p className="mb-2 text-sm text-gray-500">اضغط اسم السائق لتعديل بياناته ووثائقه.</p>
-      <Table head={["الاسم", "الجوال", "الجنسية", "لغة التطبيق", "العمولة", "المركبة الحالية", "حساب العهدة", "دخول التطبيق", "الحالة"]}>
-        {rows.length === 0 && <EmptyRow cols={9}>لا يوجد سائقون بعد</EmptyRow>}
+      <Table head={["السائق", "اللغة والعمولة", "المركبة الحالية", "حساب العهدة", "دخول التطبيق", "الحالة", "", ""]}>
+        {rows.length === 0 && <EmptyRow cols={8}>{allRows.length ? "لا يوجد سائقون بهذه الحالة" : "لا يوجد سائقون بعد"}</EmptyRow>}
         {rows.map(({ d, name, custodyCode, plate, login }) => (
-          <tr key={d.id}>
-            <Td className="font-medium">
-              <Link href={canEdit ? `/drivers?edit=${d.id}` : `/drivers/${d.id}`} scroll={false} prefetch={false} className="text-brand-700 hover:underline">
+          <ClickRow key={d.id} href={canEdit ? `/drivers?edit=${d.id}` : `/drivers/${d.id}`} className="transition hover:bg-brand-50/40">
+            <Td>
+              <Link href={canEdit ? `/drivers?edit=${d.id}` : `/drivers/${d.id}`} scroll={false} prefetch={false} className="font-medium text-brand-700 hover:underline">
                 {name}
               </Link>
-              <Link href={`/fleet-documents/owner/driver-${d.id}`} className="ms-2 text-xs font-normal text-gray-500 hover:text-brand-700 hover:underline">
+              <Sub>
+                <span className="ltr-nums">{d.mobile ?? "—"}</span>
+                {d.nationality && ` · ${d.nationality}`}
+              </Sub>
+            </Td>
+            <Td>
+              {LANG[d.appLanguage]}
+              <Sub>عمولة {d.commissionClass === "domestic" ? "داخلي" : "خارجي"}</Sub>
+            </Td>
+            <Td>{plate ? <Plate>{plate}</Plate> : <span className="text-xs text-amber-700">بلا مركبة</span>}</Td>
+            <Td className="ltr-nums text-gray-500">{custodyCode}</Td>
+            <Td className="ltr-nums">{login ?? <span className="text-xs text-gray-400">غير مفعّل</span>}</Td>
+            <StatusCell status={STATUS[d.status]} />
+            <Td className="whitespace-nowrap">
+              <Link href={`/fleet-documents/owner/driver-${d.id}`} className="text-xs font-medium text-brand-700 hover:underline">
                 الوثائق
               </Link>
+              <Link href={`/drivers/${d.id}`} className="ms-3 text-xs text-gray-500 hover:text-brand-700 hover:underline">
+                فتح كاملة
+              </Link>
             </Td>
-            <Td className="ltr-nums">{d.mobile ?? "—"}</Td>
-            <Td>{d.nationality ?? "—"}</Td>
-            <Td>{LANG[d.appLanguage]}</Td>
-            <Td>{d.commissionClass === "domestic" ? "داخلي" : "خارجي"}</Td>
-            <Td>{plate ?? <span className="text-gray-400">بلا مركبة</span>}</Td>
-            <Td className="ltr-nums text-gray-500">{custodyCode}</Td>
-            <Td className="ltr-nums">{login ?? <span className="text-gray-400">—</span>}</Td>
-            <Td>
-              <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge>
-            </Td>
-          </tr>
+            <EdgeCell tone={STATUS[d.status].tone} />
+          </ClickRow>
         ))}
       </Table>
       </div>

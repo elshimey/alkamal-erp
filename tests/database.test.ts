@@ -72,7 +72,7 @@ import { exportAllData } from "@/lib/export";
 import { createTransfer, deleteTransfer } from "@/lib/transfers";
 import { DEFAULT_ECL_RATES, deleteEcl, eclAging, eclCompute, postEcl, provisionBalance } from "@/lib/ecl";
 import { createStatement, postLineAsExpense, setStatementStatus, statementDetail } from "@/lib/fuel-cards";
-import { createPurchaseOrder, createPurchaseRequest, decideRequest, orderToInvoice, requestToOrderLines, setOrderStatus } from "@/lib/purchasing";
+import { createPurchaseOrder, createPurchaseRequest, decideRequest, linkOrderInvoice, orderToInvoice, requestToOrderLines, setOrderStatus } from "@/lib/purchasing";
 import { createQuotation, deleteQuotation, duplicateQuotation, listQuotations, parseQuoteFilter, quotationLinesFor, quotationToInvoice, setQuotationStatus, updateQuotationFromSheet } from "@/lib/quotations";
 import { setupSteps } from "@/lib/setup";
 import ExcelJS from "exceljs";
@@ -3237,6 +3237,22 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     const pinv = await orderToInvoice(db, po.id, { supplierInvoiceNo: "S-1", invoiceDate: `${YEAR + 1}-07-05`, userId: admin.id });
     expect(Number(pinv.total)).toBeCloseTo(4 * 900 * 1.15);
     expect((await db.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.id, po.id)))[0].status).toBe("invoiced");
+    // حذف فاتورة المسودة يعيد الأمر معتمداً، ثم تُدخل فاتورته من نافذة الفاتورة بالربط
+    await deletePurchaseInvoice(db, pinv.id, { reason: "اختبار", userId: admin.id });
+    expect((await db.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.id, po.id)))[0]).toMatchObject({ status: "approved", purchaseInvoiceId: null });
+    const other = await createParty(db, { nameAr: "مورد آخر", roles: ["supplier"] });
+    await db.transaction(async (tx) => {
+      const wrong = await createPurchaseInvoice(tx, { supplierId: other.id, supplierInvoiceNo: "S-X", invoiceDate: `${YEAR + 1}-07-06`, lines: [{ accountId: acc["5108"], vehicleId: veh.id, description: "إطار", amount: 100, vatRate: 15 }], userId: admin.id });
+      await expect(linkOrderInvoice(tx, po.id, wrong)).rejects.toThrow("يختلف");
+      tx.rollback();
+    }).catch(() => undefined);
+    const linked = await db.transaction(async (tx) => {
+      const row = await createPurchaseInvoice(tx, { supplierId: supplier.id, supplierInvoiceNo: "S-2", invoiceDate: `${YEAR + 1}-07-06`, lines: [{ accountId: acc["5108"], vehicleId: veh.id, description: "إطار 315/80", amount: 3600, vatRate: 15 }], userId: admin.id });
+      await linkOrderInvoice(tx, po.id, row);
+      return row;
+    });
+    expect((await db.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.id, po.id)))[0]).toMatchObject({ status: "invoiced", purchaseInvoiceId: linked.id });
+    await expect(db.transaction((tx) => linkOrderInvoice(tx, po.id, linked))).rejects.toThrow("من قبل");
 
     // عرض سعر ← فاتورة مبيعات مسودة بنفس السطور
     const customer = await createParty(db, { nameAr: "عميل عرض السعر", roles: ["customer"] });

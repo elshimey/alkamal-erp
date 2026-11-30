@@ -16,6 +16,8 @@ test("الكمبيوتر: الشحنات والفواتير والسندات ص�
     ["/waybills", "حالة الشحنات", "معاينة الشحنة", "الخطوة التالية"],
     ["/invoices", "حالة الفواتير", "معاينة الفاتورة", "الخطوة التالية"],
     ["/receipts", "نوع السند", "معاينة السند", "الخطوة التالية"],
+    ["/purchases", "حالة فواتير الموردين", "معاينة فاتورة المورد", "الخطوة التالية"],
+    ["/purchase-orders", "حالة أوامر الشراء", "معاينة أمر الشراء", "الخطوة التالية"],
   ] as const) {
     await page.goto(path);
     // رأس الجدول فاتح لا أسود
@@ -29,7 +31,7 @@ test("الكمبيوتر: الشحنات والفواتير والسندات ص�
     expect(await noSideScroll(), path).toBe(true);
 
     for (const close of ["esc", "x", "backdrop"] as const) {
-      await page.locator("main tbody tr").first().locator("td").nth(path === "/receipts" ? 1 : 2).click();
+      await page.locator("main tbody tr").first().locator("td").nth(path === "/receipts" || path === "/purchase-orders" ? 1 : 2).click();
       const drawer = page.getByRole("complementary", { name: new RegExp(label) });
       await expect(drawer, `${path} ${close}`).toBeVisible();
       await expect(drawer.getByRole("link", { name: /فتح كاملة/ })).toBeVisible();

@@ -2353,7 +2353,7 @@ export const purchaseRequests = pgTable("purchase_requests", {
   createdBy: ref("created_by").references(() => users.id),
   approvedBy: ref("approved_by").references(() => users.id),
   createdAt: createdAt(),
-});
+}, (t) => [index("purchase_requests_status_idx").on(t.status), index("purchase_requests_date_idx").on(t.requestDate)]);
 
 export const purchaseRequestLines = pgTable("purchase_request_lines", {
   id: id(),
@@ -2380,7 +2380,12 @@ export const purchaseOrders = pgTable("purchase_orders", {
   createdBy: ref("created_by").references(() => users.id),
   approvedBy: ref("approved_by").references(() => users.id),
   createdAt: createdAt(),
-});
+}, (t) => [
+  index("purchase_orders_status_idx").on(t.status),
+  index("purchase_orders_date_idx").on(t.orderDate),
+  index("purchase_orders_supplier_idx").on(t.supplierId),
+  index("purchase_orders_invoice_idx").on(t.purchaseInvoiceId),
+]);
 
 export const purchaseOrderLines = pgTable("purchase_order_lines", {
   id: id(),

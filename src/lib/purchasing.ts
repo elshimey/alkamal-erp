@@ -1,5 +1,5 @@
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
-import type { Db } from "@/db";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
+import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { nextDocumentNumber } from "@/lib/ledger";
 import { createPurchaseInvoice } from "@/lib/purchases";
@@ -177,32 +177,70 @@ export async function orderToInvoice(db: Db, id: number, input: { supplierInvoic
   return inv;
 }
 
+/** فاتورة المورد المُدخلة من نافذة أمر شراء معتمد: الأمر يصبح «فُوتر» ويُربط بها في عملية الحفظ نفسها. */
+export async function linkOrderInvoice(tx: Db | Tx, orderId: number, inv: { id: number; supplierId: number }) {
+  const [po] = await tx.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.id, orderId)).for("update");
+  if (!po || po.status !== "approved") throw new Error("أمر الشراء ليس معتمداً أو أُدخلت فاتورته من قبل");
+  if (po.supplierId !== inv.supplierId) throw new Error("مورد الفاتورة يختلف عن مورد أمر الشراء");
+  await tx.update(s.purchaseOrders).set({ status: "invoiced", purchaseInvoiceId: inv.id }).where(eq(s.purchaseOrders.id, orderId));
+}
+
 export function orderTotals(lines: { quantity: string | number; unitPrice: string | number; vatRate: string | number }[]) {
   const subtotal = round2(lines.reduce((t, l) => t + Number(l.quantity) * Number(l.unitPrice), 0));
   const vat = round2(lines.reduce((t, l) => t + (Number(l.quantity) * Number(l.unitPrice) * Number(l.vatRate)) / 100, 0));
   return { subtotal, vat, total: round2(subtotal + vat) };
 }
 
-export async function listRequests(db: Db) {
+export async function listRequests(db: Db, f: { status?: (keyof typeof PR_STATUS)[]; q?: string } = {}, limit = 100, offset = 0) {
+  const where: SQL[] = [];
+  if (f.status?.length) where.push(inArray(s.purchaseRequests.status, f.status));
+  if (f.q) {
+    const like = `%${f.q.replace(/[%_\\]/g, "\\$&")}%`;
+    where.push(or(ilike(s.purchaseRequests.number, like), ilike(s.purchaseRequests.notes, like), ilike(s.vehicles.plate, like), sql`exists (select 1 from purchase_request_lines l where l.request_id = ${s.purchaseRequests.id} and l.description ilike ${like})`)!);
+  }
   return db
-    .select({ r: s.purchaseRequests, plate: s.vehicles.plate, by: s.users.name })
+    .select({ n: sql<number>`count(*) over()`.mapWith(Number), r: s.purchaseRequests, plate: s.vehicles.plate, by: s.users.name })
     .from(s.purchaseRequests)
     .leftJoin(s.vehicles, eq(s.vehicles.id, s.purchaseRequests.vehicleId))
     .leftJoin(s.users, eq(s.users.id, s.purchaseRequests.createdBy))
+    .where(where.length ? and(...where) : undefined)
     .orderBy(desc(s.purchaseRequests.requestDate), desc(s.purchaseRequests.id))
-    .limit(300);
+    .limit(limit)
+    .offset(offset);
 }
 
-export async function listOrders(db: Db) {
+/** عدد الطلبات والأوامر لكل حالة (لتبويبات الحالات). */
+export async function requestCounts(db: Db) {
+  const rows = await db.select({ status: s.purchaseRequests.status, n: sql<number>`count(*)::int` }).from(s.purchaseRequests).groupBy(s.purchaseRequests.status);
+  return Object.fromEntries(rows.map((r) => [r.status, r.n])) as Partial<Record<keyof typeof PR_STATUS, number>>;
+}
+export async function orderCounts(db: Db, q?: string) {
+  const rows = await db
+    .select({ status: s.purchaseOrders.status, n: sql<number>`count(*)::int` })
+    .from(s.purchaseOrders)
+    .innerJoin(s.parties, eq(s.parties.id, s.purchaseOrders.supplierId))
+    .where(orderSearch(q))
+    .groupBy(s.purchaseOrders.status);
+  return Object.fromEntries(rows.map((r) => [r.status, r.n])) as Partial<Record<keyof typeof PO_STATUS, number>>;
+}
+const orderSearch = (q?: string) => {
+  if (!q) return undefined;
+  const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
+  return or(ilike(s.purchaseOrders.number, like), ilike(s.parties.nameAr, like), ilike(s.purchaseOrders.notes, like));
+};
+
+export async function listOrders(db: Db, f: { status?: keyof typeof PO_STATUS; q?: string } = {}, limit = 100, offset = 0) {
   return db
-    .select({ o: s.purchaseOrders, supplier: s.parties.nameAr, request: s.purchaseRequests.number, invoice: s.purchaseInvoices.number, plate: s.vehicles.plate })
+    .select({ n: sql<number>`count(*) over()`.mapWith(Number), o: s.purchaseOrders, supplier: s.parties.nameAr, request: s.purchaseRequests.number, invoice: s.purchaseInvoices.number, plate: s.vehicles.plate })
     .from(s.purchaseOrders)
     .innerJoin(s.parties, eq(s.parties.id, s.purchaseOrders.supplierId))
     .leftJoin(s.purchaseRequests, eq(s.purchaseRequests.id, s.purchaseOrders.requestId))
     .leftJoin(s.purchaseInvoices, eq(s.purchaseInvoices.id, s.purchaseOrders.purchaseInvoiceId))
     .leftJoin(s.vehicles, eq(s.vehicles.id, s.purchaseOrders.vehicleId))
+    .where(and(f.status ? eq(s.purchaseOrders.status, f.status) : undefined, orderSearch(f.q)))
     .orderBy(desc(s.purchaseOrders.orderDate), desc(s.purchaseOrders.id))
-    .limit(300);
+    .limit(limit)
+    .offset(offset);
 }
 
 export async function requestLines(db: Db, ids: number[]) {

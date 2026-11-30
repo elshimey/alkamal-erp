@@ -260,6 +260,8 @@ export async function deletePurchaseInvoice(db: Db, id: number, opts: { reason: 
     const lines = await tx.select().from(s.purchaseInvoiceLines).where(eq(s.purchaseInvoiceLines.invoiceId, id));
     await tx.insert(s.deletionLog).values({ entity: "purchase_invoice", entityId: String(id), snapshot: { invoice: inv, lines }, reason: opts.reason.trim(), userId: opts.userId });
     await tx.delete(s.attachments).where(and(eq(s.attachments.entity, "purchase_invoices"), eq(s.attachments.entityId, id)));
+    // أمر الشراء الذي فُوتر بها يعود معتمداً لتُدخل فاتورته من جديد
+    await tx.update(s.purchaseOrders).set({ status: "approved", purchaseInvoiceId: null }).where(eq(s.purchaseOrders.purchaseInvoiceId, id));
     await tx.delete(s.purchaseInvoices).where(eq(s.purchaseInvoices.id, id));
   });
 }
@@ -293,6 +295,20 @@ export async function listPurchaseInvoices(db: Db | Tx, f: DocFilter, limit = 50
     .orderBy(...docOrder(purchaseCols, f.sort))
     .limit(limit)
     .offset(offset);
+}
+
+/** عدد فواتير الموردين ومجموعها ومتبقيها بالريال لكل الصفحات (لتبويبات الحالات). */
+export async function summarizePurchaseInvoices(db: Db | Tx, f: DocFilter) {
+  const [r] = await db
+    .select({
+      n: sql<number>`count(*)::int`,
+      total: sql<string>`coalesce(sum(${s.purchaseInvoices.total} * ${s.purchaseInvoices.exchangeRate}), 0)`,
+      due: sql<string>`coalesce(sum((${s.purchaseInvoices.total} - ${s.purchaseInvoices.paidAmount}) * ${s.purchaseInvoices.exchangeRate}), 0)`,
+    })
+    .from(s.purchaseInvoices)
+    .innerJoin(s.parties, eq(s.parties.id, s.purchaseInvoices.supplierId))
+    .where(docWhere(purchaseCols, f, "posted"));
+  return { n: r.n, total: Number(r.total), due: Number(r.due) };
 }
 
 /** فاتورة المورد بجهتها وسطورها وحساباتها، للمعاينة والصفحة. */

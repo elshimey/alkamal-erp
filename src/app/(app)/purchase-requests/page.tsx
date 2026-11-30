@@ -2,12 +2,14 @@ import Link from "next/link";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { fmtDate } from "@/lib/format";
-import { listRequests, PR_STATUS, requestLines } from "@/lib/purchasing";
+import { fmt, fmtDate } from "@/lib/format";
+import { listRequests, PR_STATUS, requestCounts, requestLines } from "@/lib/purchasing";
+import { PAGE_SIZE, pageOf } from "@/lib/paging";
+import { EdgeCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DocCard, DocCards, Plate } from "@/components/doc-card";
 import { ListActions } from "@/components/list-actions";
-import { Badge, EmptyRow, Input, PageHeader, Table, Td } from "@/components/ui";
+import { EmptyRow, Input, PageHeader, Pager, Table, Td } from "@/components/ui";
 import { removeRequest, requestDecision } from "./actions";
 import { RequestPanel } from "./request-panel";
 
@@ -26,7 +28,7 @@ function RequestActions({ r, p, big }: { r: Row; p: Perms; big?: boolean }) {
     );
   if (r.status === "approved" && p.canCreate)
     out.push(
-      <Link key="po" href={`/purchase-orders?request=${r.id}`} className={`inline-flex items-center rounded-lg bg-brand-600 font-semibold text-brand-900 ${big ? sz : "px-2 py-1 text-xs"}`}>
+      <Link key="po" href={`/purchase-orders?new=1&request=${r.id}`} className={`inline-flex items-center rounded-lg bg-brand-600 font-semibold text-brand-900 ${big ? sz : "px-2 py-1 text-xs"}`}>
         إصدار أمر شراء
       </Link>,
     );
@@ -61,10 +63,16 @@ function RequestActions({ r, p, big }: { r: Row; p: Perms; big?: boolean }) {
   return out;
 }
 
-export default async function PurchaseRequestsPage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
+export default async function PurchaseRequestsPage({ searchParams }: { searchParams: Promise<{ new?: string; status?: string; page?: string }> }) {
   const user = await requirePermission("purchase_invoices", "view");
   const sp = await searchParams;
-  const rows = await listRequests(db);
+  const status = sp.status && sp.status in PR_STATUS ? (sp.status as keyof typeof PR_STATUS) : undefined;
+  const { page, offset } = pageOf(sp.page);
+  const href = (patch: { status?: string; page?: string; new?: string } = {}) => {
+    const p = new URLSearchParams(Object.entries({ status: sp.status, page: sp.page, ...patch }).filter((e): e is [string, string] => !!e[1]));
+    return p.size ? `/purchase-requests?${p}` : "/purchase-requests";
+  };
+  const [rows, counts] = await Promise.all([listRequests(db, { status: status ? [status] : undefined }, PAGE_SIZE, offset), requestCounts(db)]);
   const lines = await requestLines(db, rows.map((r) => r.r.id));
   const canCreate = can(user.perms, "purchase_invoices", "create");
   const canApprove = can(user.perms, "purchase_invoices", "approve");
@@ -85,9 +93,16 @@ export default async function PurchaseRequestsPage({ searchParams }: { searchPar
           <Link href="/purchase-orders" className="text-sm font-medium text-brand-700 hover:underline">
             أوامر الشراء ←
           </Link>
-          {canCreate && <ListActions newHref="/purchase-requests?new=1" newLabel="طلب شراء" />}
+          {canCreate && <ListActions newHref={href({ new: "1" })} newLabel="طلب شراء" />}
         </div>
       </PageHeader>
+      <StatusTabs
+        label="حالة طلبات الشراء"
+        tabs={[
+          { key: "", label: "الكل", count: Object.values(counts).reduce((a, b) => a + (b ?? 0), 0), active: !status },
+          ...(Object.keys(PR_STATUS) as (keyof typeof PR_STATUS)[]).map((k) => ({ key: k, label: PR_STATUS[k].label, count: counts[k] ?? 0, attn: k === "draft" || k === "approved", active: status === k })),
+        ].map((t) => ({ ...t, href: href({ status: t.key || undefined, page: undefined }) }))}
+      />
 
       <DocCards empty="لا توجد طلبات شراء بعد">
         {rows.map(({ r, plate, by }) => {
@@ -131,35 +146,39 @@ export default async function PurchaseRequestsPage({ searchParams }: { searchPar
       </DocCards>
 
       <div className="max-md:hidden">
-      <Table head={["الرقم", "التاريخ", "الأصناف", "المركبة", "مطلوب قبل", "مقدم الطلب", "الحالة", ""]}>
-        {rows.length === 0 && <EmptyRow cols={8}>لا توجد طلبات شراء بعد</EmptyRow>}
-        {rows.map(({ r, plate, by }) => (
-          <tr key={r.id}>
-            <Td className="ltr-nums font-medium whitespace-nowrap">{r.number}</Td>
-            <Td className="ltr-nums whitespace-nowrap">{fmtDate(r.requestDate)}</Td>
-            <Td className="text-xs">
-              {linesOf(r.id).map((l) => (
-                  <div key={l.id}>
-                    {l.description} × <span className="ltr-nums">{Number(l.quantity).toLocaleString("en")}</span>
-                  </div>
-                ))}
-              {r.notes && <div className="text-gray-400">{r.notes}</div>}
-              {r.rejectReason && <div className="text-red-600">سبب الرفض: {r.rejectReason}</div>}
-            </Td>
-            <Td>{plate ?? "—"}</Td>
-            <Td className="ltr-nums">{r.neededBy ?? "—"}</Td>
-            <Td className="text-xs">{by ?? "—"}</Td>
-            <Td>
-              <Badge tone={PR_STATUS[r.status].tone}>{PR_STATUS[r.status].label}</Badge>
-            </Td>
-            <Td>
-              <div className="flex flex-wrap items-center gap-2">{RequestActions({ r, p: perms })}</div>
-            </Td>
-          </tr>
-        ))}
-      </Table>
+        <Table head={["الطلب", "الأصناف", "المركبة ومقدم الطلب", "التقدير", "الحالة", "الإجراء", ""]}>
+          {rows.length === 0 && <EmptyRow cols={7}>{status ? "لا توجد طلبات بهذه الحالة" : "لا توجد طلبات شراء بعد"}</EmptyRow>}
+          {rows.map(({ r, plate, by }) => {
+            const t = total(r.id);
+            return (
+              <tr key={r.id} className="transition hover:bg-brand-50/40">
+                <NumDateCell number={r.number} date={r.requestDate} extra={r.neededBy ? <> · مطلوب قبل <span className="ltr-nums">{fmtDate(r.neededBy)}</span></> : null} />
+                <Td className="text-sm">
+                  {linesOf(r.id).map((l) => (
+                    <div key={l.id}>
+                      {l.description} × <span className="ltr-nums">{Number(l.quantity).toLocaleString("en")}</span>
+                    </div>
+                  ))}
+                  {r.notes && <Sub>{r.notes}</Sub>}
+                  {r.rejectReason && <Sub className="!text-red-600">سبب الرفض: {r.rejectReason}</Sub>}
+                </Td>
+                <Td>
+                  {plate ? <Plate>{plate}</Plate> : <span className="text-gray-400">بدون مركبة</span>}
+                  <Sub>{by ?? "—"}</Sub>
+                </Td>
+                <Td className="ltr-nums whitespace-nowrap">{t == null ? "—" : fmt(t)}</Td>
+                <StatusCell status={PR_STATUS[r.status]} />
+                <Td>
+                  <div className="flex flex-wrap items-center gap-2">{RequestActions({ r, p: perms })}</div>
+                </Td>
+                <EdgeCell tone={r.status === "approved" ? "amber" : PR_STATUS[r.status].tone} />
+              </tr>
+            );
+          })}
+        </Table>
       </div>
-      {creating && <RequestPanel closeHref="/purchase-requests" />}
+      <Pager page={page} size={PAGE_SIZE} total={rows[0]?.n ?? 0} hrefFor={(p) => href({ page: p > 1 ? String(p) : undefined })} />
+      {creating && <RequestPanel closeHref={href({ new: undefined })} />}
     </>
   );
 }

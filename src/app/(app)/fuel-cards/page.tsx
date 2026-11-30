@@ -1,44 +1,60 @@
 import { FormCombo } from "@/components/form-combo";
-import Link from "next/link";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { listStatements } from "@/lib/fuel-cards";
 import { partyOptions } from "@/lib/lookups";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { Card, EmptyRow, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { ClickRow } from "@/components/click-row";
+import { EdgeCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
 import { newStatement } from "./actions";
-import { fmt } from "@/lib/format";
+import { fmt, fmtDate } from "@/lib/format";
 
-export default async function FuelCardsPage() {
+export default async function FuelCardsPage({ searchParams }: { searchParams: Promise<{ status?: string }> }) {
+  const sp = await searchParams;
   const user = await requirePermission("fuel_cards", "view");
-  const [rows, stations] = await Promise.all([listStatements(db), partyOptions("fuel_station")]);
+  const [all, stations] = await Promise.all([listStatements(db), partyOptions("fuel_station")]);
   const canCreate = can(user.perms, "fuel_cards", "create");
+  const rows = all.filter(({ st }) => !sp.status || st.status === sp.status);
+  const nOpen = all.filter(({ st }) => st.status !== "reconciled").length;
 
   return (
     <>
       <PageHeader title="مطابقة بطاقات الوقود" description="الصق كشف مزود البطاقات (الدريس، ساسكو…) فيطابقه النظام مع تعبئات «بطاقة وقود» المسجلة في الشحنات، ويظهر ما خُصم ولم يُسجل وما سُجل ولم يظهر في الكشف." />
 
+      <StatusTabs
+        label="حالة كشوف الوقود"
+        tabs={[
+          { key: "", label: "الكل", count: all.length },
+          { key: "open", label: "مفتوح", count: nOpen, attn: true },
+          { key: "reconciled", label: "مُطابق", count: all.length - nOpen },
+        ].map((x) => ({ ...x, href: x.key ? `/fuel-cards?status=${x.key}` : "/fuel-cards", active: (sp.status ?? "") === x.key }))}
+      />
       <div className="mb-8">
-        <Table head={["الكشف", "المزود", "الفترة", "السطور", "الإجمالي", "غير مطابق", "الحالة"]}>
+        <Table head={["الكشف", "المزود والفترة", "السطور", "الإجمالي", "غير مطابق", "الحالة", ""]}>
           {rows.length === 0 && <EmptyRow cols={7}>لا توجد كشوف بعد</EmptyRow>}
-          {rows.map(({ st, provider, lines, total, open }) => (
-            <tr key={st.id}>
-              <Td className="ltr-nums font-medium">
-                <Link href={`/fuel-cards/${st.id}`} className="text-brand-700 hover:underline">
-                  {st.number}
-                </Link>
-              </Td>
-              <Td>{provider ?? "—"}</Td>
-              <Td className="ltr-nums whitespace-nowrap">
-                {st.periodFrom} ← {st.periodTo}
-              </Td>
-              <Td className="ltr-nums">{lines}</Td>
-              <Td className="ltr-nums">{fmt(total)}</Td>
-              <Td className="ltr-nums">{open ? <span className="font-semibold text-amber-700">{open}</span> : "—"}</Td>
-              <Td>{st.status === "reconciled" ? <Badge tone="green">مُطابق</Badge> : <Badge tone="amber">مفتوح</Badge>}</Td>
-            </tr>
-          ))}
+          {rows.map(({ st, provider, lines, total, open }) => {
+            const tone = st.status === "reconciled" ? ("green" as const) : ("amber" as const);
+            return (
+              <ClickRow key={st.id} href={`/fuel-cards/${st.id}`} className="transition hover:bg-brand-50/40">
+                <NumDateCell number={st.number} date={st.periodTo} href={`/fuel-cards/${st.id}`} />
+                <Td>
+                  <span className="text-gray-800">{provider ?? "—"}</span>
+                  <Sub>
+                    <span className="ltr-nums">
+                      {fmtDate(st.periodFrom)} ← {fmtDate(st.periodTo)}
+                    </span>
+                  </Sub>
+                </Td>
+                <Td className="ltr-nums">{lines}</Td>
+                <Td className="ltr-nums font-display font-semibold text-asphalt-900">{fmt(total)}</Td>
+                <Td className="ltr-nums">{open ? <span className="font-semibold text-amber-700">{open}</span> : "—"}</Td>
+                <StatusCell status={{ label: st.status === "reconciled" ? "مُطابق" : "مفتوح", tone }} />
+                <EdgeCell tone={tone} />
+              </ClickRow>
+            );
+          })}
         </Table>
       </div>
 

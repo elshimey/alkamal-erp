@@ -231,13 +231,14 @@ export async function listViolations(db: Db, f: ViolationFilter = {}, limit = 30
 export async function violationSummary(db: Db | Tx) {
   const [r] = await db
     .select({
+      total: sql<number>`count(*)::int`,
       unpaidCount: sql<number>`count(*) filter (where ${s.trafficViolations.status} = 'posted')::int`,
       unpaid: sql<string>`coalesce(sum(${s.trafficViolations.amount}) filter (where ${s.trafficViolations.status} = 'posted'), 0)`,
       undeducted: sql<string>`coalesce(sum(${s.trafficViolations.amount}) filter (where ${s.trafficViolations.chargeTo} = 'driver' and ${s.trafficViolations.payrollRunId} is null), 0)`,
       company: sql<string>`coalesce(sum(${s.trafficViolations.amount}) filter (where ${s.trafficViolations.chargeTo} = 'company'), 0)`,
     })
     .from(s.trafficViolations);
-  return { unpaidCount: r.unpaidCount, unpaid: num(r.unpaid), undeducted: num(r.undeducted), company: num(r.company) };
+  return { total: r.total, unpaidCount: r.unpaidCount, unpaid: num(r.unpaid), undeducted: num(r.undeducted), company: num(r.company) };
 }
 
 /** المخالفة بكل تفاصيلها للمعاينة والطباعة. */

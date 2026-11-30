@@ -15,9 +15,14 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DocToolbar } from "@/components/doc-toolbar";
 import { Icon } from "@/components/icons";
 import { AddModeBar, ListActions } from "@/components/list-actions";
-import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection";
+import { RowCheck, SelectAll, SelectionGate, SelectionTotal } from "@/components/row-selection";
+import { ClickRow } from "@/components/click-row";
+import { DeskDrawer } from "@/components/desk-drawer";
+import { BulkBar, EdgeCell, NextStepCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
+import { DocCard, DocCards, Plate, SheetFacts, sheetBtn, sheetPrimary } from "@/components/doc-card";
+import { MobileSheet } from "@/components/mobile-sheet";
 import { SheetEditor } from "@/components/sheet-editor";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyRow, PageHeader, Select, Table, Td } from "@/components/ui";
 import { PlanPanel } from "../plan-panel";
 import { MaintenanceTabs } from "../tabs";
 import { bulkPlanOrders, savePlans } from "../actions";
@@ -25,7 +30,6 @@ import { fmt, fmtDate } from "@/lib/format";
 
 const BASE = "/maintenance/plans";
 const BULK_FORM = "plan-orders";
-const STATUSES = { overdue: "متأخرة", soon: `مستحقة خلال ${PLAN_ALERT_DAYS} أيام`, ok: "في موعدها" };
 type Params = DocListParams & { vehicle?: string; type?: string; new?: string; add?: string; edit?: string };
 
 export default async function PlansPage({ searchParams }: { searchParams: Promise<Params> }) {
@@ -94,6 +98,70 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
       </>
     );
 
+  const empty = all.length ? "لا توجد خطط بهذه الشروط" : "لا توجد خطط دورية بعد";
+  const dueBadge = (days: number): { label: string; tone: "red" | "amber" | "green" } =>
+    days < 0 ? { label: `متأخرة ${-days} يوم`, tone: "red" } : days <= PLAN_ALERT_DAYS ? { label: days === 0 ? "مستحقة اليوم" : `خلال ${days} يوم`, tone: "amber" } : { label: `بعد ${days} يوم`, tone: "green" };
+  type P = (typeof plans)[number];
+  const orderHref = (p: P) => `/maintenance?new=1&vehicle=${p.vehicleId}&plan=${p.id}&type=${encodeURIComponent(joinCustom(p.type, p.typeClassId))}`;
+  const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
+  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+  const planHeader = openPlan && (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-display text-lg font-semibold text-brand-900">{openPlan.title}</span>
+        <Badge tone={dueBadge(openPlan.days).tone}>{dueBadge(openPlan.days).label}</Badge>
+      </div>
+      <p className="mt-0.5 truncate text-sm text-gray-600">
+        {openPlan.plate} · {openPlan.typeLabel ?? MAINTENANCE_TYPES[openPlan.type]} · كل {openPlan.intervalDays} يوم
+      </p>
+    </>
+  );
+  const planBody = openPlan && (
+    <>
+      <SheetFacts
+        items={[
+          ["الاستحقاق", <span key="d" className="ltr-nums">{fmtDate(openPlan.due)}</span>],
+          ["آخر تنفيذ", openPlan.lastDoneDate ? <span key="l" className="ltr-nums">{fmtDate(openPlan.lastDoneDate)}</span> : "—"],
+        ]}
+      />
+      <h3 className="mt-5 mb-2 text-sm font-semibold text-gray-700">سجل التنفيذ</h3>
+      <Table head={["الأمر", "التاريخ", "الإكمال", "الإجمالي", "الحالة"]}>
+        {history.length === 0 && <EmptyRow cols={5}>لم يُنفذ أمر لهذه الخطة بعد</EmptyRow>}
+        {history.map((h) => (
+          <tr key={h.id}>
+            <Td>
+              <Link href={`/maintenance?open=${h.id}`} className="ltr-nums text-brand-700 hover:underline">
+                {h.number}
+              </Link>
+            </Td>
+            <Td className="ltr-nums">{fmtDate(h.orderDate)}</Td>
+            <Td className="ltr-nums">{h.completedDate ? fmtDate(h.completedDate) : "—"}</Td>
+            <Td className="ltr-nums">{fmt(h.total)}</Td>
+            <Td>
+              <Badge tone={MAINTENANCE_STATUS[h.status].tone}>{MAINTENANCE_STATUS[h.status].label}</Badge>
+            </Td>
+          </tr>
+        ))}
+      </Table>
+    </>
+  );
+  const planActions = (btn: string, primary: string) =>
+    openPlan && (
+      <>
+        {canCreate && !openByPlan.has(openPlan.id) && (
+          <Link href={orderHref(openPlan)} className={primary}>
+            إنشاء أمر صيانة
+          </Link>
+        )}
+        {canUpdate && (
+          <Link href={listHref(BASE, { ...listParams, edit: String(openPlan.id) } as Params, {})} scroll={false} className={btn}>
+            <Icon name="pencil" className="size-4" />
+            تعديل الخطة
+          </Link>
+        )}
+      </>
+    );
+
   return (
     <>
       <PageHeader title="الصيانة" description={description}>
@@ -107,20 +175,16 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
       </PageHeader>
       <MaintenanceTabs active="plans" />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[
-          { label: "متأخرة", value: counts.overdue, status: "overdue", tone: "text-red-700" },
-          { label: `مستحقة خلال ${PLAN_ALERT_DAYS} أيام`, value: counts.soon, status: "soon", tone: "text-amber-800" },
-          { label: "كل الخطط النشطة", value: all.length, status: undefined, tone: "text-brand-900" },
-        ].map((k) => (
-          <Link key={k.label} href={listHref(BASE, sp, { status: k.status, open: undefined })} scroll={false} className="rounded-2xl bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow">
-            <div className="text-xs text-gray-500">{k.label}</div>
-            <div className={`ltr-nums mt-1 font-display text-xl font-semibold ${k.tone}`}>{k.value}</div>
-          </Link>
-        ))}
-      </div>
-
-      <DocToolbar base={BASE} params={sp} statuses={STATUSES} allStatuses="كل الاستحقاقات" pay={false} views={false} period={false} sorts={{}} noun="خطة" exportName="الصيانة-الدورية" count={plans.length} placeholder="ابحث باللوحة أو اسم الصيانة" />
+      <StatusTabs
+        label="استحقاق الخطط الدورية"
+        tabs={[
+          { key: "", label: "كل الخطط", count: all.length },
+          { key: "overdue", label: "متأخرة", count: counts.overdue, attn: true },
+          { key: "soon", label: `خلال ${PLAN_ALERT_DAYS} أيام`, count: counts.soon, attn: true },
+          { key: "ok", label: "في موعدها", count: all.length - counts.overdue - counts.soon },
+        ].map((x) => ({ ...x, href: listHref(BASE, sp, { status: x.key || undefined, open: undefined }), active: (sp.status ?? "") === x.key }))}
+      />
+      <DocToolbar base={BASE} params={sp} statuses={{}} pay={false} views={false} period={false} sorts={{}} noun="خطة" exportName="الصيانة-الدورية" count={plans.length} placeholder="ابحث باللوحة أو اسم الصيانة" />
       <form className="mb-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
         {(["q", "status"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
         <Select name="vehicle" defaultValue={sp.vehicle ?? ""} className="w-36">
@@ -142,107 +206,87 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
         <button className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50">تصفية</button>
       </form>
 
-      {openPlan && (
-        <section className="animate-flyout mb-6 rounded-2xl bg-white shadow-sm">
-          <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-5 py-3">
-            <Link href={listHref(BASE, sp, { open: undefined })} scroll={false} aria-label="إغلاق" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100">
-              <Icon name="close" className="size-4" />
-            </Link>
-            <span className="font-display text-lg font-semibold text-brand-900">
-              {openPlan.title} · {openPlan.plate}
-            </span>
-            <span className="text-xs text-gray-500">
-              {(openPlan.typeLabel ?? MAINTENANCE_TYPES[openPlan.type])} · كل {openPlan.intervalDays} يوم · الاستحقاق <span className="ltr-nums">{openPlan.due}</span>
-            </span>
-            {canUpdate && (
-              <Link href={listHref(BASE, { ...listParams, edit: String(openPlan.id) } as Params, {})} scroll={false} className="ms-auto rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
-                تعديل الخطة
-              </Link>
-            )}
-            {canCreate && !openByPlan.has(openPlan.id) && (
-              <Link href={`/maintenance?new=1&vehicle=${openPlan.vehicleId}&plan=${openPlan.id}&type=${encodeURIComponent(joinCustom(openPlan.type, openPlan.typeClassId))}`} className={`${canUpdate ? "" : "ms-auto "}rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-500`}>
-                إنشاء أمر صيانة
-              </Link>
-            )}
-          </div>
-          <div className="p-5">
-            <h3 className="mb-2 text-sm font-semibold text-gray-700">سجل التنفيذ</h3>
-            <Table head={["الأمر", "التاريخ", "الإكمال", "الإجمالي", "الحالة"]}>
-              {history.length === 0 && <EmptyRow cols={5}>لم يُنفذ أمر لهذه الخطة بعد</EmptyRow>}
-              {history.map((h) => (
-                <tr key={h.id}>
-                  <Td>
-                    <Link href={`/maintenance?open=${h.id}`} className="ltr-nums text-brand-700 hover:underline">
-                      {h.number}
-                    </Link>
-                  </Td>
-                  <Td className="ltr-nums">{fmtDate(h.orderDate)}</Td>
-                  <Td className="ltr-nums">{h.completedDate ?? "—"}</Td>
-                  <Td className="ltr-nums">{fmt(h.total)}</Td>
-                  <Td>
-                    <Badge tone={MAINTENANCE_STATUS[h.status].tone}>{MAINTENANCE_STATUS[h.status].label}</Badge>
-                  </Td>
-                </tr>
-              ))}
-            </Table>
-          </div>
-        </section>
-      )}
-
-      {selectable.length > 0 && (
-        <ActionForm id={BULK_FORM} action={bulkPlanOrders} className="mb-3 flex flex-wrap items-end gap-3 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
-          <SelectionTotal form={BULK_FORM} noun="خطة" />
-          <Field label="تاريخ الأوامر">
-            <Input type="date" name="date" defaultValue={today} className="w-40" />
-          </Field>
-          <SubmitButton variant="secondary">إنشاء أوامر صيانة للمحدد</SubmitButton>
-          <span className="text-xs text-gray-400">يُنشأ أمر مسودة لكل خطة، تضيف بنوده ثم تعتمده.</span>
-        </ActionForm>
-      )}
-      <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "المركبة", "الصيانة", "النوع", "كل", "آخر تنفيذ", "الاستحقاق", "الحالة", "أمر مفتوح", ""]}>
-        {plans.length === 0 && <EmptyRow cols={10}>{all.length ? "لا توجد خطط بهذه الشروط" : "لا توجد خطط دورية بعد"}</EmptyRow>}
-        {plans.map((p) => {
-          const openOrder = openByPlan.get(p.id);
-          return (
-            <tr key={p.id} className={p.id === openId ? "bg-brand-50/70" : "transition hover:bg-brand-50/40"}>
-              <Td>{selectable.some((x) => x.id === p.id) && <RowCheck form={BULK_FORM} id={p.id} amount="0" />}</Td>
-              <Td className="font-medium">{p.plate}</Td>
-              <Td>
-                <Link href={listHref(BASE, sp, { open: String(p.id) })} scroll={false} className="text-brand-700 hover:underline">
-                  {p.title}
-                </Link>
-              </Td>
-              <Td>{(p.typeLabel ?? MAINTENANCE_TYPES[p.type])}</Td>
-              <Td className="ltr-nums">{p.intervalDays} يوم</Td>
-              <Td className="ltr-nums">{p.lastDoneDate ?? "—"}</Td>
-              <Td className={`ltr-nums ${p.days < 0 ? "font-semibold text-red-600" : ""}`}>{p.due}</Td>
-              <Td>
-                {p.days < 0 ? (
-                  <Badge tone="red">متأخرة {-p.days} يوم</Badge>
-                ) : p.days <= PLAN_ALERT_DAYS ? (
-                  <Badge tone="amber">{p.days === 0 ? "مستحقة اليوم" : `خلال ${p.days} يوم`}</Badge>
-                ) : (
-                  <Badge tone="green">بعد {p.days} يوم</Badge>
-                )}
-              </Td>
-              <Td>
-                {openOrder ? (
-                  <Link href={`/maintenance?open=${openOrder.id}`} className="ltr-nums text-xs text-brand-700 hover:underline">
-                    {openOrder.number} · {MAINTENANCE_STATUS[openOrder.status].label}
+      <div className="md:hidden">
+        <DocCards empty={empty}>
+          {plans.map((p) => (
+            <DocCard
+              key={p.id}
+              href={listHref(BASE, sp, { open: String(p.id) })}
+              number={p.title}
+              status={dueBadge(p.days)}
+              date={p.due}
+              party={<Plate>{p.plate}</Plate>}
+              meta={
+                <>
+                  <span>{p.typeLabel ?? MAINTENANCE_TYPES[p.type]}</span>
+                  <span>كل {p.intervalDays} يوم</span>
+                </>
+              }
+              next={canCreate && !openByPlan.has(p.id) && p.days <= PLAN_ALERT_DAYS ? "أنشئ أمر صيانة" : null}
+              active={p.id === openId}
+            />
+          ))}
+        </DocCards>
+      </div>
+      <div className="max-md:hidden">
+        {selectable.length > 0 && (
+          <ActionForm id={BULK_FORM} action={bulkPlanOrders} resetOnSuccess={false}>
+            <input type="hidden" name="date" defaultValue={today} />
+            <SelectionGate form={BULK_FORM} empty={null}>
+              <BulkBar>
+                <SelectionTotal form={BULK_FORM} noun="خطة" />
+                <span className="mx-1 h-6 w-px bg-white/15" aria-hidden />
+                <SubmitButton pendingLabel="جارٍ الإنشاء…" className="!py-1.5">
+                  إنشاء أوامر صيانة اليوم
+                </SubmitButton>
+              </BulkBar>
+            </SelectionGate>
+          </ActionForm>
+        )}
+        <Table head={[selectable.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الصيانة", "المركبة والنوع", "كل", "آخر تنفيذ", "الاستحقاق", "الخطوة التالية", ""]}>
+          {plans.length === 0 && <EmptyRow cols={8}>{empty}</EmptyRow>}
+          {plans.map((p) => {
+            const openOrder = openByPlan.get(p.id);
+            const go = listHref(BASE, sp, { open: String(p.id) });
+            const badge = dueBadge(p.days);
+            return (
+              <ClickRow key={p.id} href={go} className={`transition hover:bg-brand-50/40 ${p.id === openId ? "bg-brand-50/70" : ""}`}>
+                <Td>{selectable.some((x) => x.id === p.id) && <RowCheck form={BULK_FORM} id={p.id} amount="0" />}</Td>
+                <Td>
+                  <Link href={go} scroll={false} className="font-medium text-brand-700 hover:underline">
+                    {p.title}
                   </Link>
-                ) : (
-                  "—"
-                )}
-              </Td>
-              <Td>
-                <Link href={listHref(BASE, sp, { open: String(p.id) })} scroll={false} aria-label="معاينة" className="inline-flex rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-brand-700">
-                  <Icon name="expand" className="size-4" />
-                </Link>
-              </Td>
-            </tr>
-          );
-        })}
-      </Table>
+                </Td>
+                <Td>
+                  <Plate>{p.plate}</Plate>
+                  <Sub>{p.typeLabel ?? MAINTENANCE_TYPES[p.type]}</Sub>
+                </Td>
+                <Td className="ltr-nums whitespace-nowrap">{p.intervalDays} يوم</Td>
+                <Td className="ltr-nums whitespace-nowrap">{p.lastDoneDate ? fmtDate(p.lastDoneDate) : "—"}</Td>
+                <StatusCell status={badge} sub={fmtDate(p.due)} />
+                <NextStepCell
+                  {...(openOrder
+                    ? { href: `/maintenance?open=${openOrder.id}`, label: `${openOrder.number} · ${MAINTENANCE_STATUS[openOrder.status].label}` }
+                    : canCreate
+                      ? { href: orderHref(p), label: "أنشئ أمر صيانة", go: p.days <= PLAN_ALERT_DAYS }
+                      : { note: "—" })}
+                />
+                <EdgeCell tone={badge.tone} />
+              </ClickRow>
+            );
+          })}
+        </Table>
+      </div>
+      {openPlan && (
+        <>
+          <MobileSheet closeHref={listHref(BASE, sp, { open: undefined })} label={`الخطة ${openPlan.title}`} header={planHeader} footer={planActions(sheetBtn, sheetPrimary)}>
+            {planBody}
+          </MobileSheet>
+          <DeskDrawer closeHref={listHref(BASE, sp, { open: undefined })} label={`الخطة ${openPlan.title}`} header={planHeader} footer={planActions(drawerBtn, goBtn)}>
+            {planBody}
+          </DeskDrawer>
+        </>
+      )}
       {canUpdate && (sp.new === "1" || editId) && (
         <PlanPanel
           id={editId}
