@@ -1,5 +1,6 @@
 "use client";
 
+import { toLatinDigits } from "@/lib/digits";
 import { useState } from "react";
 import { Input } from "@/components/ui";
 import { isoToDmy } from "@/components/date-input";
@@ -58,22 +59,27 @@ export function ScheduleEditor({ paste: startPaste = false, today }: { paste?: b
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-700">مبلغ القسط الشهري</span>
             <Input inputMode="decimal" value={gen.amount} onChange={(e) => setGen({ ...gen, amount: e.target.value })} placeholder="5,000" data-field="amount" />
+            <span className="text-xs text-gray-500">كامل ما يُدفع كل شهر (أصل الدين + تكلفة التمويل)</span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-700">منه تكلفة تمويل</span>
             <Input inputMode="decimal" value={gen.cost} onChange={(e) => setGen({ ...gen, cost: e.target.value })} placeholder="0" data-field="cost" />
+            <span className="text-xs text-gray-500">الفائدة أو ربح البنك داخل القسط. تُقيد مصروفاً على 7101 يوم الاستحقاق، والباقي يخفّض الدين</span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-700">عدد الأقساط</span>
             <Input inputMode="numeric" value={gen.count} onChange={(e) => setGen({ ...gen, count: e.target.value })} data-field="count" />
+            <span className="text-xs text-gray-500">كم قسطاً في الجدول، مثلاً 24 لسنتين</span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-700">تاريخ أول قسط</span>
             <Input type="date" value={gen.firstDate} onChange={(e) => setGen({ ...gen, firstDate: e.target.value })} data-field="firstDate" />
+            <span className="text-xs text-gray-500">تاريخ استحقاق القسط الأول</span>
           </label>
           <label className="flex flex-col gap-1">
             <span className="font-medium text-gray-700">يوم الاستحقاق</span>
             <Input inputMode="numeric" value={gen.day} onChange={(e) => setGen({ ...gen, day: e.target.value })} placeholder="يوم أول قسط" data-field="day" />
+            <span className="text-xs text-gray-500">يوم الشهر الذي يستحق فيه كل قسط بعد الأول (فارغ = يوم أول قسط)</span>
           </label>
           <div className="sm:col-span-2 lg:col-span-5">
             <button type="button" onClick={generate} className="rounded-lg border border-brand-600 bg-brand-50 px-4 py-2 font-semibold text-brand-900 hover:bg-brand-100">
@@ -91,7 +97,7 @@ export function ScheduleEditor({ paste: startPaste = false, today }: { paste?: b
             placeholder={"25/01/2027\t4,500\t500\n25/02/2027\t4,520\t480"}
             onPaste={(e) => {
               e.preventDefault();
-              const text = e.clipboardData.getData("text");
+              const text = toLatinDigits(e.clipboardData.getData("text"));
               e.currentTarget.value = text;
               onPaste(text);
             }}

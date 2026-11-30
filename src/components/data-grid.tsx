@@ -1,5 +1,6 @@
 "use client";
 
+import { toLatinDigits } from "@/lib/digits";
 // شبكة خلايا على طريقة Excel، يشترك فيها شيت الإضافة وشيت التعديل الجماعي:
 // تحديد مجموعة خلايا بالسحب أو Shift، نسخ ولصق داخل الشيت ومن Excel وإليه،
 // ملء لأسفل (Ctrl+D)، مسح التحديد (Delete)، تراجع وإعادة (Ctrl+Z / Ctrl+Y).
@@ -176,7 +177,7 @@ export function DataGrid({
 
   const onPaste = (e: ClipboardEvent) => {
     if (!range || !tableRef.current?.contains(e.target as Node)) return;
-    const text = e.clipboardData.getData("text/plain").replace(/\r?\n$/, "");
+    const text = toLatinDigits(e.clipboardData.getData("text/plain")).replace(/\r?\n$/, "");
     const grid = /[\t\n]/.test(text) ? parseDelimited(text, "\t") : [[text]];
     const single = grid.length === 1 && grid[0].length === 1;
     if (single && !multi) return; // قيمة واحدة في خلية واحدة: لصق عادي داخل النص

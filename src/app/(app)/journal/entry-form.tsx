@@ -1,5 +1,6 @@
 "use client";
 
+import { toLatinDigits } from "@/lib/digits";
 import { MsgText } from "@/components/msg-text";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ClipboardEvent } from "react";
@@ -51,7 +52,7 @@ export function EntryForm({ accounts, centers, parties, initial, entryId, canPos
 
   // اللصق من Excel: الحساب (رقم أو اسم) | الوصف | مدين | دائن | مركز التكلفة | الجهة (اختياري، بالاسم أو الرقم)
   const onPaste = (n: number) => (e: ClipboardEvent<HTMLElement>) => {
-    const text = e.clipboardData.getData("text");
+    const text = toLatinDigits(e.clipboardData.getData("text"));
     if (!text.includes("\t") && !text.includes("\n")) return;
     e.preventDefault();
     const find = (raw: string, list: Option[]) => {

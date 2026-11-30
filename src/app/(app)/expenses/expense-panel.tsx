@@ -10,8 +10,11 @@ import { DocumentFileInput } from "@/components/document-file-input";
 import { FormCombo } from "@/components/form-combo";
 import { PanelField, PanelSection } from "@/components/panel-ui";
 import { RecordPanel } from "@/components/record-panel";
-import { Input, Select } from "@/components/ui";
+import { Input } from "@/components/ui";
 import { saveExpenseAction } from "./actions";
+import { ExpenseAmountFields } from "./expense-amount";
+import { CostCenterField } from "./cost-center-field";
+import { taxCodeOptions } from "@/lib/tax-codes";
 
 const radio = "flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50";
 
@@ -24,7 +27,7 @@ export async function ExpensePanel({ closeHref, canApprove, expense }: { closeHr
   const e = expense ?? null;
   const today = todayRiyadh();
   const since = new Date(Date.parse(today) - 60 * 86_400_000).toISOString().slice(0, 10);
-  const [accounts, drivers, vehicles, cashes, payees, waybills, centers] = await Promise.all([
+  const [accounts, drivers, vehicles, cashes, payees, waybills, centers, taxes] = await Promise.all([
     expenseAccountOptions(db),
     driverOptions(),
     vehicleOptions(),
@@ -41,6 +44,7 @@ export async function ExpensePanel({ closeHref, canApprove, expense }: { closeHr
       .from(s.costCenters)
       .where(and(eq(s.costCenters.isActive, true), ne(s.costCenters.type, "vehicle")))
       .orderBy(s.costCenters.code),
+    taxCodeOptions(db, "purchases").then((r) => r.filter((t) => !t.reverse)),
   ]);
   const [cashOpts, tree] = await Promise.all([toAccountOptions(cashes), payFromTree()]);
   const firstCash = cashes.find((a) => a.code.startsWith("1101")) ?? cashes[0];
@@ -69,17 +73,9 @@ export async function ExpensePanel({ closeHref, canApprove, expense }: { closeHr
         <PanelField label="التاريخ" required>
           <Input type="date" name="date" defaultValue={e?.expenseDate ?? today} required className="w-full" />
         </PanelField>
-        <PanelField label="نوع المصروف" required hint="حساب المصروف من الشجرة (ديزل، صيانة، رسوم…)">
-          <AccountField name="accountId" options={accounts} defaultValue={e?.accountId} required />
-        </PanelField>
+        <ExpenseAmountFields accounts={accounts} taxes={taxes} accountId={e?.accountId} amount={val(e?.amount)} vat={e && Number(e.vatAmount) ? String(e.vatAmount) : ""} />
         <PanelField label="البيان">
           <Input name="description" defaultValue={e?.description ?? ""} className="w-full" placeholder="فارغ = اسم نوع المصروف" />
-        </PanelField>
-        <PanelField label="المبلغ قبل الضريبة" required>
-          <Input name="amount" type="number" min={0.01} step="0.01" required dir="ltr" defaultValue={val(e?.amount)} className="w-full" />
-        </PanelField>
-        <PanelField label="الضريبة" hint="ضريبة المدخلات من الإيصال (حتى 15% من المبلغ)">
-          <Input name="vat" type="number" min={0} step="0.01" dir="ltr" placeholder="0" defaultValue={e && Number(e.vatAmount) ? e.vatAmount : ""} className="w-full" />
         </PanelField>
       </PanelSection>
 
@@ -93,16 +89,7 @@ export async function ExpensePanel({ closeHref, canApprove, expense }: { closeHr
         <PanelField label="الشحنة" hint="تربط المصروف بالرحلة وتملأ المركبة والسائق إن تُركا فارغين">
           <FormCombo name="waybillId" defaultValue={val(e?.waybillId)} options={waybills.map((w) => ({ value: String(w.id), label: `${w.number} · ${w.date}` }))} placeholder="رقم الشحنة…" />
         </PanelField>
-        <PanelField label="مركز التكلفة" hint="للمصروف غير المرتبط بمركبة (الإدارة، الورشة…). المركبة تحدد مركزها تلقائياً">
-          <Select name="costCenterId" defaultValue={e && !e.vehicleId ? val(e.costCenterId) : ""} className="w-full">
-            <option value="">— من المركبة —</option>
-            {centers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nameAr} ({c.code})
-              </option>
-            ))}
-          </Select>
-        </PanelField>
+        <CostCenterField centers={centers} defaultValue={e && !e.vehicleId ? val(e.costCenterId) : ""} />
         <PanelField label="على العميل">
           <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
             <input type="checkbox" name="billToCustomer" value="1" defaultChecked={!!e?.billToCustomer} className="mt-0.5 accent-brand-600" />

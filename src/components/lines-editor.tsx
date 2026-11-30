@@ -1,5 +1,6 @@
 "use client";
 
+import { toLatinDigits } from "@/lib/digits";
 import { useEffect, useRef, useState, type ClipboardEvent } from "react";
 import { Icon } from "./icons";
 import { fmt } from "@/lib/format";
@@ -18,6 +19,8 @@ export interface LineOption {
   groupCode?: string;
   // قيم تُملأ في السطر عند اختيار هذا الخيار (مثل وصف الصنف وسعره)
   fill?: Record<string, string>;
+  // قيم تُكتب في السطر عند اختياره ولو كان فيها شيء (حساب الصنف ونوعه)
+  set?: Record<string, string>;
 }
 export interface LineColumn {
   key: string;
@@ -33,6 +36,8 @@ export interface LineColumn {
   create?: QuickKind;
   // في عرض البطاقات: الخانة تأخذ عرض البطاقة كله (الصنف، الحساب، البيان)
   wide?: boolean;
+  // تظهر الخانة فقط حين يتحقق الشرط (المستودع للصنف المخزني)، وتُفرَّغ حين تختفي
+  when?: (row: Record<string, string>) => boolean;
 }
 type Row = Record<string, string>;
 
@@ -95,10 +100,13 @@ export function LinesEditor({
       prev.map((r, i) => {
         if (i !== n) return r;
         const col = columns.find((c) => c.key === key);
-        const fill = picked ?? col?.options?.find((o) => o.value === value)?.fill ?? {};
-        // التعبئة لا تكتب فوق ما أدخله المستخدم
+        const opt = col?.options?.find((o) => o.value === value);
+        const fill = picked ?? opt?.fill ?? {};
+        // التعبئة لا تكتب فوق ما أدخله المستخدم، و«set» تُكتب دائماً
         const patch = Object.fromEntries(Object.entries(fill).filter(([k]) => !r[k]?.trim()));
-        return { ...r, ...patch, [key]: value };
+        const next: Row = { ...r, ...patch, ...(opt?.set ?? {}), [key]: value };
+        for (const c of columns) if (c.when && !c.when(next)) next[c.key] = "";
+        return next;
       }),
     );
   // السطر المستخدم: فيه قيمة تختلف عن قيمته الأولية
@@ -121,7 +129,7 @@ export function LinesEditor({
 
   const onPaste = (n: number, start: number) => (e: ClipboardEvent<HTMLElement>) => {
     if (!e.currentTarget.contains(e.target as Node)) return;
-    const text = e.clipboardData.getData("text");
+    const text = toLatinDigits(e.clipboardData.getData("text"));
     if (!text.includes("\t") && !text.includes("\n")) return;
     e.preventDefault();
     const grid = text.replace(/\r/g, "").split("\n").filter((x) => x.trim()).map((x) => x.split("\t"));
@@ -175,7 +183,7 @@ export function LinesEditor({
                 )}
               </div>
               <div className="grid grid-cols-2 gap-x-2 gap-y-2.5 sm:grid-cols-4">
-                {columns.map((c) => (
+                {columns.filter((c) => !c.when || c.when(r)).map((c) => (
                   <label key={c.key} className={`block min-w-0 text-xs text-gray-500 ${c.wide ? "col-span-2" : ""}`}>
                     <span className="mb-1 block">
                       {c.label}
@@ -211,7 +219,7 @@ export function LinesEditor({
                 <td className="ltr-nums py-1 text-center text-xs text-gray-400">{n + 1}</td>
                 {columns.map((c, ci) => (
                   <td key={c.key} className="px-1 py-1" onPaste={onPaste(n, ci)}>
-                    {control(r, n, c)}
+                    {!c.when || c.when(r) ? control(r, n, c) : <span className="block px-2 text-xs text-gray-300">—</span>}
                   </td>
                 ))}
                 {totals && <td className="ltr-nums px-1 text-end font-medium">{lineTotal(r) ? fmt(lineTotal(r)) : "—"}</td>}

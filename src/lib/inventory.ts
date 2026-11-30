@@ -84,9 +84,16 @@ export async function updateProduct(db: Db, id: number, input: ProductInput & { 
     const [p] = await tx.select().from(s.products).where(eq(s.products.id, id)).for("update");
     if (!p) throw new Error("الصنف غير موجود");
     if (!input.nameAr.trim()) throw new Error("اكتب اسم الصنف");
-    if (input.kind !== p.kind) {
-      const [m] = await tx.select({ id: s.stockMoves.id }).from(s.stockMoves).where(eq(s.stockMoves.productId, id)).limit(1);
-      if (m) throw new Error("للصنف حركات مخزنية؛ لا يتغير نوعه");
+    // تغيير النوع لا يمس ما سبق (الفواتير والحركات المرحّلة تبقى كما هي)، ويُسمح به فقط والرصيد صفر
+    // في كل المستودعات حتى لا تبقى قيمة معلّقة في المخزون لصنف صار خدمة.
+    const kindChanged = input.kind !== p.kind;
+    if (kindChanged) {
+      const [b] = await tx
+        .select({ qty: sql<string>`coalesce(sum(${s.stockMoves.quantity}), 0)`, value: sql<string>`coalesce(sum(${s.stockMoves.value}), 0)` })
+        .from(s.stockMoves)
+        .where(eq(s.stockMoves.productId, id));
+      if (Math.abs(num(b.qty)) > 0.0005 || Math.abs(num(b.value)) > 0.005)
+        throw new Error(`في المستودعات رصيد من «${p.nameAr}» (${num(b.qty)} ${p.unit})؛ اصرفه أولاً بتسوية من [مستندات المخزون](/inventory/docs/new) ثم غيّر النوع. الحركات السابقة لا تتغير`);
     }
     const code = input.code?.trim() || p.code;
     if (code !== p.code) {
@@ -106,7 +113,7 @@ export async function updateProduct(db: Db, id: number, input: ProductInput & { 
         purchasePrice: String(input.purchasePrice ?? num(p.purchasePrice)),
         salePrice: String(input.salePrice ?? num(p.salePrice)),
         reorderLevel: String(input.reorderLevel ?? num(p.reorderLevel)),
-        accountId: await productAccount(tx, input.kind, input.accountId ?? p.accountId),
+        accountId: await productAccount(tx, input.kind, kindChanged && (input.accountId ?? p.accountId) === p.accountId ? null : (input.accountId ?? p.accountId)),
         isActive: input.isActive ?? p.isActive,
         notes: input.notes?.trim() || null,
       })
