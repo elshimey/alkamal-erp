@@ -1,4 +1,5 @@
 import { isPayFromCode } from "@/lib/banks";
+import { VAT_MESSAGE } from "@/lib/party-fields";
 import { and, eq, or, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
@@ -478,7 +479,7 @@ async function importCustomer(tx: Tx, [r]: ImportRow[], ctx: Ctx) {
   const nameAr = required(r, "nameAr", "اسم العميل");
   if (ctx.idx.parties.find(nameAr) !== undefined) throw new Error(`«${nameAr}» مسجل مسبقاً في جهات الاتصال`);
   const vatNumber = v(r, "vatNumber").replace(/\s/g, "");
-  if (vatNumber && !/^\d{15}$/.test(vatNumber)) throw new Error("الرقم الضريبي 15 رقماً");
+  if (vatNumber && !/^3\d{13}3$/.test(vatNumber) && (v(r, "country") || "SA").toUpperCase() === "SA") throw new Error(VAT_MESSAGE);
   const country = (v(r, "country") || "SA").toUpperCase();
   if (!/^[A-Z]{2}$/.test(country)) throw new Error(`الدولة «${v(r, "country")}»: رمز من حرفين مثل SA`);
   const curRaw = v(r, "currency") || "SAR";

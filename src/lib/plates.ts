@@ -42,3 +42,27 @@ export function normalizePlate(plate: string | null | undefined) {
   const numbers = t.replace(/[^0-9]/g, "");
   return [...letters, numbers].filter(Boolean).join(" ");
 }
+
+// أحرف اللوحة السعودية اللاتينية ومقابلها العربي (كما تُكتب في كشوف محطات الوقود والبنوك)
+const LATIN_PLATE: Record<string, string> = { a: "ا", b: "ب", j: "ح", d: "د", r: "ر", s: "س", x: "ص", t: "ط", e: "ع", g: "ق", k: "ك", l: "ل", z: "م", n: "ن", h: "ه", u: "و", v: "ي" };
+
+/**
+ * يجد المركبة من لوحة مكتوبة في كشف خارجي (بطاقات الوقود): بالمطابقة الكاملة أولاً (بالحروف العربية أو مقابلها
+ * اللاتيني، بأي ترتيب للأحرف والأرقام)، ثم بالأرقام وحدها إن كانت لمركبة واحدة فقط («3682» ← «ا ط ص 3682»).
+ */
+export function matchPlate<T extends { id: number; plate: string }>(vehicles: T[], plate: string | null | undefined): number | null {
+  if (!plate?.trim()) return null;
+  const parts = (p: string) => {
+    const k = plateKey(p).replace(/[a-z]/g, (c) => LATIN_PLATE[c] ?? c);
+    return { letters: k.replace(/[0-9/|]/g, "").split("").sort().join(""), numbers: k.replace(/[^0-9]/g, "") };
+  };
+  const want = parts(plate);
+  const all = vehicles.map((v) => ({ id: v.id, ...parts(v.plate) }));
+  const exact = all.filter((v) => v.numbers === want.numbers && v.letters === want.letters);
+  if (exact.length === 1) return exact[0].id;
+  if (!want.numbers) return null;
+  const sameNumber = all.filter((v) => v.numbers === want.numbers && (!want.letters || v.letters === want.letters || !v.letters));
+  if (sameNumber.length === 1) return sameNumber[0].id;
+  const byDigits = all.filter((v) => v.numbers === want.numbers);
+  return !want.letters && byDigits.length === 1 ? byDigits[0].id : null;
+}

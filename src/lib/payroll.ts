@@ -2,7 +2,9 @@ import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-o
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { addSubAccountTx } from "@/lib/accounts";
-import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { createJournalEntryTx, deleteEntryTx, negMode, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
+import { todayRiyadh } from "@/lib/dates";
 import { computePayrollLine, monthLabel, monthRange, PAYROLL_ACCOUNTS } from "@/data/payroll";
 import { cashAccountFor } from "@/lib/banks";
 
@@ -546,6 +548,12 @@ export async function approvePayrollRun(db: Db, runId: number, opts: { userId?: 
       )
       .limit(1);
     if (lateHr) throw new Error("اعتُمدت جزاءات أو حوافز بعد إعداد المسير؛ اضغط «تحديث المسير» ثم اعتمده");
+    // اعتماد مسير شهر لم ينتهِ: قيده بتاريخ آخر الشهر (مستقبلي)، فيُسأل المستخدم قبل الترحيل
+    if (end > todayRiyadh() && (await negMode()) === "ask") {
+      throw new Error(
+        `${NEG_CONFIRM}قيد استحقاق رواتب ${monthLabel(run.month)} يُرحّل بتاريخ آخر الشهر ${end.split("-").reverse().join("/")}، وهو بعد اليوم، فيظهر في التقارير قبل انتهاء الشهر.\nالأفضل اعتماده بعد آخر يوم في الشهر. هل تريد اعتماده الآن؟`,
+      );
+    }
     const entry = await createJournalEntryTx(tx, {
       entryDate: end,
       description: `مسير رواتب ${monthLabel(run.month)} – ${run.number}`,

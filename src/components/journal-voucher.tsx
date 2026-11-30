@@ -66,7 +66,7 @@ export function JournalVoucher({ company, doc, template: t = DEFAULT_TEMPLATE, c
                 source.label
               )
             ) : e.sourceType ? (
-              e.sourceType
+              "مستند آلي"
             ) : (
               "قيد يدوي"
             )}

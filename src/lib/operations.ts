@@ -2,6 +2,7 @@ import { and, eq, gte, lte, ne } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { resolvePrice, type Rate, type Trip } from "@/lib/pricing";
+import { checkPartyFields } from "@/lib/party-fields";
 
 // ───────────── جهات الاتصال ─────────────
 
@@ -24,6 +25,7 @@ export async function createParty(
   },
 ) {
   if (!input.roles.length) throw new Error("اختر دوراً واحداً على الأقل (عميل، مورد، ناقل...)");
+  const checked = checkPartyFields({ ...input, country: input.country });
   return db.transaction(async (tx) => {
     const [party] = await tx
       .insert(s.parties)
@@ -31,7 +33,7 @@ export async function createParty(
         nameAr: input.nameAr.trim(),
         nameEn: input.nameEn?.trim() || null,
         kind: input.kind ?? "company",
-        vatNumber: input.vatNumber || null,
+        vatNumber: checked.vatNumber,
         crNumber: input.crNumber || null,
         buildingNo: input.address?.buildingNo || null,
         street: input.address?.street || null,
@@ -39,8 +41,8 @@ export async function createParty(
         city: input.address?.city || null,
         postalCode: input.address?.postalCode || null,
         additionalNo: input.address?.additionalNo || null,
-        mobile: input.mobile || null,
-        email: input.email || null,
+        mobile: checked.mobile,
+        email: checked.email,
         country: input.country ?? "SA",
         defaultCurrency: input.defaultCurrency ?? "SAR",
       })

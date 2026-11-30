@@ -88,10 +88,16 @@ export async function post(sideRaw: string, id: number): Promise<FormState> {
   const side = sideOf(sideRaw);
   const user = await requirePermission(NOTE_SIDES[side].entity, "approve");
   try {
-    const { entry } = await postNote(db, id, user.id);
+    const { entry, excess } = await postNote(db, id, user.id);
     const zatca = side === "sales" ? await autoSubmit(db, { noteId: id }, user.id) : null;
     refresh(side);
-    return { ok: `رُحّل القيد ${entry.number}${zatca ? ` ${zatca}` : ""}` };
+    const extra =
+      excess > 0.005
+        ? side === "sales"
+          ? `\nزاد الإشعار عن باقي الفاتورة ${excess.toFixed(2)} فصار للعميل رصيد دائن: [ردّه بسند استرداد](/receipts/new?kind=refund) أو طبّقه على فاتورة أخرى.`
+          : `\nزاد الإشعار عن باقي الفاتورة ${excess.toFixed(2)} فصار على المورد رصيد مدين يُخصم من فاتورته القادمة أو يُسترد منه.`
+        : "";
+    return { ok: `رُحّل القيد ${entry.number}${zatca ? ` ${zatca}` : ""}${extra}` };
   } catch (err) {
     return { error: errorMessage(err) };
   }

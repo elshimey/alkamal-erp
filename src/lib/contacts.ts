@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { checkPartyFields } from "@/lib/party-fields";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { PARTY_ROLES } from "@/data/operations";
@@ -124,7 +125,8 @@ function cleanPerson(p: PersonInput) {
   if (!name) throw new Error("اسم الشخص إلزامي");
   const email = p.email?.trim() || null;
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("البريد الإلكتروني غير صحيح");
-  return { name, position: p.position?.trim() || null, mobile: p.mobile?.trim() || null, email, notes: p.notes?.trim() || null };
+  const { mobile } = checkPartyFields({ mobile: p.mobile });
+  return { name, position: p.position?.trim() || null, mobile, email, notes: p.notes?.trim() || null };
 }
 
 export async function addPerson(db: Db | Tx, partyId: number, p: PersonInput) {

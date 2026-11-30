@@ -5,6 +5,8 @@ import { Truck } from "./icons";
 import { newOpId } from "@/lib/op-id";
 import { toast } from "./toast";
 import { clearSelection } from "./row-selection";
+import { askConfirm } from "./unsaved-guard";
+import { isNegConfirm, setNegMode, stripNeg } from "@/lib/neg-confirm";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ReactNode } from "react";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -76,27 +78,46 @@ export function ActionForm({
 }) {
   // انقطاع الاتصال لا يُسقط الصفحة: يظهر تنبيه ويبقى ما كُتب لإعادة الإرسال
   const [state, formAction, pending] = useActionState(async (prev: FormState, data: FormData): Promise<FormState> => {
+    lastData.current = data;
+    setNegMode(data.get("_neg") === "yes" ? "yes" : "ask");
     try {
       return await action(prev, data);
     } catch {
       return { error: RETRY_MESSAGE };
+    } finally {
+      setNegMode(null);
     }
   }, undefined);
   const formRef = useRef<HTMLFormElement>(null);
+  const lastData = useRef<FormData | null>(null);
   // معرّف الإرسال (_op): يبقى نفسه إن انقطع الرد فلا تُسجَّل العملية مرتين عند إعادة الضغط، ويتجدد بعد كل رد
   const op = useRef("");
   // الإرسال يدوياً حتى لا تُمسح الحقول عند الخطأ؛ تُمسح فقط عند النجاح
   useEffect(() => {
+    // الدفع يجعل صندوقاً أو بنكاً أو عهدة موظف بالسالب: تأكيد ثم إعادة الإرسال نفسه بالموافقة
+    if (isNegConfirm(state?.error) && lastData.current) {
+      const data = lastData.current;
+      void askConfirm(stripNeg(state.error), "نعم، احفظ", "تغيير الحساب أو المبلغ").then((yes) => {
+        if (!yes) return;
+        data.set("_neg", "yes");
+        startTransition(() => formAction(data));
+      });
+    }
     if (state?.error !== RETRY_MESSAGE) op.current = "";
     if (resetOnSuccess && state?.ok) formRef.current?.reset();
     // إجراء جماعي نجح (دمج، اعتماد، إرسال…): يزول تحديد الصفوف ويختفي شريط العمليات
     if (state?.ok && id) clearSelection(id);
     // رسالة النجاح أسفل نموذج طويل لا تُرى (بيانات المنشأة): تظهر أيضاً أسفل الشاشة
-    if (state?.ok) {
+    // نموذج داخل نافذة صغيرة (سداد قسط، صرف…): تُغلق بعد النجاح فلا يُضغط الزر نفسه مرة ثانية فيتكرر الدفع
+    const dialog = formRef.current?.closest("dialog");
+    if (state?.ok && dialog?.open) {
+      dialog.close();
+      toast(state.ok);
+    } else if (state?.ok) {
       const msg = formRef.current?.querySelector(":scope > [role=status]")?.getBoundingClientRect();
       if (!msg || msg.top < 0 || msg.bottom > window.innerHeight) toast(state.ok);
     }
-  }, [state, resetOnSuccess, id]);
+  }, [state, resetOnSuccess, id, formAction]);
   return (
     <PendingContext.Provider value={pending}>
       <form
@@ -114,13 +135,15 @@ export function ActionForm({
         {children}
         {state?.error && (
           <p role="alert" className="shake col-span-full basis-full mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700">
-            <MsgText text={state.error} />
+            <MsgText text={stripNeg(state.error)} />
           </p>
         )}
         {state?.ok && (
           <p role="status" className="saved-pop col-span-full basis-full mt-2 flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-sm whitespace-pre-line text-green-800">
             <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-green-600 text-xs text-white">✓</span>
-            {state.ok}
+            <span>
+              <MsgText text={state.ok} />
+            </span>
           </p>
         )}
       </form>

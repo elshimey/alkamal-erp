@@ -52,9 +52,10 @@ let asking: Promise<boolean> | null = null;
 export function askConfirm(message: string, confirmLabel = "تجاهل التعديلات", cancelLabel = "متابعة التعديل"): Promise<boolean> {
   if (asking) return asking;
   asking = new Promise<boolean>((resolve) => {
-    const overlay = document.createElement("div");
+    // نافذة <dialog> في الطبقة العليا: تظهر فوق أي نافذة مفتوحة (نافذة سداد القسط، تأكيد الإجراء) وتقبل النقر
+    const overlay = document.createElement("dialog");
     overlay.setAttribute("data-confirm-dialog", "");
-    overlay.className = "fixed inset-0 z-[200] flex items-center justify-center bg-asphalt-900/40 p-4";
+    overlay.className = "fixed inset-0 z-[200] m-0 flex h-full max-h-none w-full max-w-none items-center justify-center bg-asphalt-900/40 p-4 backdrop:bg-transparent";
     const box = document.createElement("div");
     box.setAttribute("role", "alertdialog");
     box.setAttribute("aria-modal", "true");
@@ -65,7 +66,7 @@ export function askConfirm(message: string, confirmLabel = "تجاهل التع�
     x.textContent = "×";
     x.className = "absolute top-2 left-3 text-2xl leading-none text-gray-400 hover:text-gray-700";
     const text = document.createElement("p");
-    text.className = "ms-0 me-6 text-sm leading-relaxed text-gray-800";
+    text.className = "ms-0 me-6 whitespace-pre-line text-sm leading-relaxed text-gray-800";
     text.textContent = message;
     const row = document.createElement("div");
     row.className = "mt-5 flex justify-end gap-2";
@@ -82,6 +83,7 @@ export function askConfirm(message: string, confirmLabel = "تجاهل التع�
     overlay.append(box);
     const done = (ok: boolean) => {
       window.removeEventListener("keydown", key, true);
+      if (overlay.open) overlay.close();
       overlay.remove();
       asking = null;
       resolve(ok);
@@ -99,6 +101,11 @@ export function askConfirm(message: string, confirmLabel = "تجاهل التع�
     yes.addEventListener("click", () => done(true));
     window.addEventListener("keydown", key, true);
     document.body.append(overlay);
+    overlay.addEventListener("cancel", (e) => {
+      e.preventDefault();
+      done(false);
+    });
+    overlay.showModal();
     no.focus();
   });
   return asking;

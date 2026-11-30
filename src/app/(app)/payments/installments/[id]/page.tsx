@@ -8,6 +8,7 @@ import { creditorAccounts, installmentPayFrom, installmentPlan, planPayments, re
 import { addDays, addMonths } from "@/lib/installment-schedule";
 import { todayRiyadh } from "@/lib/dates";
 import { AccountField } from "@/components/account-field";
+import { MsgText } from "@/components/msg-text";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { ConfirmSubmit } from "@/components/confirm-submit";
 import { DialogButton } from "@/components/dialog-button";
@@ -68,6 +69,14 @@ export default async function InstallmentPlanPage({ params }: { params: Promise<
           hint={Math.abs(plan.difference) < 0.005 ? "الجدول يطابق الحساب" : plan.difference < 0 ? "الدين أو جزء منه لم يُقيد في الحساب" : "في الحساب دين لا يغطيه جدول"}
         />
       </div>
+
+      {plan.difference < -0.005 && (
+        <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-900">
+          <MsgText
+            text={`الجدول لا يسجل الدين نفسه، وفي حساب ${plan.account} (${plan.code}) أقل من باقي الأقساط بـ ${fmt(-plan.difference)}. إن لم يُسجل استلام القرض بعد فسجّله بقيد: مدين البنك أو الأصل، دائن ${plan.code}. [قيد يومية جديد](/journal/new)`}
+          />
+        </p>
+      )}
 
       {plan.isLongTerm && (
         <Card title="الجزء المتداول (القروض طويلة الأجل)">

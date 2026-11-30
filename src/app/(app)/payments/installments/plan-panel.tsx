@@ -35,6 +35,10 @@ export async function PlanPanel({ closeHref, paste }: { closeHref: string; paste
   return (
     <RecordPanel title="جدول أقساط جديد" subtitle="خطة سداد لدين مقيد في الشجرة؛ لا قيد عند الحفظ إلا تكلفة أقساط فات استحقاقها" closeHref={closeHref} action={savePlanAction} creating={false} savedHref="/payments/installments/{id}" wide>
       <PanelSection title="الدائن">
+        <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900">
+          الجدول خطة سداد فقط ولا يسجل الدين نفسه. إن لم يكن القرض مسجلاً بعد في الدفاتر، سجّل استلامه بقيد يومية (مدين البنك أو الأصل المشترى، دائن حساب القرض أو الدائن)، أو بفاتورة المورد إن كان شراءً
+          بالتقسيط، وإلا ظهر «الفرق مع الدفتر» بالسالب. للقرض البنكي اختر حساب القروض (2114 قصير الأجل أو 2201 طويل الأجل) بدل الذمم الدائنة.
+        </p>
         <PanelField label="اسم الجدول" required hint="اسم تعرفه به في القائمة، مثل: قرض البنك الأهلي، أقساط الشاحنة">
           <Input name="name" required className="w-full" />
         </PanelField>

@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm"
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber } from "@/lib/ledger";
+import { matchPlate } from "@/lib/plates";
 
 // مطابقة كشف بطاقات الوقود: سطور الكشف من المزود مقابل تعبئات «بطاقة وقود» المسجلة في الشحنات.
 // ما في الكشف ولم يُسجل يُقيد مصروف ديزل على المركبة من رصيد البطاقات 1106.
@@ -30,7 +31,6 @@ export async function createStatement(
     if (input.periodTo < input.periodFrom) throw new Error("نهاية الفترة قبل بدايتها");
     if (!input.lines.length) throw new Error("الصق سطور الكشف أولاً");
     const vehicles = await tx.select({ id: s.vehicles.id, plate: s.vehicles.plate }).from(s.vehicles);
-    const byPlate = new Map(vehicles.map((v) => [normPlate(v.plate), v.id]));
     const number = await nextDocumentNumber(tx, "fuel_statement", "FC", Number(input.periodTo.slice(0, 4)));
     const [st] = await tx
       .insert(s.fuelCardStatements)
@@ -42,7 +42,7 @@ export async function createStatement(
         lineNo: i + 1,
         txnDate: l.date,
         plate: l.plate?.trim() || null,
-        vehicleId: l.plate ? (byPlate.get(normPlate(l.plate)) ?? null) : null,
+        vehicleId: matchPlate(vehicles, l.plate),
         station: l.station?.trim() || null,
         reference: l.reference?.trim() || null,
         liters: l.liters == null ? null : String(l.liters),
@@ -133,6 +133,14 @@ export async function postLineAsExpense(db: Db, lineId: number, userId?: number)
     if (!l) throw new Error("السطر غير موجود");
     const st = await assertOpen(tx as unknown as Db, l.statementId);
     if (l.fuelId || l.journalEntryId) throw new Error("السطر مطابق أو مقيد مسبقاً");
+    // سطر لم تُطابق لوحته عند اللصق (مثل «3682» والمركبة «ا ط ص 3682»): يُعاد البحث عنها الآن
+    if (!l.vehicleId && l.plate) {
+      const vehicleId = matchPlate(await tx.select({ id: s.vehicles.id, plate: s.vehicles.plate }).from(s.vehicles), l.plate);
+      if (vehicleId) {
+        await tx.update(s.fuelCardLines).set({ vehicleId }).where(eq(s.fuelCardLines.id, l.id));
+        l.vehicleId = vehicleId;
+      }
+    }
     if (!l.vehicleId) throw new Error(`اللوحة «${l.plate ?? ""}» غير معرّفة في المركبات؛ صحّحها أو أضف المركبة`);
     const [v] = await tx.select({ cc: s.vehicles.costCenterId, plate: s.vehicles.plate }).from(s.vehicles).where(eq(s.vehicles.id, l.vehicleId));
     const codes = await tx.select({ id: s.accounts.id, code: s.accounts.code }).from(s.accounts).where(inArray(s.accounts.code, [FUEL_CARDS, DIESEL, INPUT_VAT]));
@@ -145,6 +153,7 @@ export async function postLineAsExpense(db: Db, lineId: number, userId?: number)
     const entry = await createJournalEntryTx(tx, {
       entryDate: l.txnDate,
       description: desc,
+      source: { type: "fuel_card_line", id: l.id },
       post: true,
       userId,
       lines: [
@@ -200,6 +209,15 @@ export async function listStatements(db: Db) {
 export async function statementDetail(db: Db, id: number) {
   const [row] = await db.select({ st: s.fuelCardStatements, provider: s.parties.nameAr }).from(s.fuelCardStatements).leftJoin(s.parties, eq(s.parties.id, s.fuelCardStatements.providerId)).where(eq(s.fuelCardStatements.id, id));
   if (!row) throw new Error("الكشف غير موجود");
+  // سطور لُصقت قبل تحسين مطابقة اللوح أو قبل إضافة مركبتها: تُربط بمركبتها الآن إن عُرفت
+  const loose = await db.select({ id: s.fuelCardLines.id, plate: s.fuelCardLines.plate }).from(s.fuelCardLines).where(and(eq(s.fuelCardLines.statementId, id), isNull(s.fuelCardLines.vehicleId), isNull(s.fuelCardLines.journalEntryId)));
+  if (loose.some((x) => x.plate)) {
+    const vehicles = await db.select({ id: s.vehicles.id, plate: s.vehicles.plate }).from(s.vehicles);
+    for (const x of loose) {
+      const vehicleId = matchPlate(vehicles, x.plate);
+      if (vehicleId) await db.update(s.fuelCardLines).set({ vehicleId }).where(eq(s.fuelCardLines.id, x.id));
+    }
+  }
   const lines = await db
     .select({ l: s.fuelCardLines, vehicle: s.vehicles.plate, entry: s.journalEntries.number })
     .from(s.fuelCardLines)

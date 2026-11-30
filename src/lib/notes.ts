@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
-import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { createJournalEntryTx, deleteEntryTx, negMode, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
 import { lineVat, round2 } from "@/lib/invoice-posting";
 import { rateOn } from "@/lib/waybills";
 import { payableAccountFor } from "@/lib/purchases";
@@ -151,15 +152,23 @@ async function postNoteTx(tx: Tx, id: number, userId?: number) {
 
   // الإشعار المخفِّض يُطبق على رصيد الفاتورة المرتبطة بحد أقصى رصيدها
   let applied = 0;
+  let excess = 0;
   if (k.reduces && (n.salesInvoiceId || n.purchaseInvoiceId)) {
     const table = sales ? s.salesInvoices : s.purchaseInvoices;
     const invId = (n.salesInvoiceId ?? n.purchaseInvoiceId)!;
     const [inv] = await tx.select({ total: table.total, paid: table.paidAmount }).from(table).where(eq(table.id, invId)).for("update");
     applied = round2(Math.max(0, Math.min(num(n.total), num(inv.total) - num(inv.paid))));
+    // الإشعار أكبر من باقي الفاتورة (سُدد منها جزء): الزيادة رصيد دائن للجهة؛ يُسأل المستخدم قبل الترحيل
+    excess = round2(num(n.total) - applied);
+    if (excess > EPS && (await negMode()) === "ask") {
+      const left = round2(num(inv.total) - num(inv.paid));
+      const after = sales ? "تصبح رصيداً دائناً للعميل (له عندنا) يُرد له بسند استرداد أو يُطبق على فاتورة أخرى" : "تصبح رصيداً مديناً على المورد يُسترد منه أو يُخصم من فاتورة أخرى";
+      throw new Error(`${NEG_CONFIRM}الإشعار ${n.number} بمبلغ ${num(n.total).toFixed(2)} والباقي على الفاتورة ${left.toFixed(2)} فقط.\nالزيادة ${excess.toFixed(2)} ${after}.\nهل تريد الترحيل؟`);
+    }
     if (applied > EPS) await tx.update(table).set({ paidAmount: sql`${table.paidAmount} + ${applied}`, updatedAt: new Date() }).where(eq(table.id, invId));
   }
   await tx.update(s.adjustmentNotes).set({ status: "posted", journalEntryId: entry.id, appliedAmount: String(applied), updatedAt: new Date() }).where(eq(s.adjustmentNotes.id, id));
-  return { entry, applied };
+  return { entry, applied, excess };
 }
 
 export async function revertNote(db: Db, id: number) {

@@ -125,7 +125,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
           <AccountField name="cashAccountId" options={cashOpts} moreOptions={tree} defaultValue={p?.cashAccountId ?? firstCash?.id} scope="1101,1102,1105" required />
         </PanelField>
         <PanelField label="الطريقة" required>
-          <Select name="method" defaultValue={p?.method ?? "transfer"} required className="w-full">
+          <Select name="method" defaultValue={p?.method ?? (firstCash?.code.startsWith("1102") ? "transfer" : "cash")} required className="w-full">
             {Object.entries(PAYMENT_METHODS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
