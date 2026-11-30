@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { autoMatch, createStatement, deleteStatement, matchLine, postLineAsExpense, setStatementStatus, unpostLine, type StatementLineInput } from "@/lib/fuel-cards";
+import { addStatementLines, autoMatch, createStatement, deleteStatement, deleteStatementLine, matchLine, postLineAsExpense, setStatementStatus, unpostLine, type StatementLineInput } from "@/lib/fuel-cards";
+import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
+import { normalizePlate } from "@/lib/plates";
 import { toDate } from "@/lib/importers";
 import { parseDelimited } from "@/lib/sheet";
 import type { FormState } from "@/components/action-form";
@@ -42,7 +44,7 @@ export async function newStatement(_: FormState, fd: FormData): Promise<FormStat
       periodTo: str(fd, "periodTo"),
       closingBalance: closing ? toNum(closing) : null,
       notes: str(fd, "notes"),
-      lines: parseLines(str(fd, "lines")),
+      lines: str(fd, "lines") ? parseLines(str(fd, "lines")) : [],
       userId: user.id,
     });
     id = st.id;
@@ -50,7 +52,7 @@ export async function newStatement(_: FormState, fd: FormData): Promise<FormStat
     return { error: errorMessage(err) };
   }
   revalidatePath("/fuel-cards");
-  redirect(`/fuel-cards/${id}`);
+  redirect(`/fuel-cards/${id}?lines=1`);
 }
 
 async function run(statementId: number, fn: () => Promise<unknown>, ok: string): Promise<FormState> {
@@ -62,6 +64,34 @@ async function run(statementId: number, fn: () => Promise<unknown>, ok: string):
   revalidatePath(`/fuel-cards/${statementId}`);
   revalidatePath("/fuel-cards");
   return { ok };
+}
+
+/** شيت سطور الكشف: رفع ملف Excel بالقالب أو لصق أو كتابة، ثم «حفظ الكل» يضيفها ويطابقها تلقائياً. */
+export async function addLinesAction(statementId: number, rows: SheetRow[]) {
+  await requirePermission("fuel_cards", "update");
+  const result = await saveSheetRows(rows, async (r) => {
+    const amount = cell.number(r.amount, "المبلغ");
+    if (!amount || amount <= 0) throw new Error("المبلغ إلزامي وأكبر من صفر");
+    const plate = cell.text(r.plate);
+    await addStatementLines(db, statementId, [
+      {
+        date: cell.date(cell.required(r.date, "التاريخ"), "التاريخ")!,
+        plate: plate ? normalizePlate(plate) : null,
+        station: cell.text(r.station),
+        reference: cell.text(r.reference),
+        liters: cell.number(r.liters, "اللترات"),
+        amount,
+      },
+    ]);
+  });
+  revalidatePath(`/fuel-cards/${statementId}`);
+  revalidatePath("/fuel-cards");
+  return result;
+}
+
+export async function deleteLineAction(statementId: number, lineId: number) {
+  await requirePermission("fuel_cards", "update");
+  return run(statementId, () => deleteStatementLine(db, lineId), "حُذف السطر؛ أدخله مصححاً من شيت السطور");
 }
 
 export async function matchAction(statementId: number, lineId: number, _: FormState, fd: FormData) {

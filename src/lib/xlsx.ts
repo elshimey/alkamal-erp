@@ -163,3 +163,42 @@ export async function readImportFile(file: File, spec: ImportSpec): Promise<Pars
   const { headers, rows, rowNumbers } = best as ParsedSheet;
   return { headers, rows, rowNumbers };
 }
+
+/** شبكة خلايا ملف Excel أو CSV كما هي (لشيتات الإدخال: الصف الأول عناوين). أكبر ورقة في الملف. */
+export async function readGrid(file: File): Promise<string[][]> {
+  const name = file.name.toLowerCase();
+  const buf = Buffer.from(await file.arrayBuffer());
+  if (!name.endsWith(".xlsx")) {
+    const text = buf.toString("utf8").replace(/^﻿/, "");
+    return parseDelimited(text, text.split("\n")[0].includes("\t") ? "\t" : ",").map((r) => r.map((c) => c.trim()));
+  }
+  const wb = new ExcelJS.Workbook();
+  try {
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+  } catch {
+    throw new Error("تعذرت قراءة الملف؛ تأكد أنه ملف Excel سليم (.xlsx)");
+  }
+  let best: string[][] = [];
+  wb.eachSheet((ws) => {
+    if (ws.name === LIST_SHEET) return;
+    const grid: string[][] = [];
+    ws.eachRow({ includeEmpty: false }, (row) => {
+      const cells: string[] = [];
+      row.eachCell({ includeEmpty: true }, (c, col) => (cells[col - 1] = cellText(c.value)));
+      grid.push(Array.from(cells, (c) => c ?? ""));
+    });
+    if (grid.length > best.length) best = grid;
+  });
+  return best;
+}
+
+/** قالب Excel بسيط لشيت إدخال: صف عناوين ملوّن وأعمدة بعرض مناسب. */
+export async function gridTemplate(headers: string[]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("البيانات", { views: [{ rightToLeft: true, state: "frozen", ySplit: 1 }] });
+  ws.addRow(headers);
+  ws.getRow(1).font = { bold: true };
+  ws.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFE08A" } };
+  ws.columns.forEach((c, i) => (c.width = Math.max(14, headers[i].length + 6)));
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}

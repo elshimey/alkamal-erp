@@ -48,7 +48,7 @@ import {
 import { parseDocFilter } from "@/lib/doc-filters";
 import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
-import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, updateEmployee } from "@/lib/payroll";
+import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
 import { computePayrollLine } from "@/data/payroll";
 import { accountLedger, balanceSheet, costCenterProfit, incomeStatement, previousRange, trialBalance, vatReturn } from "@/lib/reports";
@@ -71,7 +71,7 @@ import { cashAccountFor, createCashAccount, listCashAccounts, normalizeIban } fr
 import { exportAllData } from "@/lib/export";
 import { createTransfer, deleteTransfer } from "@/lib/transfers";
 import { DEFAULT_ECL_RATES, deleteEcl, eclAging, eclCompute, postEcl, provisionBalance } from "@/lib/ecl";
-import { createStatement, postLineAsExpense, setStatementStatus, statementDetail } from "@/lib/fuel-cards";
+import { addStatementLines, createStatement, deleteStatementLine, postLineAsExpense, setStatementStatus, statementDetail } from "@/lib/fuel-cards";
 import { createPurchaseOrder, createPurchaseRequest, decideRequest, linkOrderInvoice, orderToInvoice, requestToOrderLines, setOrderStatus } from "@/lib/purchasing";
 import { createQuotation, deleteQuotation, duplicateQuotation, listQuotations, parseQuoteFilter, quotationLinesFor, quotationToInvoice, setQuotationStatus, updateQuotationFromSheet } from "@/lib/quotations";
 import { setupSteps } from "@/lib/setup";
@@ -1823,6 +1823,15 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await refreshPayrollRun(db, run.id);
       [line] = await db.select().from(s.payrollLines).where(sql`${s.payrollLines.runId} = ${run.id} and ${s.payrollLines.employeeId} = ${drv.employeeId}`);
       expect(Number(line.violations)).toBe(500);
+      // حذف الموظف من المسودة: لا يعيده «تحديث المسير»، وتُفك مخالفاته فتنتظر مسيراً آخر؛ و«إرجاع» يعيده بها
+      const lineOf = async () => db.select().from(s.payrollLines).where(sql`${s.payrollLines.runId} = ${run.id} and ${s.payrollLines.employeeId} = ${drv.employeeId}`);
+      await setPayrollLineExcluded(db, run.id, drv.employeeId!, true);
+      expect(await lineOf()).toHaveLength(0);
+      await refreshPayrollRun(db, run.id);
+      expect(await lineOf()).toHaveLength(0);
+      expect((await db.select().from(s.trafficViolations).where(eq(s.trafficViolations.id, v1.id)))[0].payrollRunId).toBeNull();
+      await setPayrollLineExcluded(db, run.id, drv.employeeId!, false);
+      expect(Number((await lineOf())[0].violations)).toBe(500);
       const logs = await db.select().from(s.deletionLog).where(eq(s.deletionLog.entity, "traffic_violation"));
       expect(logs).toHaveLength(2);
     });
@@ -3222,6 +3231,16 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     d = await statementDetail(db, st.id);
     expect(d.summary.unresolved).toBe(0);
     await setStatementStatus(db, st.id, "reconciled");
+    await expect(addStatementLines(db, st.id, [{ date: `${YEAR + 1}-06-06`, amount: 50 }])).rejects.toThrow("مقفل");
+    // كشف فارغ ثم سطور من شيته: خارج الفترة يُرفض، والسطر غير المقيد يُحذف للتصحيح
+    const st2 = await createStatement(db, { periodFrom: `${YEAR + 1}-07-01`, periodTo: `${YEAR + 1}-07-31`, lines: [], userId: admin.id });
+    await expect(addStatementLines(db, st2.id, [{ date: `${YEAR + 1}-09-01`, amount: 80 }])).rejects.toThrow("خارج فترة");
+    await addStatementLines(db, st2.id, [{ date: `${YEAR + 1}-07-03`, plate: "أب ج1234", amount: 80 }]);
+    await addStatementLines(db, st2.id, [{ date: `${YEAR + 1}-07-04`, plate: "أب ج1234", amount: 90 }]);
+    d = await statementDetail(db, st2.id);
+    expect(d.lines.map((x) => x.l.lineNo)).toEqual([1, 2]);
+    await deleteStatementLine(db, d.lines[0].l.id);
+    expect((await statementDetail(db, st2.id)).lines).toHaveLength(1);
 
     // طلب شراء ← أمر شراء ← فاتورة مورد مسودة
     const supplier = await createParty(db, { nameAr: "مورد قطع الغيار", roles: ["supplier"] });

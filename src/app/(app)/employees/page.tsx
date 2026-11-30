@@ -18,6 +18,8 @@ import { DialogButton } from "@/components/dialog-button";
 import { DocCards, sheetBtn, sheetPrimary } from "@/components/doc-card";
 import { Facts, RecordCardFace, TapCard } from "@/components/list-card";
 import { fmtDate } from "@/lib/format";
+import { ClickRow } from "@/components/click-row";
+import { EdgeCell, StatusTabs, Sub } from "@/components/desk-list";
 
 const fmt = (v: string | number) => Number(v).toLocaleString("en", { maximumFractionDigits: 2 });
 const STATUS = { active: { label: "على رأس العمل", tone: "green" }, on_leave: { label: "إجازة", tone: "amber" }, terminated: { label: "منتهية خدمته", tone: "gray" } } as const;
@@ -26,10 +28,11 @@ const YES_NO = [
   { value: "no", label: "لا" },
 ];
 
-export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+export default async function EmployeesPage({ searchParams }: { searchParams: Promise<{ add?: string; status?: string; kind?: string }> }) {
   const user = await requirePermission("employees", "view");
   const canCreate = can(user.perms, "employees", "create");
-  const adding = (await searchParams).add === "1" && canCreate;
+  const sp = await searchParams;
+  const adding = sp.add === "1" && canCreate;
   const custodyAcc = alias(s.accounts, "custody_acc");
   const rows = await db
     .select({ e: s.employees, driverId: s.drivers.id, account: s.accounts.code, custody: custodyAcc.code })
@@ -38,6 +41,14 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
     .leftJoin(s.accounts, eq(s.accounts.id, s.employees.payableAccountId))
     .leftJoin(custodyAcc, eq(custodyAcc.id, s.employees.custodyAccountId))
     .orderBy(asc(s.employees.status), asc(s.employees.nameAr));
+  const all = rows;
+  const status = sp.status && sp.status in STATUS ? sp.status : "";
+  const kind = sp.kind === "driver" || sp.kind === "office" ? sp.kind : "";
+  const shown = all.filter((r) => (!status || r.e.status === status) && (!kind || (kind === "driver") === !!r.driverId));
+  const href = (patch: { status?: string; kind?: string }) => {
+    const q = new URLSearchParams(Object.entries({ status, kind, ...patch }).filter((e): e is [string, string] => !!e[1]));
+    return `/employees${q.size ? `?${q}` : ""}`;
+  };
   const canLink = can(user.perms, "employees", "update");
   const freeCustody = canLink && rows.some((r) => !r.driverId && !r.e.custodyAccountId && r.e.status !== "terminated") ? await toAccountOptions(await unlinkedCustodyAccounts(db)) : [];
 
@@ -75,8 +86,27 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
         )}
       </div>
       {!adding && (
+        <div className="flex flex-wrap items-end gap-x-6">
+          <StatusTabs
+            label="حالة الموظفين"
+            tabs={[
+              { key: "", label: "الكل", count: all.length },
+              ...Object.entries(STATUS).map(([k, v]) => ({ key: k, label: v.label, count: all.filter((r) => r.e.status === k).length })),
+            ].map((x) => ({ ...x, href: href({ status: x.key }), active: status === x.key }))}
+          />
+          <StatusTabs
+            label="نوع الموظف"
+            tabs={[
+              { key: "", label: "الكل", count: all.length },
+              { key: "office", label: "الإداريون", count: all.filter((r) => !r.driverId).length },
+              { key: "driver", label: "السائقون", count: all.filter((r) => r.driverId).length },
+            ].map((x) => ({ ...x, href: href({ kind: x.key }), active: kind === x.key }))}
+          />
+        </div>
+      )}
+      {!adding && (
       <DocCards empty="لا يوجد موظفون بعد">
-        {rows.map(({ e, driverId, account, custody }) => {
+        {shown.map(({ e, driverId, account, custody }) => {
           const total = Number(e.basicSalary) + Number(e.housingAllowance) + Number(e.allowances);
           const sub = [e.jobTitle ?? (driverId ? "سائق" : null), e.hireDate ? `منذ ${fmtDate(e.hireDate)}` : null].filter(Boolean).join(" · ");
           const facts: [string, React.ReactNode][] = [
@@ -131,15 +161,16 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
       )}
       {!adding && (
       <div className="max-md:hidden">
-      <Table head={["الموظف", "الوظيفة", "التعيين", "الأساسي", "السكن", "بدلات أخرى", "الإجمالي", "التأمينات", "الآيبان", "الحالة"]}>
-        {rows.length === 0 && <EmptyRow cols={10}>لا يوجد موظفون بعد</EmptyRow>}
-        {rows.map(({ e, driverId, account, custody }) => {
+      <Table head={["الموظف", "الوظيفة", "التعيين", "الأساسي", "السكن", "بدلات أخرى", "الإجمالي", "التأمينات", "الآيبان", "الحالة", ""]}>
+        {shown.length === 0 && <EmptyRow cols={11}>{all.length ? "لا يوجد موظفون بهذه الشروط" : "لا يوجد موظفون بعد"}</EmptyRow>}
+        {shown.map(({ e, driverId, account, custody }) => {
           const total = Number(e.basicSalary) + Number(e.housingAllowance) + Number(e.allowances);
+          const editHref = driverId ? `/drivers/${driverId}` : `/records/employees/${e.id}`;
           return (
-            <tr key={e.id}>
+            <ClickRow key={e.id} href={editHref} className="transition hover:bg-brand-50/40">
               <Td className="font-medium">
                 {e.nameAr}
-                <EditLink href={driverId ? `/drivers/${driverId}` : `/records/employees/${e.id}`} />
+                <EditLink href={editHref} />
                 <Link href={driverId ? `/fleet-documents/owner/driver-${driverId}` : `/fleet-documents/owner/employee-${e.id}`} className="ms-2 text-xs font-normal text-gray-500 hover:text-brand-700 hover:underline">
                   الوثائق
                 </Link>
@@ -163,7 +194,14 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                 {e.jobTitle ?? "—"}
                 {driverId && <Badge tone="blue">سائق</Badge>}
               </Td>
-              <Td className="ltr-nums whitespace-nowrap">{e.hireDate ?? "—"}</Td>
+              <Td className="ltr-nums whitespace-nowrap">
+                {e.hireDate ? fmtDate(e.hireDate) : "—"}
+                <Sub>
+                  <Link href={`/reports/employee-statement?employee=${e.id}`} className="hover:underline">
+                    كشف حسابه
+                  </Link>
+                </Sub>
+              </Td>
               <Td className="ltr-nums">{fmt(e.basicSalary)}</Td>
               <Td className="ltr-nums">{fmt(e.housingAllowance)}</Td>
               <Td className="ltr-nums">{fmt(e.allowances)}</Td>
@@ -173,7 +211,8 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
               <Td>
                 <Badge tone={STATUS[e.status].tone}>{STATUS[e.status].label}</Badge>
               </Td>
-            </tr>
+              <EdgeCell tone={STATUS[e.status].tone} />
+            </ClickRow>
           );
         })}
       </Table>

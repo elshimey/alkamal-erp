@@ -21,7 +21,7 @@ export default async function FuelCardsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageHeader title="مطابقة بطاقات الوقود" description="الصق كشف مزود البطاقات (الدريس، ساسكو…) فيطابقه النظام مع تعبئات «بطاقة وقود» المسجلة في الشحنات، ويظهر ما خُصم ولم يُسجل وما سُجل ولم يظهر في الكشف." />
+      <PageHeader title="مطابقة بطاقات الوقود" description="ارفع كشف مزود البطاقات من Excel (الدريس، ساسكو…) فيطابقه النظام مع تعبئات «بطاقة وقود» المسجلة في الشحنات، ويظهر ما خُصم ولم يُسجل وما سُجل ولم يظهر في الكشف." />
 
       <StatusTabs
         label="حالة كشوف الوقود"
@@ -73,25 +73,12 @@ export default async function FuelCardsPage({ searchParams }: { searchParams: Pr
             <Field label="الرصيد الختامي في الكشف" hint="اختياري؛ يُقارن برصيد 1106">
               <Input name="closingBalance" inputMode="decimal" dir="ltr" />
             </Field>
-            <label className="col-span-full text-sm">
-              <span className="mb-1 block font-medium text-gray-700">سطور الكشف</span>
-              <span className="mb-2 block text-xs text-gray-500">
-                انسخ من ملف Excel الأعمدة بهذا الترتيب والصقها هنا: التاريخ | رقم اللوحة | المحطة | المرجع | اللترات | المبلغ شامل الضريبة. صف العناوين يُتجاهل.
-              </span>
-              <textarea
-                name="lines"
-                required
-                rows={8}
-                dir="ltr"
-                placeholder={"05/10/2026\tأ ب ج 1234\tالدريس – الدمام\t884512\t250\t575.00"}
-                className="ltr-nums w-full rounded-lg border border-gray-300 bg-white px-3 py-2 font-mono text-xs"
-              />
-            </label>
             <Field label="ملاحظات">
               <Input name="notes" />
             </Field>
             <div className="col-span-full">
-              <SubmitButton>حفظ ومطابقة تلقائية</SubmitButton>
+              <SubmitButton>حفظ ثم إدخال سطور الكشف</SubmitButton>
+              <p className="mt-2 text-xs text-gray-500">بعد الحفظ تفتح صفحة الكشف وفيها شيت السطور: نزّل القالب، وارفع ملف Excel أو الصق منه، وراجع السطور وعدّلها قبل الحفظ، ثم تُطابق تلقائياً.</p>
             </div>
           </ActionForm>
         </Card>

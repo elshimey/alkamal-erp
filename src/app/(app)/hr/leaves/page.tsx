@@ -15,12 +15,14 @@ import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection"
 import { DocToolbar } from "@/components/doc-toolbar";
 import { bulkLeaves, leaveStep, rejectLeaveAction, saveLeaveRows } from "../actions";
 import { EntryPanel, HrTabs, Kpis } from "../ui";
+import { HrAddBar, LeavePanel } from "../panels";
+import { EdgeCell, NumDateCell } from "@/components/desk-list";
 
 const BASE = "/hr/leaves";
 const BULK_FORM = "bulk-leaves";
 const STATUSES = Object.fromEntries(Object.entries(LEAVE_STATUS).map(([k, v]) => [k, v.label]));
 
-export default async function LeavesPage({ searchParams }: { searchParams: Promise<DocListParams & { type?: string; employee?: string; tab?: string; year?: string }> }) {
+export default async function LeavesPage({ searchParams }: { searchParams: Promise<DocListParams & { type?: string; employee?: string; tab?: string; year?: string; new?: string; view?: string }> }) {
   const user = await requirePermission("leaves", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -39,13 +41,18 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
   const canApprove = can(user.perms, "leaves", "approve");
   const canCancel = can(user.perms, "leaves", "revert");
   const pending = list.filter((x) => x.l.status === "pending");
+  const canCreate = can(user.perms, "leaves", "create");
+  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
 
   return (
     <>
       <PageHeader
         title="الموارد البشرية"
         description="طلب ثم اعتماد. الرصيد السنوي حسب نظام العمل: 21 يوماً، و30 يوماً بعد خمس سنوات خدمة. الإجازة بدون راتب تُخصم في المسير تلقائياً، والسائق في إجازة معتمدة لا تُسند إليه رحلة."
-      />
+      >
+        {!balancesTab && <HrAddBar base={BASE} label="طلب إجازة" view={view} canCreate={canCreate} />}
+      </PageHeader>
+      {sp.new === "1" && canCreate && <LeavePanel closeHref={BASE} />}
       <HrTabs active="leaves" />
       <Kpis
         items={[
@@ -94,8 +101,8 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
         </>
       ) : (
         <>
-          {can(user.perms, "leaves", "create") && (
-            <EntryPanel icon="calendar" title="طلبات إجازة" hint="لعدة موظفين معاً، أو الصق من Excel">
+          {view === "sheet" && (
+            <EntryPanel open icon="calendar" title="طلبات إجازة (الورقة)" hint="صف لكل طلب: اكتب أو الصق من Excel أو ارفع ملفاً، ثم «حفظ الكل»">
               <SheetEditor
                 templateName="طلبات الإجازة"
                 action={saveLeaveRows}
@@ -140,12 +147,12 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
             </ActionForm>
           )}
 
-          <Table head={[canApprove && pending.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "الموظف", "النوع", "من", "إلى", "الأيام", "السبب", "الحالة", ""]}>
-            {list.length === 0 && <EmptyRow cols={10}>{filter.q || filter.status || filter.typeId || filter.employeeId ? "لا توجد طلبات بهذه الشروط" : "لا توجد طلبات إجازة بعد"}</EmptyRow>}
+          <Table head={[canApprove && pending.length ? <SelectAll key="all" form={BULK_FORM} /> : "", "الرقم", "الموظف", "النوع", "من", "إلى", "الأيام", "السبب", "الحالة", "", ""]}>
+            {list.length === 0 && <EmptyRow cols={11}>{filter.q || filter.status || filter.typeId || filter.employeeId ? "لا توجد طلبات بهذه الشروط" : "لا توجد طلبات إجازة بعد"}</EmptyRow>}
             {list.map(({ l, employee, type, paid }) => (
               <tr key={l.id} className="transition hover:bg-brand-50/40">
                 <Td>{canApprove && l.status === "pending" && <RowCheck form={BULK_FORM} id={l.id} amount={String(l.days)} />}</Td>
-                <Td className="ltr-nums font-medium whitespace-nowrap text-brand-700">{l.number}</Td>
+                <NumDateCell number={l.number} date={l.createdAt.toISOString().slice(0, 10)} />
                 <Td className="font-medium">{employee}</Td>
                 <Td>
                   {type}
@@ -185,6 +192,7 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                     )}
                   </div>
                 </Td>
+                <EdgeCell tone={LEAVE_STATUS[l.status].tone} />
               </tr>
             ))}
           </Table>

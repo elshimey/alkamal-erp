@@ -1651,6 +1651,8 @@ export const payrollRuns = pgTable(
     bankAccountId: ref("bank_account_id").references(() => accounts.id),
     journalEntryId: ref("journal_entry_id").references(() => journalEntries.id),
     paymentEntryId: ref("payment_entry_id").references(() => journalEntries.id),
+    // موظفون حُذفوا من مسودة المسير فلا يعيدهم «تحديث المسير»
+    excludedEmployeeIds: integer("excluded_employee_ids").array().notNull().default(sql`'{}'::integer[]`),
     notes: text("notes"),
     createdBy: ref("created_by").references(() => users.id),
     approvedBy: ref("approved_by").references(() => users.id),
