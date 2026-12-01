@@ -394,7 +394,7 @@ export async function alertCounts(db: Db, today: string, docKinds?: OwnerKind[])
     db,
     sql`select
           (select count(*) from waybills where status = 'delivered')::int as to_approve,
-          (select count(*) from waybills where status = 'approved')::int as to_invoice,
+          (select count(*) from waybills w where w.status = 'approved' and w.source_invoice_id is null and not exists (select 1 from sales_invoice_lines l where l.waybill_id = w.id and l.kind = 'waybill'))::int as to_invoice,
           (select count(*) from waybills where status = 'in_transit' and waybill_date < ${today}::date - 7)::int as long_transit,
           (select count(*) from waybills where status = 'draft' and waybill_date < ${today}::date - 2)::int as stale_drafts,
           (select count(*) from sales_invoices where status = 'draft')::int as draft_invoices,

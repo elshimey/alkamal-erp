@@ -7,6 +7,7 @@ import * as s from "@/db/schema";
 import type { Entity } from "@/lib/permissions";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { normalizeIban } from "@/lib/banks";
+import { PAYABLE_BY_ROLE } from "@/data/purchases";
 import { PARTY_ROLES } from "@/data/operations";
 import { deleteDriver, updateDriver } from "@/lib/fleet";
 import { OWNER_KINDS } from "@/lib/documents";
@@ -203,6 +204,7 @@ export const RECORDS: Record<string, RecordDef> = {
       { key: "mobile", label: "الجوال", ltr: true },
       { key: "email", label: "البريد", ltr: true },
       { key: "defaultCurrency", label: "العملة الافتراضية", type: "select", options: currencies },
+      { key: "payableCode", label: "حساب الذمة (للمورد)", hint: "فارغ = حسب الدور (المحطة 2103، الورشة 2104…). اختر 2101 لمورد مسجل محطة وقود حتى لا تختلط فواتيره بالديزل", type: "select", options: [...PAYABLE_BY_ROLE.map((r) => ({ value: r.code, label: `${r.code} ذمم ${r.label}` }))] },
       { key: "isActive", label: "نشط", ...yesNo },
     ],
     load: async (id) => ({ roles: (await db.select({ role: s.partyRoles.role }).from(s.partyRoles).where(eq(s.partyRoles.partyId, id))).map((r) => r.role) }),

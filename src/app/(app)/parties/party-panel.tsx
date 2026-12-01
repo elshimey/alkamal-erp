@@ -5,7 +5,7 @@ import { RecordPanel } from "@/components/record-panel";
 import { createPartyAction } from "./actions";
 
 const BASIC = ["nameAr", "roles", "kind", "vatNumber", "mobile", "country"];
-const DETAILS = ["nameEn", "crNumber", "email", "buildingNo", "street", "district", "city", "postalCode", "additionalNo", "defaultCurrency"];
+const DETAILS = ["nameEn", "crNumber", "email", "buildingNo", "street", "district", "city", "postalCode", "additionalNo", "defaultCurrency", "payableCode"];
 const DEFAULTS: Record<string, unknown> = { kind: "company", country: "SA", defaultCurrency: "SAR", roles: ["customer"] };
 
 /** نافذة إضافة جهة واحدة (عميل، مورد، ناقل…): الزر الرئيسي في «العملاء والموردون». */

@@ -20,13 +20,18 @@ import { PAYABLE_BY_ROLE } from "@/data/purchases";
 export async function PlanPanel({ closeHref, paste }: { closeHref: string; paste: boolean }) {
   const [accounts, parties, vehicles, roles] = await Promise.all([
     creditorAccounts(db),
-    db.select({ id: s.parties.id, nameAr: s.parties.nameAr }).from(s.parties).orderBy(asc(s.parties.nameAr)),
+    db.select({ id: s.parties.id, nameAr: s.parties.nameAr, payableCode: s.parties.payableCode }).from(s.parties).orderBy(asc(s.parties.nameAr)),
     vehicleOptions(),
     db.select({ partyId: s.partyRoles.partyId, role: s.partyRoles.role }).from(s.partyRoles),
   ]);
   // حساب ذمة كل جهة حسب دورها، والافتراضي الذمم الدائنة التجارية 2101
   const idOf = (code: string) => accounts.find((a) => a.code === code)?.id;
   const suggested: Record<string, string> = {};
+  // المختار في بطاقة الجهة أولاً (ملاحظة العميل التجريبي 6)
+  for (const p of parties) {
+    const id = p.payableCode ? idOf(p.payableCode) : undefined;
+    if (id) suggested[p.id] = String(id);
+  }
   for (const p of PAYABLE_BY_ROLE) {
     const id = idOf(p.code);
     if (!id) continue;

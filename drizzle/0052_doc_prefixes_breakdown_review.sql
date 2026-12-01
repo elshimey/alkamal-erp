@@ -24,3 +24,6 @@ ALTER TABLE "breakdown_requests" ADD COLUMN IF NOT EXISTS "approval_note" text;
 --> statement-breakpoint
 -- 3) مسير الرواتب: عمولات أشهر سابقة لم يصرفها أي مسير تدخل المسير التالي وتظهر منفصلة
 ALTER TABLE "payroll_lines" ADD COLUMN IF NOT EXISTS "carried_commissions" numeric(18, 3) DEFAULT '0' NOT NULL;
+--> statement-breakpoint
+-- 4) حساب ذمة الجهة يُختار في بطاقتها (فارغ = حسب الدور): ورشة أو مورد مسجل محطة وقود لا تختلط ذمته بالديزل على 2103
+ALTER TABLE "parties" ADD COLUMN IF NOT EXISTS "payable_code" varchar(4);

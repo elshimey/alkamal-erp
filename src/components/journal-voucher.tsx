@@ -114,6 +114,12 @@ export function JournalVoucher({ company, doc, template: t = DEFAULT_TEMPLATE, c
           </tr>
         </tfoot>
       </table>
+      {/* القيد الآلي لا يُوقَّع يدوياً: يُذكر أنه ترحيل آلي من مستنده (ملاحظة العميل التجريبي 32) */}
+      {source && e.sourceType !== "manual" ? (
+        <footer className="mt-8 text-center text-xs text-gray-500">
+          أعدّه النظام (ترحيل آلي من {source.label}){doc.createdBy ? ` · بواسطة ${doc.createdBy}` : ""}
+        </footer>
+      ) : (
       <footer className="mt-10 grid grid-cols-3 gap-6 text-center text-xs text-gray-500">
         {[`أعدّه${doc.createdBy ? `: ${doc.createdBy}` : ""}`, "راجعه", "اعتمده"].map((label) => (
           <div key={label}>
@@ -122,6 +128,7 @@ export function JournalVoucher({ company, doc, template: t = DEFAULT_TEMPLATE, c
           </div>
         ))}
       </footer>
+      )}
     </article>
   );
 }

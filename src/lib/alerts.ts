@@ -92,8 +92,8 @@ export function buildAlerts(
       show: canSales && alerts.toInvoice > 0,
       tone: "amber",
       icon: "invoice",
-      text: `${alerts.toInvoice} شحنة معتمدة لم تُفوتر`,
-      href: "/invoices",
+      text: `${alerts.toInvoice} شحنة معتمدة لم تدخل فاتورة`,
+      href: "/waybills?status=pending_invoice",
     },
     {
       key: "docs_expiring",

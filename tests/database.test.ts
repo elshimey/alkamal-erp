@@ -46,7 +46,7 @@ import {
   updateDraftInvoice,
 } from "@/lib/invoices";
 import { parseDocFilter } from "@/lib/doc-filters";
-import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
+import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
 import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
@@ -4436,6 +4436,14 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     });
   });
   describe("ملاحظات العميل التجريبي النهائية (2026-12-01)", () => {
+    it("حساب الذمة المختار في بطاقة المورد يغلب دوره (محطة وقود تُسجل فواتير ورشتها على 2101)", async () => {
+      const p = await createParty(db, { nameAr: "محطة وورشة اختبار الذمة", roles: ["fuel_station", "supplier"] });
+      const code = async () => (await db.select({ code: s.accounts.code }).from(s.accounts).where(eq(s.accounts.id, await payableAccountFor(db, p.id))))[0].code;
+      expect(await code()).toBe("2103");
+      await db.update(s.parties).set({ payableCode: "2101" }).where(eq(s.parties.id, p.id));
+      expect(await code()).toBe("2101");
+    });
+
     it("عمولة شهر بلا مسير تدخل المسير التالي «من أشهر سابقة» مرة واحدة، وما صُرف بسند لا يُصرف ثانية", async () => {
       const Y = YEAR;
       const [wb] = await db.select({ id: s.waybills.id }).from(s.waybills).limit(1);

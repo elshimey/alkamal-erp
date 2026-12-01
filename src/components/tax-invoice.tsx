@@ -20,11 +20,16 @@ export function companyAddress(c: CompanyProfile) {
     .join("، ");
 }
 
+/** اسم الضريبة على الفاتورة المطبوعة: اسم وافق «توريدات داخل المملكة…» يُطبع للعميل بسببه الحقيقي (نقل دولي، المادة 34-1)
+ *  لأن الشحنة الدولية تأخذه تلقائياً (ملاحظة العميل التجريبي 42، 2026-12-01)؛ الشاشات والاستيراد يبقيان بأسماء وافق. */
+export const printTaxName = (name: string | null | undefined) =>
+  name && name.replace(/\s*\([\d.]+%\)$/, "").trim() === "توريدات داخل المملكة خاضعة للضريبة بنسبة صفر" ? "نسبة صفرية: نقل دولي للبضائع (VATEX-SA-34-1)" : name;
+
 /** ملخص الفاتورة حسب نوع الضريبة: المبلغ الخاضع وضريبته. */
 function taxGroups(lines: Line[]) {
   const groups = new Map<string, { name: string; amount: number; vat: number }>();
   for (const l of lines) {
-    const name = l.taxName ?? `ضريبة ${Number(l.vatRate)}%`;
+    const name = printTaxName(l.taxName) ?? `ضريبة ${Number(l.vatRate)}%`;
     const g = groups.get(name) ?? { name, amount: 0, vat: 0 };
     g.amount += Number(l.amount);
     g.vat += Number(l.vatAmount);
@@ -233,7 +238,7 @@ export function TaxInvoiceDocument({
               </td>
               <td className="ltr-nums px-2.5 py-2 text-end">{fmt(l.amount)}</td>
               <td className="ltr-nums px-2.5 py-2 text-end align-top">
-                {Number(l.vatRate)}%{l.taxName && <span className="block text-[10px] leading-tight text-gray-500">{l.taxName}</span>}
+                {Number(l.vatRate)}%{l.taxName && <span className="block text-[10px] leading-tight text-gray-500">{printTaxName(l.taxName)}</span>}
               </td>
               <td className="ltr-nums px-2.5 py-2 text-end">{fmt(l.vatAmount)}</td>
               <td className="ltr-nums px-2.5 py-2 text-end font-medium">{fmt(Number(l.amount) + Number(l.vatAmount))}</td>

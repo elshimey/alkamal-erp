@@ -132,7 +132,7 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
       <PageHeader title={`الشحنة ${w.number}`} description={`${w.waybillDate}${showPrices && w.priceNote ? ` · السعر: ${w.priceNote}` : ""}`}>
         <div className="flex items-center gap-3">
           <Badge tone={WAYBILL_STATUS[w.status].tone}>{WAYBILL_STATUS[w.status].label}</Badge>
-          {row.entry && <span className="ltr-nums text-xs text-gray-500">القيد {row.entry}</span>}
+          {row.entry ? <span className="ltr-nums text-xs text-gray-500">القيد {row.entry}</span> : w.status !== "draft" && <span className="text-xs text-gray-500" title="لا عمولة ولا تكلفة ناقل على هذه الشحنة؛ الإيراد يُقيد عند إصدار الفاتورة">لا قيد تكلفة</span>}
           <Link href={`/print/waybills?ids=${w.id}`} target="_blank" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
             طباعة البوليصة
           </Link>
@@ -176,7 +176,8 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
             {canApprove && (
               <ActionForm action={approveOne.bind(null, id)} className="flex flex-col gap-2" resetOnSuccess={false}>
                 {issues.length > 0 && canOverride && <Input name="overrideReason" placeholder="سبب تجاوز الضوابط" />}
-                <SubmitButton>اعتماد وترحيل القيد</SubmitButton>
+                <SubmitButton>اعتماد الشحنة</SubmitButton>
+                <p className="text-xs text-gray-500">يُقيد عند الاعتماد ما على الشحنة من تكلفة (عمولة السائق، الناقل الخارجي، مصاريفها) إن وُجدت؛ الإيراد يُقيد عند إصدار الفاتورة.</p>
               </ActionForm>
             )}
             {canRevert && (

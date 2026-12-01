@@ -159,3 +159,20 @@ export async function accrualReversalRevenue(db: Db, from: string, to: string) {
     where e.source_type = ${ACCRUAL_REVERSAL_SOURCE} and e.status = 'posted' and a.code like '4%' and e.entry_date between ${from} and ${to}`)) as unknown as { v: number }[];
   return Math.round(Number(r?.v ?? 0) * 100) / 100;
 }
+
+/** تفصيل إيراد الفترة حسب مصدره (ملاحظة العميل التجريبي 7، 2026-12-01): المفوتر، وعكس الاستحقاق، والاستحقاق، والإشعارات، والباقي.
+ *  موجب = يزيد الإيراد؛ مجموعها = صافي إيراد الفترة في الرئيسية. */
+export async function revenueBreakdown(db: Db, from: string, to: string) {
+  const r = (await db.execute(sql`
+    select e.source_type as src, coalesce(sum(l.credit_base - l.debit_base), 0)::float8 as v
+    from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+    where e.status = 'posted' and a.code like '4%' and e.entry_date between ${from} and ${to}
+    group by e.source_type`)) as unknown as { src: string | null; v: number }[];
+  const by = (pred: (s: string) => boolean) => Math.round(r.filter((x) => pred(x.src ?? "")).reduce((a, x) => a + Number(x.v), 0) * 100) / 100;
+  const invoiced = by((s) => s === "sales_invoice");
+  const reversal = by((s) => s === ACCRUAL_REVERSAL_SOURCE);
+  const accrual = by((s) => s === "revenue_accrual");
+  const notes = by((s) => s === "adjustment_note");
+  const other = by((s) => !["sales_invoice", ACCRUAL_REVERSAL_SOURCE, "revenue_accrual", "adjustment_note"].includes(s));
+  return { invoiced, reversal, accrual, notes, other };
+}

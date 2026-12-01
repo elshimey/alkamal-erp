@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
+import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { createParty, type PartyRole } from "@/lib/operations";
 import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
@@ -59,6 +61,8 @@ export async function createPartyAction(data: FormData): Promise<PanelResult> {
       address: { buildingNo: t("buildingNo"), street: t("street"), district: t("district"), city: t("city"), postalCode: t("postalCode"), additionalNo: t("additionalNo") },
       roles,
     });
+    const payableCode = t("payableCode");
+    if (payableCode) await db.update(s.parties).set({ payableCode }).where(eq(s.parties.id, party.id));
     revalidatePath("/parties");
     return { ok: `أُضيفت ${party.nameAr}`, id: party.id, label: party.nameAr };
   } catch (err) {

@@ -503,7 +503,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
                       {showPrices && (
                         <Td className="whitespace-nowrap">
                           <span className="ltr-nums font-display font-semibold text-asphalt-900">{fmt(w.amount)}</span> <span className="text-xs text-gray-400">{w.currencyCode}</span>
-                          <Sub>قبل الضريبة</Sub>
+                          {Number(w.amount) > 0 ? <Sub>قبل الضريبة</Sub> : <Sub className="font-semibold !text-amber-700">بلا سعر: أدخله أو أنشئ عقداً</Sub>}
                         </Td>
                       )}
                       <StatusCell status={st} sub={w.status === "rejected" ? w.rejectionReason : "sub" in st ? st.sub : null}>

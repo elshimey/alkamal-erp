@@ -6,6 +6,15 @@ import { todayRiyadh } from "@/lib/dates";
 import { auditTrail } from "@/lib/reports";
 import { TABLES } from "@/lib/export";
 import { fieldLabel } from "@/lib/records";
+import { WAYBILL_STATUS } from "@/data/waybills";
+import { INVOICE_STATUS, NOTE_STATUS, RECEIPT_STATUS } from "@/data/sales";
+import { CUSTODY_STATUS, EVALUATION_STATUS, HR_ACTION_STATUS, LEAVE_STATUS } from "@/data/hr";
+import { ADVANCE_STATUS, PAYROLL_STATUS } from "@/data/payroll";
+import { EXPENSE_STATUS, PURCHASE_STATUS } from "@/data/purchases";
+import { BREAKDOWN_STATUS, MAINTENANCE_STATUS } from "@/data/maintenance";
+import { ENTRY_STATUS } from "@/data/journal";
+import { QUOTE_STATUS } from "@/lib/quotations-data";
+import { PO_STATUS, PR_STATUS } from "@/lib/purchasing";
 import { C, param, PeriodFilter, periodFrom, ReportHeader, RTable, type ReportParams } from "../report-ui";
 
 const ACTION = { create: "إنشاء", update: "تعديل", delete: "حذف" } as Record<string, string>;
@@ -13,6 +22,25 @@ const TABLE = new Map(TABLES);
 const LIMIT = 1000;
 
 const show = (v: unknown) => (v == null || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v).slice(0, 60) : String(v).slice(0, 60));
+
+// السجل للمدقق: الحالة باسمها العربي والمستخدم باسمه بدل «pending_approval» و«1» (ملاحظة العميل التجريبي 15، 2026-12-01)
+const STATUS_MAPS: Record<string, Record<string, { label: string }>> = {
+  waybills: WAYBILL_STATUS, sales_invoices: INVOICE_STATUS, receipts: RECEIPT_STATUS, adjustment_notes: NOTE_STATUS,
+  custody_docs: CUSTODY_STATUS, hr_actions: HR_ACTION_STATUS, leave_requests: LEAVE_STATUS, evaluations: EVALUATION_STATUS, payroll_runs: PAYROLL_STATUS,
+  employee_advances: ADVANCE_STATUS, purchase_invoices: PURCHASE_STATUS, expenses: EXPENSE_STATUS, maintenance_orders: MAINTENANCE_STATUS,
+  breakdown_requests: BREAKDOWN_STATUS, journal_entries: ENTRY_STATUS, quotations: QUOTE_STATUS, purchase_requests: PR_STATUS, purchase_orders: PO_STATUS,
+};
+const ANY_STATUS = new Map<string, string>();
+for (const m of Object.values(STATUS_MAPS)) for (const [k, v] of Object.entries(m)) if (!ANY_STATUS.has(k)) ANY_STATUS.set(k, v.label);
+const BOOL: Record<string, string> = { true: "نعم", false: "لا" };
+const USER_FIELD = /(_by|By|user_id|userId)$/;
+function readable(entity: string, field: string, v: unknown, users: Map<number, string>) {
+  if (v == null || v === "") return "—";
+  if (field === "status" && typeof v === "string") return STATUS_MAPS[entity]?.[v]?.label ?? ANY_STATUS.get(v) ?? v;
+  if (USER_FIELD.test(field) && (typeof v === "number" || /^\d+$/.test(String(v)))) return users.get(Number(v)) ?? `مستخدم ${v}`;
+  if (typeof v === "boolean") return BOOL[String(v)];
+  return show(v);
+}
 
 /** سجل التدقيق: من أنشأ أو عدّل أو حذف ماذا ومتى، وما الذي تغيّر (للمحاسب والمراجع). */
 export default async function AuditLogPage({ searchParams }: { searchParams: Promise<ReportParams> }) {
@@ -23,6 +51,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
   const userId = Number(param(sp, "user")) || null;
   const entity = param(sp, "entity") || null;
   const [rows, users] = await Promise.all([auditTrail(db, { from, to, userId, entity, limit: LIMIT }), db.select({ id: s.users.id, name: s.users.name }).from(s.users).orderBy(asc(s.users.name))]);
+  const userNames = new Map(users.map((u) => [u.id, u.name]));
   return (
     <>
       <ReportHeader title="سجل التدقيق" period={`من ${from} إلى ${to}`} filename={`سجل-التدقيق-${from}-${to}`} wide note="كل إنشاء وتعديل وحذف مع المستخدم والوقت">
@@ -71,7 +100,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
               <C className="text-xs text-gray-600">
                 {changes.slice(0, 6).map(([k, [before, after]]) => (
                   <div key={k}>
-                    {fieldLabel(k)}: <span className="text-gray-400 line-through">{show(before)}</span> ← {show(after)}
+                    {fieldLabel(k)}: <span className="text-gray-400 line-through">{readable(r.entity, k, before, userNames)}</span> ← {readable(r.entity, k, after, userNames)}
                   </div>
                 ))}
                 {changes.length > 6 && <div>و{changes.length - 6} خانات أخرى</div>}
