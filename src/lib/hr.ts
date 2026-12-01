@@ -912,6 +912,25 @@ export async function rescoreApprovedEvaluation(tx: Db | Tx, employeeId: number 
   return row;
 }
 
+/**
+ * تقييم اعتُمد قبل إنذار أو مخالفة في شهره (ومنها ما سُجل قبل تفعيل إعادة الاحتساب) يُصحح عند فتح الشهر،
+ * فلا تبقى الدرجة المعتمدة مخالفة لعمود الخصومات (ملاحظة العميل التجريبي 3، إعادة التحقق 2026-12-01).
+ */
+export async function syncApprovedEvaluations(db: Db, month: string) {
+  const { start, end } = monthRange(month);
+  const [evals, disc, settings] = await Promise.all([
+    db.select({ employeeId: s.evaluations.employeeId, warnings: s.evaluations.warnings, violations: s.evaluations.violations }).from(s.evaluations).where(and(eq(s.evaluations.month, start), eq(s.evaluations.status, "approved"))),
+    monthDiscipline(db, start, end),
+    getHrSettings(db),
+  ]);
+  const stale = evals.filter((e) => e.warnings !== (disc.warnings.get(e.employeeId)?.n ?? 0) || e.violations !== (settings.violationsAsWarnings ? (disc.violations.get(e.employeeId) ?? 0) : 0));
+  if (!stale.length) return 0;
+  await db.transaction(async (tx) => {
+    for (const e of stale) await rescoreApprovedEvaluation(tx, e.employeeId, start, "إنذار أو مخالفة سُجلت بعد اعتمادها");
+  });
+  return stale.length;
+}
+
 export async function revertEvaluation(db: Db, id: number) {
   const [row] = await db.update(s.evaluations).set({ status: "draft", approvedBy: null }).where(and(eq(s.evaluations.id, id), eq(s.evaluations.status, "approved"))).returning();
   if (!row) throw new Error("التقييم ليس معتمداً");

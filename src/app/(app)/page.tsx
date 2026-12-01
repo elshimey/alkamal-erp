@@ -164,7 +164,7 @@ export default async function Dashboard({
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/60">
               {ops ? `${ops.trips} رحلة · ${period.label}` : "لوحة البداية"}
               {cur ? ` · فُوتر ${money(rb?.invoiced ?? cur.revenue)} ر.س${cur.revenue > 0 ? ` · مجمل ربح ${pct(cur.gross, cur.revenue)}%` : ""}` : ""}
-              {activeAlerts.length ? ` · ${activeAlerts.length} تنبيه يحتاج متابعة` : ""}
+              {activeAlerts.length ? ` · ${activeAlerts.length} تنبيه تشغيل يحتاج متابعة (الجرس يعدّ معها الوثائق وأحداث السائقين غير المقروءة)` : ""}
             </p>
           </div>
           <div className="flex flex-col items-start gap-3 sm:items-end">
@@ -202,7 +202,7 @@ export default async function Dashboard({
         </Link>
       )}
 
-      {compliance && <CompliancePanel docs={compliance} today={today} uploads={alerts.pendingDocUploads} />}
+      {compliance && <CompliancePanel docs={compliance} today={today} uploads={alerts.pendingDocUploads} noHandover={can(user.perms, "vehicles", "view") ? alerts.noHandover : 0} />}
 
       {canFinance && (
         <nav className="mb-6 flex gap-1 overflow-x-auto rounded-xl border border-black/[0.06] bg-white p-1 shadow-sm">
@@ -405,7 +405,7 @@ export default async function Dashboard({
                   <dl className="flex flex-col divide-y divide-gray-100 text-sm">
                     <Line label="النقدية في الصناديق والبنوك" value={bal.cash} strong href={balHref("النقدية في الصناديق والبنوك", ["1101", "1102"], 1, bal.cash) ?? "/receipts"} />
                     <Line label="مستحق من العملاء" value={bal.receivable} href={balHref("مستحق من العملاء", ["1103"], 1, bal.receivable) ?? "/invoices"} />
-                    {unbilled && unbilled.count > 0 && <Line label={`رحلات منفذة لم تُفوتر (${unbilled.count})`} value={unbilled.value} href="/waybills?status=pending_invoice" />}
+                    {unbilled && unbilled.count > 0 && <Line label={`رحلات منفذة لم تُفوتر (${unbilled.count})`} value={unbilled.value} href="/waybills?status=unbilled" />}
                     <Line label="عهد السائقين والموظفين" value={bal.custody} href={balHref("عهد السائقين والموظفين", ["1105"], 1, bal.custody) ?? "/expenses"} />
                     <Line label="مستحق للموردين والناقلين" value={bal.payable} href={balHref("مستحق للموردين والناقلين", ["2101", "2102", "2103", "2104", "2105"], -1, bal.payable) ?? "/payments"} />
                     <Line label="ضريبة القيمة المضافة المستحقة" value={bal.vat} href={balHref("ضريبة القيمة المضافة المستحقة", ["2109", "2110", "1108"], -1, bal.vat)} />
@@ -538,9 +538,17 @@ function Kpi({ i, label, value, prev, icon, href, formula, unit, note, invert = 
   return (
     <div className="animate-rise stagger" style={delay(i)}>
       {formula ? (
-        <FormulaDrill formula={formula} className="block h-full rounded-2xl" card>
-          {body}
-        </FormulaDrill>
+        <>
+          <FormulaDrill formula={formula} className="block h-full rounded-2xl" card>
+            {body}
+          </FormulaDrill>
+          {/* المعادلة تُفتح بالنقر على البطاقة، والرابط تحتها يفتح «مصدر الرقم» بكل قيوده مباشرة (ملاحظة العميل التجريبي 26) */}
+          {formula.allHref && (
+            <Link href={formula.allHref} prefetch={false} className="mt-1 block px-2 text-xs text-brand-700 hover:underline print:hidden">
+              مصدر الرقم: كل القيود ←
+            </Link>
+          )}
+        </>
       ) : href ? (
         <Link href={href} prefetch={false} className="block h-full rounded-2xl">
           {body}
@@ -664,7 +672,7 @@ function Tile({ label, value, of, tone, href }: { label: string; value: number; 
  * الوثائق والامتثال (قرار أحمد 2026-11-19): ثابت أعلى الرئيسية لا يُغلق، بأسماء الوثائق والأيام الباقية،
  * منفصل عن تنبيهات التشغيل. وثائقنا الداخلية فقط (الأسطول والسائقون والموظفون والشركة)، الأقرب انتهاءً أولاً.
  */
-function CompliancePanel({ docs, today, uploads }: { docs: Awaited<ReturnType<typeof expiringDocuments>>; today: string; uploads: number }) {
+function CompliancePanel({ docs, today, uploads, noHandover }: { docs: Awaited<ReturnType<typeof expiringDocuments>>; today: string; uploads: number; noHandover: number }) {
   const expired = docs.filter((d) => d.doc.expiryDate! < today).length;
   const shown = docs.slice(0, 8);
   return (
@@ -682,6 +690,11 @@ function CompliancePanel({ docs, today, uploads }: { docs: Awaited<ReturnType<ty
           </span>
         )}
         <span className="ms-auto flex items-center gap-3 text-xs">
+          {noHandover > 0 && (
+            <Link href="/assignments" className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-200">
+              {noHandover} مركبة مسندة بلا محضر استلام ←
+            </Link>
+          )}
           {uploads > 0 && (
             <Link href="/fleet-documents/submissions" className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-200">
               {uploads} رفعها السائقون بانتظار اعتمادك ←

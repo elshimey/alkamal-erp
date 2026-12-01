@@ -379,9 +379,13 @@ export function ComboBox({
                 >
                   <span className={!q && o.group && o.code ? "border-s-2 border-gray-200 ps-2.5" : ""}>
                     {o.label}
+                    {/* «الاسم · الرصيد 6,000.00» بفاصل ظاهر لا يلتصق بالاسم عند النسخ أو القراءة (ملاحظة العميل التجريبي 30) */}
                     {o.balance != null && (
-                      <span dir="ltr" className={`ltr-nums ms-2 inline-block text-[11px] font-normal ${o.balance < 0 ? "text-red-600" : "text-emerald-700"}`} title="الرصيد الآن">
-                        {o.balance.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      <span className="ms-2 inline-block text-[11px] font-normal text-gray-400" title="الرصيد الآن">
+                        {" · الرصيد "}
+                        <span dir="ltr" className={`ltr-nums ${o.balance < 0 ? "text-red-600" : "text-emerald-700"}`}>
+                          {o.balance.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </span>
                       </span>
                     )}
                     {q && o.code && o.group && <span className="ms-2 text-[11px] font-normal text-gray-400">· {o.group}</span>}

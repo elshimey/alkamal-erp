@@ -1,8 +1,22 @@
-import { fieldLabel, recordHistory } from "@/lib/records";
+import { auditFieldLabel, recordHistory } from "@/lib/records";
 import { Card } from "@/components/ui";
 
 const ACTION = { create: "أنشأه", update: "عدّله", delete: "حذفه" } as Record<string, string>;
-const fmtVal = (v: unknown) => (v == null || v === "" ? "—" : typeof v === "boolean" ? (v ? "نعم" : "لا") : typeof v === "object" ? JSON.stringify(v) : String(v));
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+// التاريخ والوقت بصيغة الواجهة بدل ISO
+const fmtVal = (v: unknown) =>
+  v == null || v === ""
+    ? "—"
+    : typeof v === "boolean"
+      ? v ? "نعم" : "لا"
+      : typeof v === "object"
+        ? JSON.stringify(v)
+        : typeof v === "string" && ISO_DATE.test(v)
+          ? v.replace(ISO_DATE, "$3/$2/$1")
+          : typeof v === "string" && ISO_TS.test(v)
+            ? new Date(v).toLocaleString("en-GB", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" })
+            : String(v);
 const HIDDEN = new Set(["id", "created_at", "updated_at"]);
 
 /** من أنشأ السجل ومن عدّله ومتى، وما الذي تغيّر. */
@@ -29,7 +43,7 @@ export async function RecordHistory({ entity, id, also = [], title = "سجل ا�
                   <ul className="mt-1 space-y-0.5 text-xs text-gray-600">
                     {changes.map(([k, [a, b]]) => (
                       <li key={k}>
-                        {fieldLabel(k)}: <del className="text-red-600/80">{fmtVal(a)}</del> ← <span className="text-green-700">{fmtVal(b)}</span>
+                        {auditFieldLabel(k)}: <del className="text-red-600/80">{fmtVal(a)}</del> ← <span className="text-green-700">{fmtVal(b)}</span>
                       </li>
                     ))}
                   </ul>

@@ -42,7 +42,7 @@ export function JournalVoucher({ company, doc, template: t = DEFAULT_TEMPLATE, c
       </header>
       <div className="my-5 flex flex-wrap items-end justify-between gap-3">
         <h2 className="font-display text-2xl font-semibold text-[var(--inv-dark)]">
-          قيد يومية <span className="font-sans text-sm font-medium text-gray-400">Journal Voucher</span>
+          قيد يومية
         </h2>
         <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-xs">
           <dt className="text-gray-500">الرقم</dt>

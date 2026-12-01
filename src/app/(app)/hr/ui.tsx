@@ -27,24 +27,28 @@ export function HrTabs({ active }: { active: (typeof TABS)[number]["key"] }) {
   );
 }
 
+/**
+ * ملخص الأرقام بشكل قوائم الشحنات: شريط واحد فاتح بفواصل بدل مربعات الجيل القديم الداكنة (فجوة التصميم /hr، إعادة التحقق 2026-12-01).
+ * الرقم الذي له صفحة يفتحها، و«strong» يُبرز بخط الإجمالي.
+ */
 export function Kpis({ items }: { items: { label: string; value: ReactNode; hint?: ReactNode; strong?: boolean; href?: string }[] }) {
   return (
-    <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-      {items.map((k, i) => {
+    <div className="mb-6 grid grid-cols-2 divide-gray-100 overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_4px_16px_-8px_rgba(27,33,38,0.1)] max-lg:divide-y lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none lg:divide-x lg:divide-x-reverse">
+      {items.map((k) => {
         const body = (
           <>
-            <div className={`text-xs ${k.strong ? "text-white/70" : "text-gray-500"}`}>{k.label}</div>
-            <div className="ltr-nums mt-1 text-xl font-semibold">{k.value}</div>
-            {k.hint && <div className={`mt-1 text-xs ${k.strong ? "text-brand-500" : "text-gray-400"}`}>{k.hint}</div>}
+            <div className="text-xs text-gray-500">{k.label}</div>
+            <div className={`ltr-nums mt-1 font-display text-xl font-semibold ${k.strong ? "text-brand-700" : "text-asphalt-900"}`}>{k.value}</div>
+            {k.hint && <div className="mt-0.5 text-xs text-gray-400">{k.hint}</div>}
           </>
         );
-        const cls = `stagger animate-rise block rounded-2xl p-4 shadow-sm ${k.strong ? "bg-asphalt-900 text-white" : "bg-white"}`;
+        const cls = `block px-4 py-3 ${k.strong ? "border-b-2 border-b-brand-500" : ""}`;
         return k.href ? (
-          <Link key={k.label} href={k.href} className={`${cls} transition hover:-translate-y-0.5 hover:shadow-md`} style={{ "--i": i } as React.CSSProperties}>
+          <Link key={k.label} href={k.href} className={`${cls} transition hover:bg-brand-50/60`}>
             {body}
           </Link>
         ) : (
-          <div key={k.label} className={cls} style={{ "--i": i } as React.CSSProperties}>
+          <div key={k.label} className={cls}>
             {body}
           </div>
         );

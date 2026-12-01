@@ -93,7 +93,10 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             {row.entry && <span className="ltr-nums text-xs text-gray-500">القيد {row.entry}</span>}
             <PrintButton />
             {!draft && <SendDocument kind="invoices" id={id} label={`فاتورة ضريبية رقم ${i.number}`} company={company.nameAr} phone={customer.mobile} email={customer.email} />}
-            {draft && can(user.perms, "sales_invoices", "approve") && (
+            {draft && can(user.perms, "sales_invoices", "approve") && !(total > 0) && (
+              <span className="rounded-lg bg-red-50 px-3 py-1.5 text-sm text-red-700">صفرية: لا تُصدر حتى تُسعّر الشحنة أو يُنشأ عقد</span>
+            )}
+            {draft && can(user.perms, "sales_invoices", "approve") && total > 0 && (
               <ActionForm action={issue.bind(null, id)} resetOnSuccess={false}>
                 <SubmitButton>اعتماد وإصدار</SubmitButton>
               </ActionForm>

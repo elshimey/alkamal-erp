@@ -9,10 +9,16 @@ const nextConfig: NextConfig = {
   // روابط يكتبها المستخدم بالتخمين (ملاحظة العميل التجريبي 41): تُحوَّل لصفحتها الصحيحة بدل 404
   async redirects() {
     return [
-      { source: "/suppliers", destination: "/parties?tab=supplier", permanent: false },
+      { source: "/suppliers", destination: "/parties", permanent: false },
       { source: "/notes/purchases", destination: "/notes/purchase", permanent: false },
       { source: "/notes/purchases/:path*", destination: "/notes/purchase/:path*", permanent: false },
       { source: "/records/vehicles", destination: "/vehicles", permanent: false },
+      { source: "/shipments", destination: "/waybills", permanent: false },
+      { source: "/shipments/:path*", destination: "/waybills/:path*", permanent: false },
+      { source: "/trips", destination: "/waybills", permanent: false },
+      { source: "/installments", destination: "/payments/installments", permanent: false },
+      { source: "/contacts", destination: "/parties", permanent: false },
+      { source: "/bills", destination: "/purchases", permanent: false },
     ];
   },
   // ترويسات حماية: لا يُعرض الموقع داخل مواقع أخرى (يُسمح بالموقع نفسه لنوافذ الإضافة المضمّنة في المستندات)، ولا تتسرب روابط المشاركة لمواقع خارجية

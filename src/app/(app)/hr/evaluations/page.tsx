@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { fmtDate } from "@/lib/format";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { evaluationMonth, getHrSettings, listCriteria, listPromotions, promotionCandidates } from "@/lib/hr";
+import { evaluationMonth, getHrSettings, syncApprovedEvaluations, listCriteria, listPromotions, promotionCandidates } from "@/lib/hr";
 import { todayRiyadh } from "@/lib/dates";
 import { monthLabel } from "@/data/payroll";
 import { EVALUATION_STATUS, scoreLevel } from "@/data/hr";
@@ -21,6 +21,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
   const sp = await searchParams;
   const today = todayRiyadh();
   const month = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : today.slice(0, 7);
+  await syncApprovedEvaluations(db, month);
   const [settings, criteria, rows, candidates, promotions] = await Promise.all([getHrSettings(db), listCriteria(db, true), evaluationMonth(db, month), promotionCandidates(db), listPromotions(db, 20)]);
   const canEdit = can(user.perms, "evaluations", "create");
   const canApprove = can(user.perms, "evaluations", "approve");
