@@ -62,6 +62,22 @@ export async function eclAging(db: Db, asOf: string) {
   return rows.filter((r) => ECL_BUCKETS.some((b) => Number(r[b.key]) !== 0)).sort((a, b) => ECL_BUCKETS.reduce((t, k) => t + b[k.key] - a[k.key], 0));
 }
 
+/**
+ * مطابقة وعاء المخصص مع رصيد العملاء 1103 في الدفتر (ملاحظة العميل التجريبي، الجولة 5): العميل الذي رصيده دائن
+ * (دفعة مقدمة أو إشعار دائن أكبر من فواتيره) لا يُحسب عليه مخصص ولا ينقص ديون غيره، فيظهر سطراً مستقلاً.
+ */
+export async function eclLedger(db: Db, asOf: string) {
+  const rows = (await db.execute(sql`
+    select l.party_id as id, p.name_ar as name, sum(l.debit_base - l.credit_base)::float8 as bal
+    from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id left join parties p on p.id = l.party_id
+    where a.code like '1103%' and e.status = 'posted' and e.entry_date <= ${asOf}
+    group by l.party_id, p.name_ar`)) as unknown as { id: number | null; name: string | null; bal: number }[];
+  const ledger = round2(rows.reduce((t, r) => t + Number(r.bal), 0));
+  const credits = rows.filter((r) => r.id != null && round2(Number(r.bal)) < 0).map((r) => ({ id: Number(r.id), name: r.name ?? "", bal: round2(Number(r.bal)) }));
+  const noParty = round2(rows.filter((r) => r.id == null).reduce((t, r) => t + Number(r.bal), 0));
+  return { ledger, credits, creditTotal: round2(credits.reduce((t, c) => t + c.bal, 0)), noParty };
+}
+
 async function accountId(db: Db, code: string) {
   const [a] = await db.select({ id: s.accounts.id }).from(s.accounts).where(eq(s.accounts.code, code));
   if (!a) throw new Error(`الحساب ${code} غير موجود في الشجرة`);

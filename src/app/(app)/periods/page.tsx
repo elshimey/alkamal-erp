@@ -7,7 +7,7 @@ import { MONTHS_AR } from "@/data/payroll";
 import { todayRiyadh } from "@/lib/dates";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, PageHeader } from "@/components/ui";
-import { accrualPreview, listAccruals } from "@/lib/accruals";
+import { accrualMonth, accrualPreview, listAccruals } from "@/lib/accruals";
 import { errorMessage } from "@/lib/errors";
 import { addYear, closeYearAction, postAccrualAction, reopenYearAction, togglePeriod, undoAccrualAction } from "./actions";
 import { fmt } from "@/lib/format";
@@ -27,6 +27,10 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
   const usable = (mm: string) => !isClosed(mm) && !accruals.some((a) => a.month === mm);
   const month = /^\d{4}-\d{2}$/.test(sp.accrual ?? "") ? sp.accrual! : [previousMonth(today), today.slice(0, 7)].find(usable) ?? previousMonth(today);
   const posted = accruals.find((a) => a.month === month);
+  // اسم الشهر وتاريخا القيد وعكسه ظاهرة قبل الترحيل (ملاحظة العميل التجريبي، الجولة 5: المنتقي على شهر والقيد بتاريخ آخر)
+  const monthName = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? `${MONTHS_AR[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}` : month;
+  const dates = /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? accrualMonth(month) : null;
+  const dmy = (iso: string) => iso.split("-").reverse().join("/");
   let preview: Awaited<ReturnType<typeof accrualPreview>> | null = null;
   let previewError = "";
   if (!posted) {
@@ -60,7 +64,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
           <form className="flex items-end gap-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-gray-600">الشهر</span>
-              <input type="month" name="accrual" defaultValue={month} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+              <input key={month} type="month" name="accrual" defaultValue={month} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
             </label>
             <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
               عرض
@@ -68,7 +72,12 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
           </form>
           {posted ? (
             <div className="flex flex-wrap items-center gap-3">
-              <Badge tone="green">مرحّل</Badge>
+              <Badge tone="green">مرحّل {monthName}</Badge>
+              {dates && (
+                <span className="text-xs text-gray-500">
+                  القيد <span className="ltr-nums">{dmy(dates.monthEnd)}</span> وعكسه <span className="ltr-nums">{dmy(dates.nextStart)}</span>
+                </span>
+              )}
               <Link href={`/journal?open=${posted.id}`} className="ltr-nums text-sm text-brand-700 hover:underline">
                 {posted.number}
               </Link>
@@ -88,8 +97,15 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
                 <span className="ltr-nums font-semibold text-gray-900">{fmt(preview.total)}</span> ريال
               </span>
               {canYear && (
-                <ActionForm action={postAccrualAction.bind(null, month)} resetOnSuccess={false}>
-                  <SubmitButton>ترحيل الاستحقاق وعكسه</SubmitButton>
+                <ActionForm
+                  action={postAccrualAction.bind(null, month)}
+                  resetOnSuccess={false}
+                  confirm={{
+                    text: `سيُنشأ قيد استحقاق ${monthName} بتاريخ ${dates ? dmy(dates.monthEnd) : ""} بمبلغ ${fmt(preview.total)} ريال، ويُعكس تلقائياً بتاريخ ${dates ? dmy(dates.nextStart) : ""}. هل تريد الترحيل؟`,
+                    yes: "نعم، رحّل",
+                  }}
+                >
+                  <SubmitButton>ترحيل استحقاق {monthName} وعكسه</SubmitButton>
                 </ActionForm>
               )}
             </div>

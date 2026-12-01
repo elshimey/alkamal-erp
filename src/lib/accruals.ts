@@ -150,3 +150,12 @@ export async function listAccruals(db: Db) {
     total: Number(totals.find((t) => Number(t.entry_id) === r.id)?.total ?? 0),
   }));
 }
+
+/** ما خفّضه عكس الاستحقاق من الإيراد في الفترة (موجب = نقص)، لتفسير إيراد الشهر في الرئيسية. */
+export async function accrualReversalRevenue(db: Db, from: string, to: string) {
+  const [r] = (await db.execute(sql`
+    select coalesce(sum(l.debit_base - l.credit_base), 0)::float8 as v
+    from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+    where e.source_type = ${ACCRUAL_REVERSAL_SOURCE} and e.status = 'posted' and a.code like '4%' and e.entry_date between ${from} and ${to}`)) as unknown as { v: number }[];
+  return Math.round(Number(r?.v ?? 0) * 100) / 100;
+}

@@ -10,6 +10,7 @@ import { alertKindsFor, expiringDocuments } from "@/lib/documents";
 import { days, ownerShort } from "@/lib/doc-alerts";
 import { PERIODS, alertCounts, cashFlow, balances, collected, financials, fleetStatus, monthlyTrend, operations, receivablesAging, resolvePeriod, topCustomers, unbilledTrips, vehicleProfit, type Period } from "@/lib/dashboard";
 import { incomeStatement } from "@/lib/reports";
+import { accrualReversalRevenue } from "@/lib/accruals";
 import type { Entity } from "@/lib/permissions";
 import { WAYBILL_STATUS, type WaybillStatus } from "@/data/waybills";
 import { CountUp } from "@/components/count-up";
@@ -124,6 +125,9 @@ export default async function Dashboard({
 
   const cur = fin?.current;
   const prev = fin?.previous;
+  // عكس استحقاق الشهر الماضي يخفّض إيراد أول الشهر (وقد يجعله سالباً) حتى تُفوتر رحلاته؛ يُشرح تحت الرقم (ملاحظة العميل التجريبي، الجولة 5)
+  const reversal = cur ? await accrualReversalRevenue(db, period.from, period.to) : 0;
+  const revenueNote = [reversal > 0 ? `يشمل عكس استحقاق الشهر الماضي −${money(reversal)}، ويعود عند فوترة رحلاته` : "", ops ? `قيمة رحلات الفترة ${money(ops.value)}` : ""].filter(Boolean).join(" · ") || undefined;
 
   // «مصدر الرقم»: كل رقم مالي يفتح قيوده بنفس الفترة، والمحسوب يفتح معادلته (لمن يرى التقارير المالية)
   const per = `من ${period.from} إلى ${period.to}`;
@@ -211,7 +215,7 @@ export default async function Dashboard({
           {/* المؤشرات المالية الرئيسية */}
           {cur && prev && (
             <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Kpi i={0} label="الإيرادات المفوترة" value={cur.revenue} prev={prev.revenue} icon="chart" href={canReports ? src({ title: "الإيرادات المفوترة", codes: ["4"], sign: -1, expected: cur.revenue }) : "/invoices"} unit="ر.س" note={ops ? `قيمة رحلات الفترة ${money(ops.value)}` : undefined} />
+              <Kpi i={0} label="الإيرادات المفوترة" value={cur.revenue} prev={prev.revenue} icon="chart" href={canReports ? src({ title: "الإيرادات المفوترة", codes: ["4"], sign: -1, expected: cur.revenue }) : "/invoices"} unit="ر.س" note={revenueNote} />
               <Kpi i={1} label="تكاليف التشغيل" value={cur.directCost} prev={prev.directCost} icon="truck" href={canReports ? src({ title: "تكاليف التشغيل", codes: ["5"], expected: cur.directCost }) : "/waybills?status=approved"} unit="ر.س" invert />
               <Kpi i={2} label="مجمل الربح" value={cur.gross} prev={prev.gross} icon="target" formula={fx?.gross} unit="ر.س" note={marginNote(cur?.gross ?? 0, cur?.revenue ?? 0)} />
               <Kpi i={3} label="صافي الربح" value={cur.net} prev={prev.net} icon="ledger" formula={fx?.dashNet} href={canReports ? undefined : "/accounts"} unit="ر.س" note={`بعد مصروفات إدارية ${money(cur.admin)}`} />

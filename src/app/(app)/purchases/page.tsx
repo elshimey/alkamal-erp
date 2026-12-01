@@ -28,7 +28,7 @@ import { PurchaseInvoiceDocument } from "@/components/purchase-invoice";
 import { RowCheck, SelectAll, SelectionGate, SelectionTotal } from "@/components/row-selection";
 import { SheetEditor } from "@/components/sheet-editor";
 import { Badge, EmptyRow, PageHeader, Pager, Table, Td } from "@/components/ui";
-import { post, postMany, savePurchaseSheet, savePurchases } from "./actions";
+import { post, postMany, remove, savePurchaseSheet, savePurchases } from "./actions";
 import { PurchasePanel } from "./purchase-panel";
 import { fmt, fmtDate } from "@/lib/format";
 import { taxCodeOptions } from "@/lib/tax-codes";
@@ -46,7 +46,7 @@ const PUR_TABS: { key: string; label: string; status?: string; pay?: PayFilter; 
   { key: "paid", label: "مسددة", pay: "paid" },
 ];
 
-export default async function PurchasesPage({ searchParams }: { searchParams: Promise<DocListParams & { add?: string; new?: string; order?: string }> }) {
+export default async function PurchasesPage({ searchParams }: { searchParams: Promise<DocListParams & { add?: string; new?: string; order?: string; edit?: string }> }) {
   const user = await requirePermission("purchase_invoices", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -57,6 +57,9 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   // «+ فاتورة مورد» نافذة فاتورة واحدة، والسهم بجانبه للإدخال الجماعي (الشيت)
   const adding = sp.add === "1" && canCreate;
   const creating = sp.new === "1" && canCreate;
+  const canUpdate = can(user.perms, "purchase_invoices", "update");
+  const canDelete = can(user.perms, "purchase_invoices", "delete");
+  const editId = canUpdate ? Number(sp.edit) || null : null;
   const openId = view === "table" ? Number(sp.open) || null : null;
   const { page, offset } = pageOf(sp.page);
   const [suppliers, accounts, vehicles, list, openDoc, products, warehouses, taxes] = await Promise.all([
@@ -107,6 +110,12 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
           سداد
         </Link>
       )}
+      {d.i.status === "draft" && canUpdate && (
+        <Link href={`/purchases?edit=${d.i.id}`} className={btn}>
+          <Icon name="pencil" className="size-4" />
+          تعديل
+        </Link>
+      )}
       <Link href={`/purchases/${d.i.id}`} className={btn}>
         <Icon name="expand" className="size-4" />
         فتح كاملة
@@ -115,6 +124,14 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         <Icon name="printer" className="size-4" />
         طباعة
       </Link>
+      {d.i.status === "draft" && canDelete && (
+        <ActionForm action={remove.bind(null, d.i.id)} className="flex gap-1.5" confirm={{ text: `حذف المسودة ${d.i.number}؟ إن كانت من أمر شراء يعود الأمر «معتمداً» لتُدخل فاتورته من جديد.`, yes: "نعم، احذف" }}>
+          <input name="reason" required placeholder="سبب الحذف" className="h-10 w-32 rounded-xl border border-gray-300 px-2 text-sm" />
+          <SubmitButton variant="secondary" className="!h-10 text-red-700">
+            حذف
+          </SubmitButton>
+        </ActionForm>
+      )}
       {d.i.status === "posted" && canCreate && (
         <Link href={`/notes/purchase/new?kind=purchase_debit&party=${d.i.supplierId}&invoice=${d.i.id}`} className={btn}>
           إشعار مدين (مرتجع)
@@ -391,6 +408,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         </>
       )}
       {creating && <PurchasePanel closeHref={sp.order ? "/purchase-orders" : "/purchases"} canPost={canPost} fromOrder={Number(sp.order) || null} />}
+      {editId && !creating && <PurchasePanel closeHref={listUrl({})} canPost={canPost} editId={editId} />}
     </>
   );
 }

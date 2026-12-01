@@ -9,6 +9,7 @@ import { monthLabel } from "@/data/payroll";
 import { scoreLevel } from "@/data/hr";
 import { Badge, Card, EmptyRow, PageHeader, Table, Td } from "@/components/ui";
 import { fmt, HrTabs, Kpis } from "./ui";
+import { AddMenu } from "@/components/add-menu";
 
 export default async function HrDashboard({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   await requirePermission("employees", "view");
@@ -27,7 +28,20 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <PageHeader title="الموارد البشرية" description="الموظفون والسائقون، والعُهد، والانضباط، والإجازات والحضور، والتقييم والترقية، وتكلفة كل موظف على الشركة." />
+      <PageHeader title="الموارد البشرية" description="الموظفون والسائقون، والعُهد، والانضباط، والإجازات والحضور، والتقييم والترقية، وتكلفة كل موظف على الشركة.">
+        {/* نوافذ الإدخال لعدة موظفين ظاهرة من الرئيسية (ملاحظة العميل التجريبي، الجولة 5: لم يجدها) */}
+        <AddMenu
+          label="+ حركة لعدة موظفين"
+          more={[
+            { href: "/hr/leaves?new=1", label: "طلب إجازة" },
+            { href: "/hr/discipline?new=1", label: "إنذار أو جزاء أو حافز" },
+            { href: "/hr/custody?new=1", label: "عهدة" },
+            { href: "/payroll/advances?new=1", label: "سلفة" },
+            { href: "/hr/attendance?new=1", label: "حضور" },
+            { href: "/hr/evaluations?new=1", label: "تقييم" },
+          ]}
+        />
+      </PageHeader>
       <HrTabs active="overview" />
       <Kpis
         items={[

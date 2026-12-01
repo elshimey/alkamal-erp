@@ -125,6 +125,47 @@ export function purchasePostingLines(
   return out;
 }
 
+/** سطور فاتورة المورد بعد الفحص (الصنف المخزني بمستودعه وكميته، والخدمة بحسابها، ومركز التكلفة والضريبة) ومجاميعها. */
+async function buildPurchaseLines(tx: Tx, input: PurchaseLineInput[]) {
+  const tax = await inputVatTaxCode(tx);
+  const lines: (typeof s.purchaseInvoiceLines.$inferInsert)[] = [];
+  const rows = input;
+  for (const [i, l] of rows.entries()) {
+    if (!(l.amount > 0)) throw new Error(`السطر ${i + 1}: المبلغ إلزامي`);
+    const [product] = l.productId ? await tx.select().from(s.products).where(eq(s.products.id, l.productId)) : [];
+    if (l.productId && !product) throw new Error(`السطر ${i + 1}: الصنف غير موجود`);
+    const stock = product?.kind === "stock";
+    if (stock && (!l.warehouseId || !((l.quantity ?? 0) > 0))) throw new Error(`السطر ${i + 1}: حدد المستودع والكمية للصنف ${product.nameAr}`);
+    const accountId = stock ? product.accountId : (l.accountId ?? product?.accountId);
+    if (!accountId) throw new Error(`السطر ${i + 1}: اختر الحساب أو الصنف`);
+    const account = stock ? (await tx.select().from(s.accounts).where(eq(s.accounts.id, accountId)))[0] : await expenseAccount(tx, accountId);
+    const costCenterId = l.costCenterId ?? (await vehicleCostCenter(tx, l.vehicleId));
+    if (account.requiresCostCenter && !costCenterId) throw new Error(`السطر ${i + 1}: الحساب ${account.nameAr} يتطلب مركبة أو مركز تكلفة`);
+    const code = l.taxCodeId ? await requireTaxCode(tx, l.taxCodeId, "purchases") : null;
+    const vatRate = code ? Number(code.rate) : (l.vatRate ?? 0);
+    if (!code && vatRate !== 0 && vatRate !== 15) throw new Error(`السطر ${i + 1}: الضريبة 15% أو بدون`);
+    lines.push({
+      invoiceId: 0,
+      lineNo: i + 1,
+      accountId: account.id,
+      costCenterId,
+      productId: product?.id ?? null,
+      warehouseId: stock ? l.warehouseId! : null,
+      quantity: l.quantity ? String(l.quantity) : null,
+      description: l.description.trim() || product?.nameAr || account.nameAr,
+      amount: String(round2(l.amount)),
+      taxCodeId: code?.id ?? (vatRate ? (tax?.id ?? null) : null),
+      vatRate: String(vatRate),
+      vatAmount: String(lineVat(l.amount, vatRate)),
+    });
+  }
+  const subtotal = round2(lines.reduce((a, l) => a + num(l.amount as string), 0));
+  const reverseIds = await reverseTaxIds(tx);
+  // الاحتساب العكسي لا يدخل إجمالي المورد
+  const vat = round2(lines.reduce((a, l) => a + (l.taxCodeId && reverseIds.has(l.taxCodeId) ? 0 : num(l.vatAmount as string)), 0));
+  return { lines, subtotal, vat };
+}
+
 export async function createPurchaseInvoice(db: Db | Tx, input: PurchaseInvoiceInput) {
   return db.transaction(async (tx) => {
     const supplierInvoiceNo = input.supplierInvoiceNo.trim();
@@ -143,42 +184,7 @@ export async function createPurchaseInvoice(db: Db | Tx, input: PurchaseInvoiceI
     const payableAccountId = await payableAccountFor(tx, input.supplierId);
     const currency = input.currencyCode ?? "SAR";
     const rate = input.exchangeRate ?? (await rateOn(tx, currency, input.invoiceDate));
-    const tax = await inputVatTaxCode(tx);
-
-    const lines: (typeof s.purchaseInvoiceLines.$inferInsert)[] = [];
-    for (const [i, l] of input.lines.entries()) {
-      if (!(l.amount > 0)) throw new Error(`السطر ${i + 1}: المبلغ إلزامي`);
-      const [product] = l.productId ? await tx.select().from(s.products).where(eq(s.products.id, l.productId)) : [];
-      if (l.productId && !product) throw new Error(`السطر ${i + 1}: الصنف غير موجود`);
-      const stock = product?.kind === "stock";
-      if (stock && (!l.warehouseId || !((l.quantity ?? 0) > 0))) throw new Error(`السطر ${i + 1}: حدد المستودع والكمية للصنف ${product.nameAr}`);
-      const accountId = stock ? product.accountId : (l.accountId ?? product?.accountId);
-      if (!accountId) throw new Error(`السطر ${i + 1}: اختر الحساب أو الصنف`);
-      const account = stock ? (await tx.select().from(s.accounts).where(eq(s.accounts.id, accountId)))[0] : await expenseAccount(tx, accountId);
-      const costCenterId = l.costCenterId ?? (await vehicleCostCenter(tx, l.vehicleId));
-      if (account.requiresCostCenter && !costCenterId) throw new Error(`السطر ${i + 1}: الحساب ${account.nameAr} يتطلب مركبة أو مركز تكلفة`);
-      const code = l.taxCodeId ? await requireTaxCode(tx, l.taxCodeId, "purchases") : null;
-      const vatRate = code ? Number(code.rate) : (l.vatRate ?? 0);
-      if (!code && vatRate !== 0 && vatRate !== 15) throw new Error(`السطر ${i + 1}: الضريبة 15% أو بدون`);
-      lines.push({
-        invoiceId: 0,
-        lineNo: i + 1,
-        accountId: account.id,
-        costCenterId,
-        productId: product?.id ?? null,
-        warehouseId: stock ? l.warehouseId! : null,
-        quantity: l.quantity ? String(l.quantity) : null,
-        description: l.description.trim() || product?.nameAr || account.nameAr,
-        amount: String(round2(l.amount)),
-        taxCodeId: code?.id ?? (vatRate ? (tax?.id ?? null) : null),
-        vatRate: String(vatRate),
-        vatAmount: String(lineVat(l.amount, vatRate)),
-      });
-    }
-    const subtotal = round2(lines.reduce((a, l) => a + num(l.amount as string), 0));
-    const reverseIds = await reverseTaxIds(tx);
-    // الاحتساب العكسي لا يدخل إجمالي المورد
-    const vat = round2(lines.reduce((a, l) => a + (l.taxCodeId && reverseIds.has(l.taxCodeId) ? 0 : num(l.vatAmount as string)), 0));
+    const { lines, subtotal, vat } = await buildPurchaseLines(tx, input.lines);
     const dueDate = input.dueDate || addDays(input.invoiceDate, 30);
     if (dueDate < input.invoiceDate) throw new Error("تاريخ الاستحقاق قبل تاريخ الفاتورة");
     const number = await nextDocumentNumber(tx, "purchase_invoice", "PI", Number(input.invoiceDate.slice(0, 4)));
@@ -329,6 +335,56 @@ export async function purchaseInvoiceDoc(db: Db | Tx, id: number) {
     .where(eq(s.purchaseInvoiceLines.invoiceId, id))
     .orderBy(asc(s.purchaseInvoiceLines.lineNo));
   return { ...row, lines };
+}
+
+/**
+ * تعديل فاتورة مورد مسودة كاملة من نافذتها (ملاحظة العميل التجريبي، الجولة 5): المورد ورقم فاتورته والتواريخ والعملة
+ * والبنود، برقمها نفسه. المسودة من أمر شراء تبقى على مورد الأمر.
+ */
+export async function updatePurchaseInvoiceDraft(db: Db | Tx, id: number, input: PurchaseInvoiceInput) {
+  return db.transaction(async (tx) => {
+    const inv = await lockPurchase(tx, id);
+    if (inv.status !== "draft") throw new Error(`الفاتورة ${inv.number} مرحّلة؛ أرجعها لمسودة لتعديلها`);
+    const supplierInvoiceNo = input.supplierInvoiceNo.trim();
+    if (!supplierInvoiceNo) throw new Error("رقم فاتورة المورد إلزامي");
+    if (!input.lines.length) throw new Error("الفاتورة تحتاج سطراً واحداً على الأقل");
+    const [order] = await tx.select({ number: s.purchaseOrders.number, supplierId: s.purchaseOrders.supplierId }).from(s.purchaseOrders).where(eq(s.purchaseOrders.purchaseInvoiceId, id));
+    if (order && order.supplierId !== input.supplierId) throw new Error(`الفاتورة من أمر الشراء ${order.number}؛ المورد يبقى مورد الأمر`);
+    const [dup] = await tx
+      .select({ number: s.purchaseInvoices.number })
+      .from(s.purchaseInvoices)
+      .where(and(eq(s.purchaseInvoices.supplierId, input.supplierId), eq(s.purchaseInvoices.supplierInvoiceNo, supplierInvoiceNo), sql`${s.purchaseInvoices.id} <> ${id}`));
+    if (dup) throw new Error(`فاتورة المورد ${supplierInvoiceNo} مسجلة مسبقاً (${dup.number})`);
+    if (input.invoiceDate.slice(0, 4) !== inv.invoiceDate.slice(0, 4)) throw new Error("لا تُنقل الفاتورة لسنة أخرى؛ احذفها وأدخلها بالتاريخ الجديد");
+    const payableAccountId = await payableAccountFor(tx, input.supplierId);
+    const currency = input.currencyCode ?? "SAR";
+    const rate = input.exchangeRate ?? (await rateOn(tx, currency, input.invoiceDate));
+    const { lines, subtotal, vat } = await buildPurchaseLines(tx, input.lines);
+    const dueDate = input.dueDate || addDays(input.invoiceDate, 30);
+    if (dueDate < input.invoiceDate) throw new Error("تاريخ الاستحقاق قبل تاريخ الفاتورة");
+    await tx.delete(s.purchaseInvoiceLines).where(eq(s.purchaseInvoiceLines.invoiceId, id));
+    await tx.insert(s.purchaseInvoiceLines).values(lines.map((l) => ({ ...l, invoiceId: id })));
+    const [row] = await tx
+      .update(s.purchaseInvoices)
+      .set({
+        supplierId: input.supplierId,
+        supplierInvoiceNo,
+        invoiceDate: input.invoiceDate,
+        dueDate,
+        currencyCode: currency,
+        exchangeRate: String(rate),
+        payableAccountId,
+        subtotal: String(subtotal),
+        vatTotal: String(vat),
+        total: String(round2(subtotal + vat)),
+        notes: input.notes || null,
+        updatedAt: new Date(),
+      })
+      .where(eq(s.purchaseInvoices.id, id))
+      .returning();
+    if (input.post) await postPurchaseInvoiceTx(tx, id, input.userId);
+    return row;
+  });
 }
 
 export interface DraftPurchasePatch {

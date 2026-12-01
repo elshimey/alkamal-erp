@@ -9,7 +9,7 @@ import { errorMessage } from "@/lib/errors";
 import { todayRiyadh } from "@/lib/dates";
 import { cell, type SheetRow } from "@/lib/sheet-server";
 import type { SheetResult } from "@/lib/sheet";
-import { createPurchaseInvoice, deletePurchaseInvoice, postPurchaseInvoice, revertPurchaseInvoice, updateDraftPurchase, type DraftPurchasePatch, type PurchaseLineInput } from "@/lib/purchases";
+import { createPurchaseInvoice, deletePurchaseInvoice, updatePurchaseInvoiceDraft, postPurchaseInvoice, revertPurchaseInvoice, updateDraftPurchase, type DraftPurchasePatch, type PurchaseLineInput } from "@/lib/purchases";
 import type { DocSheetResult, SheetChange } from "@/components/doc-sheet";
 import type { FormState } from "@/components/action-form";
 import type { PanelResult } from "@/components/record-panel";
@@ -78,8 +78,9 @@ export async function savePurchases(rows: SheetRow[]): Promise<SheetResult> {
 
 /** نافذة فاتورة مورد واحدة (مثل فاتورة المبيعات): تُحفظ مسودة، أو تُرحَّل فوراً بزر «حفظ وترحيل» لمن له الصلاحية. */
 export async function savePurchaseAction(data: FormData): Promise<PanelResult> {
-  const user = await requirePermission("purchase_invoices", "create");
   const get = (k: string) => String(data.get(k) ?? "").trim();
+  const editId = Number(get("id")) || null;
+  const user = await requirePermission("purchase_invoices", editId ? "update" : "create");
   try {
     const wantPost = get("postNow") === "1";
     if (wantPost && !can(user.perms, "purchase_invoices", "approve")) throw new Error("ليست لديك صلاحية ترحيل فواتير الموردين");
@@ -96,31 +97,35 @@ export async function savePurchaseAction(data: FormData): Promise<PanelResult> {
         warehouseId: r.warehouseId ? Number(r.warehouseId) : null,
         quantity: cell.number(r.quantity, `البند ${k + 1}: الكمية`),
         vehicleId: r.vehicleId ? Number(r.vehicleId) : null,
+        // مركز تكلفة يدوي محفوظ في مسودة تُعدَّل (بلا مركبة)
+        costCenterId: !r.vehicleId && r.costCenterId ? Number(r.costCenterId) : null,
         description: cell.text(r.description) ?? "",
         amount,
         ...(r.vat ? { taxCodeId: Number(r.vat) } : { vatRate: 15 }),
       };
     });
+    const header = {
+      supplierId: Number(get("supplierId")),
+      supplierInvoiceNo: get("supplierInvoiceNo"),
+      invoiceDate: cell.date(get("date"), "التاريخ") ?? todayRiyadh(),
+      dueDate: cell.date(get("dueDate"), "الاستحقاق"),
+      currencyCode: get("currency") === "KWD" ? "KWD" : "SAR",
+      notes: get("notes") || null,
+      lines,
+      post: wantPost,
+      userId: user.id,
+    };
     const inv = await db.transaction(async (tx) => {
-      const row = await createPurchaseInvoice(tx, {
-        supplierId: Number(get("supplierId")),
-        supplierInvoiceNo: get("supplierInvoiceNo"),
-        invoiceDate: cell.date(get("date"), "التاريخ") ?? todayRiyadh(),
-        dueDate: cell.date(get("dueDate"), "الاستحقاق"),
-        currencyCode: get("currency") === "KWD" ? "KWD" : "SAR",
-        notes: get("notes") || null,
-        lines,
-        post: wantPost,
-        userId: user.id,
-      });
+      // تعديل المسودة برقمها نفسه، وتبقى مربوطة بأمر الشراء إن كانت منه
+      const row = editId ? await updatePurchaseInvoiceDraft(tx, editId, header) : await createPurchaseInvoice(tx, header);
       await saveDataUrl(tx, { entity: "purchase_invoices", entityId: row.id, kind: "supplier_invoice", dataUrl: get("file"), userId: user.id });
       // من أمر شراء: الأمر يصبح «فُوتر» ويُربط بالفاتورة في العملية نفسها
       const orderId = Number(get("orderId")) || null;
-      if (orderId) await linkOrderInvoice(tx, orderId, row);
+      if (orderId && !editId) await linkOrderInvoice(tx, orderId, row);
       return row;
     });
     refresh(inv.id);
-    return { ok: wantPost ? `حُفظت ورُحّلت فاتورة المورد ${inv.number}` : `حُفظت فاتورة المورد ${inv.number} مسودة`, id: inv.id, label: inv.number };
+    return { ok: wantPost ? `حُفظت ورُحّلت فاتورة المورد ${inv.number}` : editId ? `حُفظت تعديلات ${inv.number}` : `حُفظت فاتورة المورد ${inv.number} مسودة`, id: inv.id, label: inv.number };
   } catch (err) {
     return { error: errorMessage(err) };
   }

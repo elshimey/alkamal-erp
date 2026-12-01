@@ -46,7 +46,7 @@ import {
   updateDraftInvoice,
 } from "@/lib/invoices";
 import { parseDocFilter } from "@/lib/doc-filters";
-import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
+import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
 import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
@@ -3293,6 +3293,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     });
     expect((await db.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.id, po.id)))[0]).toMatchObject({ status: "invoiced", purchaseInvoiceId: linked.id });
     await expect(db.transaction((tx) => linkOrderInvoice(tx, po.id, linked))).rejects.toThrow("من قبل");
+    // تعديل المسودة من النافذة: الرقم والربط بالأمر يبقيان، والمورد لا يتغير عن مورد الأمر
+    await expect(updatePurchaseInvoiceDraft(db, linked.id, { supplierId: other.id, supplierInvoiceNo: "S-2", invoiceDate: `${YEAR + 1}-07-06`, lines: [{ accountId: acc["5108"], vehicleId: veh.id, description: "إطار", amount: 100, vatRate: 15 }] })).rejects.toThrow("مورد الأمر");
+    const edited = await updatePurchaseInvoiceDraft(db, linked.id, { supplierId: supplier.id, supplierInvoiceNo: "S-2B", invoiceDate: `${YEAR + 1}-07-07`, lines: [{ accountId: acc["5108"], vehicleId: veh.id, description: "إطار 315/80", amount: 3000, vatRate: 15 }], userId: admin.id });
+    const [ei] = await db.select().from(s.purchaseInvoices).where(eq(s.purchaseInvoices.id, linked.id));
+    expect([ei.number, ei.supplierInvoiceNo, Number(ei.total)]).toEqual([linked.number, "S-2B", 3450]);
+    expect(edited.id).toBe(linked.id);
+    expect((await db.select().from(s.purchaseOrders).where(eq(s.purchaseOrders.id, po.id)))[0].purchaseInvoiceId).toBe(linked.id);
 
     // عرض سعر ← فاتورة مبيعات مسودة بنفس السطور
     const customer = await createParty(db, { nameAr: "عميل عرض السعر", roles: ["customer"] });

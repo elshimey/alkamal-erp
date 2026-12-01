@@ -13,10 +13,10 @@ const plus30 = (iso: string) => {
 };
 
 /** تاريخ الفاتورة واستحقاقها: الاستحقاق يتبع التاريخ بعد 30 يوماً حتى يغيّره المستخدم. */
-export function PurchaseDates({ today }: { today: string }) {
+export function PurchaseDates({ today, initialDue }: { today: string; initialDue?: string }) {
   const [date, setDate] = useState(today);
-  const [due, setDue] = useState(plus30(today));
-  const [touched, setTouched] = useState(false);
+  const [due, setDue] = useState(initialDue ?? plus30(today));
+  const [touched, setTouched] = useState(!!initialDue);
   return (
     <>
       <PanelField label="تاريخ الفاتورة" required>
