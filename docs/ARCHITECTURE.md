@@ -79,5 +79,5 @@ docs/                       هذه الوثائق وقواعد الدورات و
 
 - **البيئة** (أسماء فقط): `DATABASE_URL`، `ADMIN_LOGIN`، `ADMIN_PASSWORD`، `SMTP_USER`، `SMTP_PASS`، `ERROR_ALERT_EMAIL`، `PLATFORM_OWNER_LOGIN`، `BREAKDOWN_APPROVAL_LIMIT` في Vercel؛ `BACKUP_DATABASE_URL` في أسرار GitHub. مثال محلي في `.env.example`.
 - **سجل الأخطاء**: `platform.error_log`، يظهر في https://alkamal-erp.vercel.app/owner#errors ويُرسل بريداً (`src/lib/error-log.ts`).
-- **النسخ الاحتياطي**: كل ليلة 2 فجراً بتوقيت الرياض (`backup.yml`)، 30 يوماً.
+- **النسخ الاحتياطي**: كل ليلة 2 فجراً بتوقيت الرياض (`backup.yml`)، 30 يوماً، مشفّرة بـ gpg (سر `BACKUP_ENCRYPTION_KEY`).
 - **لوحة المالك**: `/owner` لإدارة الشركات المشتركة.

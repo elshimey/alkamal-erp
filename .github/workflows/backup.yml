@@ -2,9 +2,11 @@ name: Nightly database backup
 
 # نسخة احتياطية كاملة من قاعدة البيانات (كل الشركات) كل ليلة، تُحفظ 30 يوماً.
 # Neon المجاني يسمح بالرجوع لآخر 6 ساعات فقط؛ هذه النسخ تغطي ما بعدها.
-# تحتاج سر المستودع BACKUP_DATABASE_URL (رابط قاعدة الإنتاج).
+# تحتاج سرّي المستودع BACKUP_DATABASE_URL (رابط قاعدة الإنتاج) و BACKUP_ENCRYPTION_KEY (كلمة سر التشفير).
+# النسخة مشفّرة دائماً (AES-256) لأن ملفات التشغيل في المستودع العام يمكن لأي مستخدم GitHub تنزيلها؛
+# دون كلمة سر التشفير يفشل التشغيل ولا يُرفع أي ملف غير مشفّر.
 # الاسترجاع: نزّل الملف من صفحة التشغيل ثم
-#   gunzip -c backup.sql.gz | psql "<رابط قاعدة جديدة أو فرع Neon>"
+#   gpg --batch --pinentry-mode loopback --passphrase "<كلمة سر التشفير>" -d backup.sql.gz.gpg | gunzip -c | psql "<رابط قاعدة جديدة أو فرع Neon>"
 
 on:
   schedule:
@@ -22,8 +24,11 @@ jobs:
       - name: Dump database
         env:
           DB_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          ENC_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
           if [ -z "$DB_URL" ]; then echo "::error::BACKUP_DATABASE_URL secret is not set"; exit 1; fi
+          # never upload a plain dump: the repository is public and its artifacts can be downloaded
+          if [ -z "$ENC_KEY" ]; then echo "::error::BACKUP_ENCRYPTION_KEY secret is not set; refusing to upload an unencrypted backup"; exit 1; fi
           # pg_dump needs a direct connection, not Neon's pooler
           DIRECT_URL="${DB_URL/-pooler./.}"
           mkdir -p out
@@ -35,9 +40,14 @@ jobs:
           if [ "$size" -lt 2000 ] || ! gunzip -c out/backup.sql.gz | grep -q "CREATE TABLE platform.tenants"; then
             echo "::error::Backup looks empty or incomplete"; exit 1
           fi
+          # encrypt, verify the encrypted file decrypts back to the same dump, then remove the plain copy
+          printf '%s' "$ENC_KEY" > "$RUNNER_TEMP/k"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/k" --symmetric --cipher-algo AES256 -o out/backup.sql.gz.gpg out/backup.sql.gz
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/k" -d out/backup.sql.gz.gpg | cmp - out/backup.sql.gz
+          rm -f "$RUNNER_TEMP/k" out/backup.sql.gz
       - uses: actions/upload-artifact@v4
         with:
           name: db-backup-${{ github.run_number }}
-          path: out/backup.sql.gz
+          path: out/backup.sql.gz.gpg
           retention-days: 30
           compression-level: 0
