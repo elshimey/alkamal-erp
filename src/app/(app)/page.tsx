@@ -993,7 +993,7 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                   <div className="mb-1 flex items-center justify-between text-sm">
                     <span className="text-gray-700">{m.label}</span>
                     <span className="ltr-nums font-display font-semibold text-brand-900">
-                      {m.v}% <span className="text-xs font-normal text-gray-400">كان {m.pv}%</span>
+                      {revenue > 0 ? `${m.v}%` : "—"} <span className="text-xs font-normal text-gray-400">كان {prevRevenue > 0 ? `${m.pv}%` : "—"}</span>
                     </span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-gray-100">
@@ -1001,7 +1001,7 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                       className={`grow-x h-full rounded-full ${m.v < 0 ? "bg-red-500" : "bg-brand-500"}`}
                       style={{
                         ...delay(k),
-                        width: `${Math.min(100, Math.max(Math.abs(m.v), 1))}%`,
+                        width: revenue > 0 ? `${Math.min(100, Math.max(Math.abs(m.v), 1))}%` : "0%",
                       }}
                     />
                   </div>
