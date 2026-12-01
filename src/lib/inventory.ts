@@ -213,9 +213,14 @@ export async function removeMovesTx(tx: Tx, sourceType: string, sourceId: number
 
 /** فاتورة مورد مرحّلة: كل سطر بصنف مخزني يدخل مستودعه بتكلفته بالريال. */
 export async function receivePurchaseTx(tx: Tx, inv: { id: number; number: string; invoiceDate: string; exchangeRate: string }) {
-  const lines = await tx.select().from(s.purchaseInvoiceLines).where(eq(s.purchaseInvoiceLines.invoiceId, inv.id));
-  for (const l of lines) {
-    if (!l.productId) continue;
+  const rows = await tx
+    .select({ l: s.purchaseInvoiceLines, kind: s.products.kind })
+    .from(s.purchaseInvoiceLines)
+    .leftJoin(s.products, eq(s.products.id, s.purchaseInvoiceLines.productId))
+    .where(eq(s.purchaseInvoiceLines.invoiceId, inv.id));
+  for (const { l, kind } of rows) {
+    // الخدمة (غير مخزني) لا تدخل المستودع: تُحمَّل مصروفاً على حسابها فقط (ملاحظة العميل التجريبي، الجولة 4)
+    if (!l.productId || (kind !== "stock" && !l.warehouseId)) continue;
     if (!l.warehouseId || !(num(l.quantity) > 0)) throw new Error(`السطر ${l.lineNo}: حدد المستودع والكمية للصنف`);
     await receive(tx, {
       productId: l.productId,

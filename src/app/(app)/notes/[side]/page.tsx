@@ -128,7 +128,12 @@ export default async function NotesPage({ params, searchParams }: { params: Prom
         summary={
           <>
             {drafts > 0 && <span className="me-3 text-amber-800">{drafts} مسودة تنتظر الترحيل</span>}
-            الإجمالي <b className="ltr-nums font-display text-sm font-semibold text-asphalt-900">{fmt(list.reduce((a, { n }) => a + Number(n.total), 0))}</b>
+            {/* إجمالي لكل نوع: الدائن ينقص والمدين يزيد، فلا يُجمعان معاً (ملاحظة العميل التجريبي، الجولة 4) */}
+            {cfg.kinds.map((k) => (
+              <span key={k} className="me-3">
+                {NOTE_KINDS[k].short} <b className="ltr-nums font-display text-sm font-semibold text-asphalt-900">{fmt(list.filter(({ n }) => n.kind === k).reduce((a, { n }) => a + Number(n.total), 0))}</b>
+              </span>
+            ))}
           </>
         }
       />

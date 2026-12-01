@@ -15,10 +15,29 @@ export const ENTRY_SOURCES: Record<string, { label: string; href?: (id: number) 
   traffic_violation: { label: "مخالفة مرورية", href: (id) => `/violations?open=${id}` },
   violation_payment: { label: "سداد مخالفة", href: () => "/violations" },
   fixed_asset: { label: "اقتناء أصل", href: (id) => `/fixed-assets?open=${id}` },
-  depreciation: { label: "إهلاك شهري", href: () => "/fixed-assets" },
+  depreciation: { label: "إهلاك أصول", href: () => "/fixed-assets" },
   custody: { label: "عهدة موظف", href: (id) => `/hr/custody?open=${id}` },
   custody_close: { label: "تسوية عهدة", href: (id) => `/hr/custody?open=${id}` },
+  asset_disposal: { label: "استبعاد أصل", href: (id) => `/fixed-assets?open=${id}` },
+  invoice_charge: { label: "مصروف على فاتورة", href: (id) => `/invoices/${id}` },
+  stock_doc: { label: "مستند مخزني", href: (id) => `/inventory/docs?open=${id}` },
+  cash_transfer: { label: "تحويل بين الحسابات", href: () => "/transfers" },
+  installment_cost: { label: "تكلفة تمويل قسط", href: () => "/payments/installments" },
+  installment_payoff: { label: "سداد مبكر للأقساط", href: () => "/payments/installments" },
+  installment_reclass: { label: "إعادة تصنيف قرض", href: () => "/payments/installments" },
+  installment_reclass_reversal: { label: "عكس إعادة تصنيف قرض", href: () => "/payments/installments" },
+  revenue_accrual: { label: "إيراد مستحق غير مفوتر", href: () => "/periods" },
+  revenue_accrual_reversal: { label: "عكس إيراد مستحق", href: () => "/periods" },
+  year_close: { label: "إقفال السنة", href: () => "/periods" },
+  ecl: { label: "مخصص ديون مشكوك فيها", href: () => "/ecl" },
+  opening_balance: { label: "رصيد افتتاحي", href: () => "/bank-accounts" },
+  fuel_card_line: { label: "ديزل بطاقة وقود", href: () => "/fuel-cards" },
+  bank_reconciliation_item: { label: "تسوية بنكية" },
+  advance_apply: { label: "تطبيق دفعة مقدمة" },
 };
+
+/** اسم مصدر القيد بالعربي دائماً (لا يظهر رمز إنجليزي لمستخدم). */
+export const sourceLabel = (type: string | null | undefined) => (!type ? "يدوي" : (ENTRY_SOURCES[type]?.label ?? "مستند آلي"));
 
 export const ENTRY_KINDS = { manual: "قيود يدوية", auto: "قيود آلية من المستندات", draft: "مسودات" } as const;
 export const ENTRY_STATUS = {

@@ -8,7 +8,7 @@ import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import { getCompany, getInvoiceTemplate } from "@/lib/company";
 import { listHref, parseDocFilter, type DocListParams } from "@/lib/doc-filters";
 import { todayRiyadh } from "@/lib/dates";
-import { ENTRY_KINDS, ENTRY_SOURCES, ENTRY_STATUS } from "@/data/journal";
+import { ENTRY_KINDS, ENTRY_STATUS, sourceLabel } from "@/data/journal";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { BulkPdfButton } from "@/components/bulk-pdf";
 import { DocToolbar } from "@/components/doc-toolbar";
@@ -41,7 +41,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
   ]);
   const canCreate = can(user.perms, "journal_entries", "create");
   const sourceCell = (e: (typeof list)[number]["e"]) =>
-    e.sourceType ? <span className="text-xs text-gray-500">{ENTRY_SOURCES[e.sourceType]?.label ?? e.sourceType}</span> : <Badge tone="amber">يدوي</Badge>;
+    e.sourceType ? <span className="text-xs text-gray-500">{sourceLabel(e.sourceType)}</span> : <Badge tone="amber">يدوي</Badge>;
 
   return (
     <>
@@ -90,7 +90,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
                 number: e.number,
                 date: e.entryDate,
                 description: e.description,
-                source: e.sourceType ? (ENTRY_SOURCES[e.sourceType]?.label ?? e.sourceType) : "يدوي",
+                source: sourceLabel(e.sourceType),
                 reference: e.reference,
                 lines: String(lines),
                 total: String(total),

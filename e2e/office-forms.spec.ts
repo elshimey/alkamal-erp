@@ -89,8 +89,7 @@ test("مركز تكلفة «المقطورات» من الشاشة، ثم أصل
   const dlg = page.getByRole("dialog");
   await dlg.getByRole("textbox", { name: "الاسم" }).fill("المقطورات E2E");
   await dlg.getByRole("button", { name: "إضافة المركز" }).click();
-  await expect(dlg.getByRole("status")).toContainText("المقطورات E2E");
-  await page.keyboard.press("Escape");
+  // النافذة الصغيرة تُغلق بعد النجاح (فلا يتكرر الحفظ بنقرة ثانية) والرسالة أسفل الشاشة
   await expect(dlg).toBeHidden();
   await expect(page.getByRole("cell", { name: "المقطورات E2E" })).toBeVisible();
 

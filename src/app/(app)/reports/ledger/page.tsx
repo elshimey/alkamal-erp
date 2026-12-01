@@ -15,12 +15,16 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
   const sp = await searchParams;
   const today = todayRiyadh();
   const { from, to } = periodFrom(sp, today);
-  const accountId = Number(param(sp, "account")) || null;
+  const accountParam = String(param(sp, "account") ?? "").trim();
   const ccId = Number(param(sp, "cc")) || null;
   const [accounts, centers] = await Promise.all([
     db.select({ id: s.accounts.id, code: s.accounts.code, name: s.accounts.nameAr, level: s.accounts.level }).from(s.accounts).orderBy(asc(s.accounts.code)),
     db.select({ id: s.costCenters.id, name: s.costCenters.nameAr }).from(s.costCenters).orderBy(asc(s.costCenters.code)),
   ]);
+  // الحساب بمعرّفه من القائمة، أو برقمه في الرابط (/reports/ledger?account=1105)؛ غير الموجود يعرض رسالة لا خطأ
+  const byId = /^\d+$/.test(accountParam) ? accounts.find((a) => a.id === Number(accountParam)) : undefined;
+  const accountId = (byId ?? accounts.find((a) => a.code === accountParam))?.id ?? null;
+  const missing = !!accountParam && !accountId;
   const ledger = accountId ? await accountLedger(db, { accountId, from, to, costCenterId: ccId }) : null;
   const multi = ledger && !ledger.account.isPostable;
   // بطاقات الكشف تفتح «مصدر الرقم» بنفس الحساب ومركز التكلفة: الافتتاحي ما قبل الفترة، والمدين والدائن والختامي
@@ -64,7 +68,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
         </PeriodFilter>
       </ReportHeader>
       {!ledger ? (
-        <p className="rounded-2xl bg-white p-8 text-center text-gray-500 shadow-sm">اختر حساباً لعرض كشفه. الحساب التجميعي يعرض حركة كل حساباته الفرعية.</p>
+        <p className="rounded-2xl bg-white p-8 text-center text-gray-500 shadow-sm">{missing ? `لا يوجد حساب بالرقم «${accountParam}»؛ ` : ""}اختر حساباً لعرض كشفه. الحساب التجميعي يعرض حركة كل حساباته الفرعية.</p>
       ) : (
         <>
           <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4 print:hidden">

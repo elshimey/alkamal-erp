@@ -46,7 +46,7 @@ import {
   updateDraftInvoice,
 } from "@/lib/invoices";
 import { parseDocFilter } from "@/lib/doc-filters";
-import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
+import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
 import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
@@ -68,6 +68,9 @@ import { createNote, postNote, revertNote } from "@/lib/notes";
 import { listCustomers } from "@/lib/customers";
 import { countEntries, createManualEntry, deleteManualEntry, listEntries, postManualEntry, reclassCandidates, reclassify, revertManualEntry, updateManualEntry } from "@/lib/journal";
 import { cashAccountFor, createCashAccount, listCashAccounts, normalizeIban } from "@/lib/banks";
+import { withConfirmMode } from "@/lib/ledger";
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
+import { accountPickOptions } from "@/lib/account-options";
 import { exportAllData } from "@/lib/export";
 import { createTransfer, deleteTransfer } from "@/lib/transfers";
 import { DEFAULT_ECL_RATES, deleteEcl, eclAging, eclCompute, postEcl, provisionBalance } from "@/lib/ecl";
@@ -2151,7 +2154,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
 
       const customers = await runImport(db, IMPORT_SPECS.customers, rowsOf([{ nameAr: "مؤسسة الاستيراد", vatNumber: "300000000000003" }, { nameAr: "مؤسسة الاستيراد" }, { nameAr: "س", vatNumber: "123" }]), { dryRun: false });
       expect(customers.ok).toBe(1);
-      expect(customers.issues.map((i) => i.message)).toEqual([expect.stringContaining("مسجل مسبقاً"), "الرقم الضريبي 15 رقماً"]);
+      expect(customers.issues.map((i) => i.message)).toEqual([expect.stringContaining("مسجل مسبقاً"), expect.stringContaining("الرقم الضريبي 15 رقماً")]);
 
       report = await runImport(db, spec, rows, { dryRun: true });
       expect(report.ok).toBe(2);
@@ -2521,6 +2524,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       const asService = await updateProduct(db, tmp.id, { nameAr: "قطعة مؤقتة", kind: "service", accountId: tmp.accountId });
       expect([asService.kind, asService.accountId]).toEqual(["service", acc["5107"]]);
       sup = (await createParty(db, { nameAr: "مورد قطع الغيار", roles: ["supplier"] })).id;
+      // بند الخدمة (كما يأتي من أمر الشراء) يُرحَّل دون مستودع ولا كمية، على حساب مصروفه (الجولة 4)
+      const veh = (await db.select({ id: s.vehicles.id }).from(s.vehicles).limit(1))[0]?.id;
+      const sv = await createPurchaseInvoice(db, { supplierId: sup, supplierInvoiceNo: "SVC-1", invoiceDate: `${YEAR}-08-01`, lines: [{ productId: svc.id, vehicleId: veh, description: "", amount: 200, vatRate: 15 }] });
+      await postPurchaseInvoice(db, sv.id);
+      const [sp] = await db.select().from(s.purchaseInvoices).where(eq(s.purchaseInvoices.id, sv.id));
+      expect(sp.status).toBe("posted");
+      expect((await linesOf(sp.journalEntryId!)).some((l) => l.accountId === acc["5107"] && Number(l.debit) === 200)).toBe(true);
     });
 
     it("فاتورة المورد بصنف مخزني تُدخل الكمية بتكلفتها ومتوسط مرجح، والإرجاع يُخرجها", async () => {
@@ -2859,8 +2869,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       insert into waybills (number, waybill_date, customer_id, route_id, shipper, consignee, delivery_address, is_international, currency_code, execution, vehicle_id, driver_id, carrier_id, amount, tax_code_id, status)
       select 'WB-ACR-1', ${`${Y}-06-20`}, customer_id, route_id, 'شاحن', 'مستلم', 'الرياض', false, 'SAR', execution, vehicle_id, driver_id, carrier_id, 4000, tax_code_id, 'approved'
       from waybills where vehicle_id is not null limit 1 returning id`)) as unknown as { id: number }[];
+    // رحلة بسعر صفر لعميل آخر لا تُنشئ سطراً صفرياً يرفض القيد (الجولة 4 من ملاحظات العميل التجريبي)
+    await db.execute(sql`
+      insert into waybills (number, waybill_date, customer_id, route_id, shipper, consignee, delivery_address, is_international, currency_code, execution, vehicle_id, driver_id, carrier_id, amount, tax_code_id, status)
+      select 'WB-ACR-0', ${`${Y}-06-21`}, (select id from parties where id <> w.customer_id order by id limit 1), route_id, 'شاحن', 'مستلم', 'الرياض', false, 'SAR', execution, vehicle_id, driver_id, carrier_id, 0, tax_code_id, 'approved'
+      from waybills w where w.id = ${w.id}`);
     const p = await accrualPreview(db, `${Y}-06`);
-    expect([p.count, p.total]).toEqual([1, 4000]);
+    expect([p.count, p.total]).toEqual([2, 4000]);
     const { entry, reversal } = await postRevenueAccrual(db, `${Y}-06`);
     await expect(postRevenueAccrual(db, `${Y}-06`)).rejects.toThrow("رُحّل");
     const lines = await db
@@ -3208,7 +3223,13 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
 
     // مخصص الخسائر الائتمانية: يطابق المطلوب، ولا يتكرر في نفس التاريخ
     const asOf = `${YEAR + 2}-12-31`;
-    const { required, customers } = eclCompute(await eclAging(db, asOf), DEFAULT_ECL_RATES);
+    const { required, customers, total: eclBase } = eclCompute(await eclAging(db, asOf), DEFAULT_ECL_RATES);
+    // الوعاء = مجموع أرصدة العملاء المدينة في الدفتر (1103) بعد الإشعارات والتحصيل غير المطبق
+    const [ar] = (await db.execute(sql`
+      select coalesce(sum(greatest(b, 0)), 0)::float8 as v from (
+        select sum(l.debit_base - l.credit_base) as b from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id
+        where a.code like '1103%' and e.status = 'posted' and e.entry_date <= ${asOf} and l.party_id is not null group by l.party_id) x`)) as unknown as { v: number }[];
+    expect(eclBase).toBeCloseTo(Number(ar.v), 2);
     if (required > 0) {
       expect(customers.length).toBeGreaterThan(0);
       const e = await postEcl(db, asOf, DEFAULT_ECL_RATES, admin.id);
@@ -4381,6 +4402,30 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(counts.converted).toBe(2);
       expect(counts.rejected).toBe(1);
       expect(counts.cancelled).toBe(1);
+    });
+  });
+
+  describe("تأكيد قبل الرصيد السالب والإشعار الزائد (ملاحظات العميل التجريبي 2026-11-30)", () => {
+    it("سند صرف يجعل الصندوق بالسالب يحتاج تأكيداً من النافذة، والموافقة تحفظه، وبلا نافذة لا يتغير شيء", async () => {
+      const box = await createCashAccount(db, { kind: "cash", nameAr: "صندوق فحص السالب", openingBalance: 100, openingDate: `${YEAR}-10-01` });
+      const sup = await createParty(db, { nameAr: "مورد فحص السالب", roles: ["supplier"] });
+      const pay = (amount: number) => createPayment(db, { paymentDate: `${YEAR}-10-02`, kind: "supplier", partyId: sup.id, amount, method: "cash", cashAccountId: box.id, post: true });
+      await expect(withConfirmMode("ask", () => pay(150))).rejects.toThrow(NEG_CONFIRM);
+      // رُفض كاملاً: لا سند ولا قيد
+      const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.payments).where(eq(s.payments.partyId, sup.id));
+      expect(n).toBe(0);
+      // ما يبقى موجباً لا يُسأل عنه
+      await withConfirmMode("ask", () => pay(60));
+      await withConfirmMode("yes", () => pay(90));
+      await pay(10); // الشيتات والاستيراد دون وضع: كما كانت
+      const opts = await accountPickOptions(db, [{ id: box.id, code: box.code, nameAr: box.nameAr }]);
+      expect(opts[0].balance).toBe(-60);
+    });
+
+    it("عهدة سائق بالسالب لا تُسأل (صرف من جيبه)، وأرصدة كل حسابات 1105 تُعرض ومجموعها رصيد 1105", async () => {
+      const rows = await custodyAccountBalances(db);
+      const [{ total }] = (await db.execute(sql`select coalesce(sum(l.debit_base - l.credit_base), 0)::float8 as total from journal_lines l join journal_entries e on e.id = l.entry_id and e.status = 'posted' join accounts a on a.id = l.account_id where a.code like '1105%'`)) as unknown as { total: number }[];
+      expect(Math.round(rows.reduce((t, r) => t + r.balance, 0) * 100) / 100).toBe(Math.round(Number(total) * 100) / 100);
     });
   });
 });

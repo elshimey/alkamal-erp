@@ -39,6 +39,8 @@ export interface QuickOption {
   code?: string;
   /** رقم الحساب الأب الذي يظهر بجانب عنوان المجموعة */
   groupCode?: string;
+  /** رصيد الصندوق أو البنك أو العهدة الآن (بعملة الحساب): يظهر بجانب الاسم، وبالأحمر إن كان سالباً */
+  balance?: number;
   fill?: Record<string, string>;
   /** فترات إسناد السائق للمركبات: اختياره يملأ مركبته في تاريخ المستند */
   periods?: VehiclePeriod[];

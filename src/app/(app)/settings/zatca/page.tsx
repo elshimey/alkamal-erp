@@ -49,7 +49,7 @@ export default async function ZatcaPage() {
                 <Badge tone={st!.environment === "production" ? "green" : "blue"}>مربوط: {ENV_LABEL[st!.environment]}</Badge>
                 {st!.certificateExpiresAt && (
                   <span>
-                    الشهادة سارية حتى <span className="ltr-nums">{st!.certificateExpiresAt.toLocaleDateString("en-GB")}</span>
+                    الشهادة سارية حتى <span className="ltr-nums">{st!.certificateExpiresAt.toLocaleDateString("en-GB", { timeZone: "Asia/Riyadh" })}</span>
                   </span>
                 )}
                 <span>

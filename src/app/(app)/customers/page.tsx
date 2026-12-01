@@ -36,7 +36,7 @@ export default async function CustomersPage({ searchParams }: { searchParams: Pr
         {can(user.perms, "parties", "create") && (
           <div className="flex flex-wrap items-center gap-2">
             <ImportLink entity="customers" label="استيراد العملاء" />
-            <Link href="/parties" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+            <Link href="/parties?new=1" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
               + عميل جديد
             </Link>
           </div>

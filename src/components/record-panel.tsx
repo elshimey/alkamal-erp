@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition, type KeyboardEvent as ReactKeyEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon, Truck } from "./icons";
-import { confirmDiscard, useUnsavedGuard } from "./unsaved-guard";
+import { askConfirm, confirmDiscard, useUnsavedGuard } from "./unsaved-guard";
+import { isNegConfirm, setNegMode, stripNeg } from "@/lib/neg-confirm";
 import { toast } from "./toast";
 
 export type PanelResult = { error: string } | { ok: string; id: number; label: string };
@@ -179,7 +180,7 @@ export function RecordPanel({
     return () => window.removeEventListener("keydown", esc);
   });
 
-  const submit = (again: boolean, alt?: string) => {
+  const submit = (again: boolean, alt?: string, confirmedNeg = false) => {
     const el = form.current;
     if (!el) return;
     if (!el.reportValidity()) return;
@@ -187,7 +188,19 @@ export function RecordPanel({
     if (alt) data.set(alt, "1");
     setError(undefined);
     start(async () => {
-      const res = await action(data);
+      setNegMode(confirmedNeg ? "yes" : "ask");
+      let res: PanelResult;
+      try {
+        res = await action(data);
+      } finally {
+        setNegMode(null);
+      }
+      // الدفع يجعل صندوقاً أو بنكاً أو عهدة موظف بالسالب: تأكيد أو تغيير قبل الحفظ
+      if ("error" in res && isNegConfirm(res.error)) {
+        if (await askConfirm(stripNeg(res.error), "نعم، احفظ", "تغيير الحساب أو المبلغ")) return submit(again, alt, true);
+        setError(stripNeg(res.error));
+        return;
+      }
       if ("error" in res) {
         setError(res.error);
         body.current?.scrollTo({ top: 0, behavior: "smooth" });

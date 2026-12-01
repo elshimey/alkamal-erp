@@ -12,7 +12,7 @@ import { DialogButton } from "@/components/dialog-button";
 
 export const maxDuration = 60; // إنشاء شركة يبني جداولها كاملة
 
-const date = (d: Date | null) => (d ? new Date(d).toLocaleDateString("en-GB") : "—");
+const date = (d: Date | null) => (d ? new Date(d).toLocaleDateString("en-GB", { timeZone: "Asia/Riyadh" }) : "—");
 
 export default async function OwnerPage() {
   const user = await requireAdmin();

@@ -9,6 +9,7 @@ import { fmt } from "@/lib/format";
 import { PAYMENT_KINDS } from "@/data/purchases";
 import { PAYMENT_METHODS } from "@/data/sales";
 import { AccountField } from "@/components/account-field";
+import { PayMethodFollows } from "@/components/pay-from-method";
 import { FormCombo } from "@/components/form-combo";
 import { PanelField, PanelSection } from "@/components/panel-ui";
 import { RecordPanel } from "@/components/record-panel";
@@ -125,7 +126,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
           <AccountField name="cashAccountId" options={cashOpts} moreOptions={tree} defaultValue={p?.cashAccountId ?? firstCash?.id} scope="1101,1102,1105" required />
         </PanelField>
         <PanelField label="الطريقة" required>
-          <Select name="method" defaultValue={p?.method ?? "transfer"} required className="w-full">
+          <Select name="method" defaultValue={p?.method ?? (firstCash?.code.startsWith("1102") ? "transfer" : "cash")} required className="w-full">
             {Object.entries(PAYMENT_METHODS).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -133,6 +134,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
             ))}
           </Select>
         </PanelField>
+        <PayMethodFollows account="cashAccountId" method="method" bankIds={cashes.filter((a) => a.code.startsWith("1102")).map((a) => a.id)} />
       </PanelSection>
 
       {!locked && (

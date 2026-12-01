@@ -7,6 +7,8 @@ import { useEffect, useRef, useState, useTransition, type ReactNode } from "reac
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./icons";
 import type { FormState } from "./action-form";
+import { askConfirm } from "./unsaved-guard";
+import { isNegConfirm, setNegMode, stripNeg } from "@/lib/neg-confirm";
 
 export type MenuAction = (data: FormData) => Promise<FormState>;
 
@@ -42,9 +44,22 @@ function useMenuRunner() {
     if (confirming) dialog.current?.showModal();
   }, [confirming]);
 
-  const run = (item: MenuItem, data = new FormData()) =>
+  const run = (item: MenuItem, data = new FormData(), confirmed = false): void =>
     start(async () => {
-      const res = await item.action!(data);
+      setNegMode(confirmed ? "yes" : "ask");
+      let res: FormState;
+      try {
+        res = await item.action!(data);
+      } finally {
+        setNegMode(null);
+      }
+      // رصيد سيصبح سالباً أو إشعار يزيد عن الفاتورة: تأكيد ثم التنفيذ نفسه بالموافقة
+      if (isNegConfirm(res?.error)) {
+        dialog.current?.close();
+        setConfirming(null);
+        if (await askConfirm(stripNeg(res.error), "نعم، نفّذ", "إلغاء")) return run(item, data, true);
+        res = { error: stripNeg(res.error) };
+      }
       if (res?.error) {
         if (dialog.current?.open) setDialogError(res.error);
         else toast(res.error, true);

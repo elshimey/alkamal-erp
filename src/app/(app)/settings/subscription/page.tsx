@@ -22,7 +22,7 @@ export default async function SubscriptionPage() {
               <>
                 <Badge tone="amber">نسخة تجريبية</Badge>
                 <span>
-                  باقي <b className="ltr-nums">{Math.max(daysLeft ?? 0, 0)}</b> يوم، تنتهي في <span className="ltr-nums">{new Date(tenant.trial_ends_at!).toLocaleDateString("en-GB")}</span>. للاشتراك تواصل مع مزود البرنامج، وتبقى كل بياناتك كما هي.
+                  باقي <b className="ltr-nums">{Math.max(daysLeft ?? 0, 0)}</b> يوم، تنتهي في <span className="ltr-nums">{new Date(tenant.trial_ends_at!).toLocaleDateString("en-GB", { timeZone: "Asia/Riyadh" })}</span>. للاشتراك تواصل مع مزود البرنامج، وتبقى كل بياناتك كما هي.
                 </span>
               </>
             ) : (

@@ -158,7 +158,8 @@ export async function runDepreciation(db: Db, upTo: string, userId?: number) {
         { accountId: a.expenseAccountId, debit: amount, costCenterId: a.costCenterId, description: `إهلاك ${a.number} ${a.nameAr}` },
         { accountId: a.accumulatedAccountId, credit: amount, costCenterId: a.costCenterId, description: `إهلاك ${a.number} ${a.nameAr}` },
       ]);
-      const entry = await createJournalEntryTx(tx, { entryDate: end, description: `إهلاك الأصول الثابتة لشهر ${end.slice(0, 7)}`, post: true, userId, lines });
+      // المصدر «إهلاك شهري» برقم الشهر (202612) فلا يظهر القيد «يدوياً»، ويُلغى من شاشة الأصول لا من القيود
+      const entry = await createJournalEntryTx(tx, { entryDate: end, description: `إهلاك الأصول الثابتة لشهر ${end.slice(0, 7)}`, source: { type: "depreciation", id: Number(end.slice(0, 4) + end.slice(5, 7)) }, post: true, userId, lines });
       await tx.insert(s.assetDepreciation).values(all.map(({ a, amount }) => ({ assetId: a.id, periodEnd: end, amount: String(amount), entryId: entry.id })));
       for (const { a, amount } of due) {
         posted.set(a.id, round2((posted.get(a.id) ?? 0) + amount));

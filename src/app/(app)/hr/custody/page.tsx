@@ -19,6 +19,8 @@ import { Icon } from "@/components/icons";
 import { CustodyDocument } from "@/components/custody-document";
 import { bulkCustody, closeCustodyAction, custodyStep, deliverCustodyAction, saveCustodyRows } from "../actions";
 import { EntryPanel, fmt, HrTabs, Kpis, YES_NO } from "../ui";
+import { custodyAccountBalances } from "@/lib/purchases";
+import { CustodyBalances } from "./custody-balances";
 import { CustodyPanel, HrAddBar } from "../panels";
 import { EdgeCell } from "@/components/desk-list";
 import { AccountField } from "@/components/account-field";
@@ -47,7 +49,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
     employeeId: Number(sp.employee) || undefined,
   };
   const openId = Number(sp.open) || null;
-  const [employees, cashes, expenses, list, all, openDoc, company, template] = await Promise.all([
+  const [employees, cashes, expenses, list, all, openDoc, company, template, balances] = await Promise.all([
     employeeOptions(),
     cashAccounts(db),
     custodyExpenseAccounts(db),
@@ -56,6 +58,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
     openId ? custodyDoc(db, openId) : Promise.resolve(null),
     getCompany(db),
     getInvoiceTemplate(db),
+    custodyAccountBalances(db),
   ]);
   const [cashOpts, expenseOpts, tree] = await Promise.all([toAccountOptions(cashes), toAccountOptions(expenses), payFromTree()]);
   const canCreate = can(user.perms, "custody", "create");
@@ -87,6 +90,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
           { label: "بانتظار الاعتماد أو التسليم", value: waiting, href: listHref(BASE, {}, { status: "draft" }) },
         ]}
       />
+      <CustodyBalances rows={balances} />
 
       {view === "sheet" && (
         <EntryPanel open icon="handover" title="تسجيل عُهد (الورقة)" hint="اكتب أو الصق من Excel أو ارفع ملفاً؛ «افتتاحية» للعهد القائمة قبل البرنامج">

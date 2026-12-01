@@ -38,6 +38,8 @@ export function toast(message: string, error = false) {
       if ((e.target as HTMLElement).closest("a")) close();
     });
   }
+  // الرسالة دون رابط لا تحجز النقر: كانت تغطي زر «اعتماد» أسفل النافذة فتضيع الضغطة الأولى (ملاحظة العميل، الجولة 4)
+  if (!linked) el.style.pointerEvents = "none";
   document.body.appendChild(el);
   wait();
 }

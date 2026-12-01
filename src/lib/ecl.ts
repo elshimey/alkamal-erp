@@ -18,7 +18,7 @@ export const DEFAULT_ECL_RATES = Object.fromEntries(ECL_BUCKETS.map((b) => [b.ke
 
 const PROVISION = "1104";
 const EXPENSE = "6112";
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2 = (n: number) => Math.round(n * 100) / 100 + 0;
 
 /** أرصدة العملاء المفتوحة بالريال حسب شريحة التأخير في تاريخ معين. */
 export async function eclAging(db: Db, asOf: string) {
@@ -35,7 +35,31 @@ export async function eclAging(db: Db, asOf: string) {
     join parties p on p.id = x.customer_id
     group by p.id, p.name_ar
     order by sum(o) desc`)) as unknown as ({ id: number; name: string } & Record<EclBucket, number>)[];
-  return rows;
+  // الوعاء = رصيد كل عميل في الدفتر (1103) لا الفواتير وحدها (ملاحظة العميل التجريبي، الجولة 4): الإشعار الدائن
+  // والتحصيل غير المطبق ينقصان الأقدم أولاً، والإشعار المدين أو الرصيد الافتتاحي دون فاتورة يدخل «غير مستحقة»
+  const ledger = (await db.execute(sql`
+    select l.party_id as id, p.name_ar as name, sum(l.debit_base - l.credit_base)::float8 as bal
+    from journal_lines l join journal_entries e on e.id = l.entry_id join accounts a on a.id = l.account_id join parties p on p.id = l.party_id
+    where a.code like '1103%' and e.status = 'posted' and e.entry_date <= ${asOf} and l.party_id is not null
+    group by l.party_id, p.name_ar`)) as unknown as { id: number; name: string; bal: number }[];
+  const byId = new Map(rows.map((r) => [Number(r.id), r]));
+  for (const g of ledger) {
+    const r = byId.get(Number(g.id)) ?? { id: Number(g.id), name: g.name, notDue: 0, d30: 0, d90: 0, d180: 0, d365: 0, over: 0 };
+    if (!byId.has(Number(g.id))) {
+      byId.set(Number(g.id), r);
+      rows.push(r);
+    }
+    let diff = round2(Number(g.bal) - ECL_BUCKETS.reduce((t, b) => t + Number(r[b.key]), 0));
+    if (diff > 0) r.notDue = round2(Number(r.notDue) + diff);
+    for (const b of [...ECL_BUCKETS].reverse()) {
+      if (diff >= 0) break;
+      const take = Math.min(Number(r[b.key]), -diff);
+      r[b.key] = round2(Number(r[b.key]) - take);
+      diff = round2(diff + take);
+    }
+  }
+  // عميل بلا رصيد في الدفتر (فواتيره مسددة بإشعار) يخرج من الجدول
+  return rows.filter((r) => ECL_BUCKETS.some((b) => Number(r[b.key]) !== 0)).sort((a, b) => ECL_BUCKETS.reduce((t, k) => t + b[k.key] - a[k.key], 0));
 }
 
 async function accountId(db: Db, code: string) {

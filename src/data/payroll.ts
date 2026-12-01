@@ -8,7 +8,7 @@ export const PAYROLL_STATUS = {
 
 export const ADVANCE_STATUS = {
   pending: { label: "بانتظار الصرف", tone: "amber" },
-  paid: { label: "مصروفة – تُستقطع", tone: "blue" },
+  paid: { label: "صُرفت – تُستقطع من الراتب", tone: "blue" },
   settled: { label: "مسددة", tone: "green" },
 } as const;
 

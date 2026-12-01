@@ -149,14 +149,7 @@ export function NoteForm({
       <section className="rounded-2xl border border-black/[0.06] bg-white p-5 shadow-sm">
         <div className="flex max-w-2xl flex-col gap-3.5">
           <Row label={cfg.party} required>
-            <select value={partyId} onChange={(e) => setPartyId(e.target.value)} className={inputCls}>
-              <option value="">اختر</option>
-              {parties.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+            <ComboBox value={partyId} options={parties} onChange={(v) => setPartyId(v)} placeholder={`ابحث باسم ${cfg.party}…`} className={inputCls} />
           </Row>
           <Row label="الفاتورة الأصلية">
             <div className="flex gap-2">

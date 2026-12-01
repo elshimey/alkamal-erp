@@ -1,6 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { NEG_CONFIRM, NEG_COOKIE, type NegMode } from "@/lib/neg-confirm";
 
 // خدمة القيود: كل وحدة (الشحنة، الفاتورة، السند...) تنشئ قيدها من هنا.
 // قاعدة البيانات تتحقق من التوازن والترحيل مرة أخرى (drizzle/0001_ledger_integrity.sql).
@@ -110,9 +112,54 @@ export async function createJournalEntryTx(tx: Tx, input: EntryInput) {
         .update(s.journalEntries)
         .set({ status: "posted", approvedBy: input.userId })
         .where(eq(s.journalEntries.id, entry.id));
+      await guardNegativeCash(tx, input.lines);
     }
     return entry;
   }
+}
+
+const confirmStore = new AsyncLocalStorage<NegMode>();
+/** يشغّل عملية بوضع تأكيد محدد دون ملف المتصفح (الاختبارات والعمليات من الخادم). */
+export const withConfirmMode = <T>(mode: NegMode, fn: () => Promise<T>) => confirmStore.run(mode, fn);
+
+/** وضع التأكيد للطلب الحالي (يضعه النموذج المفتوح فقط؛ خارج طلب أو دونه لا فحص): «ask» يسأل قبل الحفظ. */
+export async function negMode() {
+  const forced = confirmStore.getStore();
+  if (forced) return forced;
+  try {
+    const { cookies } = await import("next/headers");
+    return (await cookies()).get(NEG_COOKIE)?.value;
+  } catch {
+    return undefined;
+  }
+}
+
+const fmt2 = (n: number) => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * الدفع الذي يجعل صندوقاً أو بنكاً (1101، 1102) أو عهدة موظف (1105 غير المربوطة بسائق) بالسالب يحتاج تأكيداً
+ * حين يُحفظ من نافذة (وضع «ask»). عهدة السائق تُستثنى: سالبها معناه أنه صرف من جيبه ويستحق تعويضاً.
+ */
+async function guardNegativeCash(tx: Tx, lines: LineInput[]) {
+  const credited = [...new Set(lines.filter((l) => (l.credit ?? 0) > 0).map((l) => l.accountId))];
+  if (!credited.length) return;
+  if ((await negMode()) !== "ask") return;
+  const rows = (await tx.execute(sql`
+    select a.id, a.code, a.name_ar, coalesce(sum(l.debit - l.credit), 0)::float8 as bal
+    from accounts a
+    left join journal_lines l on l.account_id = a.id and exists (select 1 from journal_entries e where e.id = l.entry_id and e.status = 'posted')
+    where a.id in (${sql.join(credited.map((id) => sql`${id}`), sql`, `)})
+      and (a.code like '1101%' or a.code like '1102%' or a.code like '1105%')
+      and not exists (select 1 from drivers d where d.custody_account_id = a.id)
+    group by a.id, a.code, a.name_ar`)) as unknown as { id: number; code: string; name_ar: string; bal: number }[];
+  const neg = rows.filter((r) => Number(r.bal) < -0.005);
+  if (!neg.length) return;
+  const msgs = neg.map((r) => {
+    const after = Number(r.bal);
+    const effect = lines.filter((l) => l.accountId === Number(r.id)).reduce((t, l) => t + (l.debit ?? 0) - (l.credit ?? 0), 0);
+    return `«${r.name_ar}» (${r.code}): رصيده الآن ${fmt2(round2(after - effect))} وسيصبح ${fmt2(after)} بعد هذا الحفظ`;
+  });
+  throw new Error(`${NEG_CONFIRM}${msgs.join("\n")}.\nالرصيد لا يكفي؛ هل تريد الحفظ رغم ذلك؟`);
 }
 
 /** إلغاء قيد مستند (الإرجاع لمسودة): يُرجَع القيد لمسودة ثم يُحذف. الفترة المقفلة تمنع ذلك. */

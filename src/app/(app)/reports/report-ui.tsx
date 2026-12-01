@@ -6,6 +6,7 @@ import { getBrand } from "@/lib/brand";
 import { ExportButton } from "@/components/export-button";
 import { PrintButton } from "@/components/print-button";
 import { DateInput } from "@/components/date-input";
+import { ENTRY_SOURCES } from "@/data/journal";
 
 // عناصر مشتركة لصفحات التقارير: الترويسة وأزرار التصدير والطباعة ومرشح الفترة والجدول
 
@@ -61,7 +62,7 @@ export const SOURCE: Record<string, { label: string; href?: (id: number) => stri
 
 export function SourceLink({ type, id, entryId }: { type: string | null; id: number | null; entryId?: number | null }) {
   const src = type ? SOURCE[type] : undefined;
-  const label = src?.label ?? (type ? "مستند" : "قيد يدوي");
+  const label = src?.label ?? (type ? (ENTRY_SOURCES[type]?.label ?? "مستند آلي") : "قيد يدوي");
   // كل مستند يُفتح: صفحته أو قائمته مفتوحاً فيها، وما ليس له صفحة يفتح قيده
   const href = type && id ? `/go/src/${type}/${id}${entryId ? `?je=${entryId}` : ""}` : entryId ? `/journal/${entryId}` : null;
   return href ? (

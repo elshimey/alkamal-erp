@@ -995,3 +995,31 @@ export function toTripExpense({ e, waybill }: Awaited<ReturnType<typeof tripExpe
     waybill,
   };
 }
+
+/**
+ * رصيد كل حساب عهدة تحت 1105 (ملاحظة العميل التجريبي 2026-11-30): السائقون والموظفون ومنهم من انتهت خدمته،
+ * والحسابات المفتوحة من الشجرة دون ربط بأحد. مجموعها = رصيد 1105 في ميزان المراجعة، فلا يبقى رصيد مخفي.
+ */
+export async function custodyAccountBalances(db: Db | Tx) {
+  const rows = (await db.execute(sql`
+    select a.id, a.code, a.name_ar,
+      coalesce((select sum(l.debit_base - l.credit_base) from journal_lines l
+        where l.account_id = a.id and exists (select 1 from journal_entries je where je.id = l.entry_id and je.status = 'posted')), 0)::float8 as balance,
+      (select e.name_ar from drivers d join employees e on e.id = d.employee_id where d.custody_account_id = a.id) as driver,
+      (select d.status::text from drivers d where d.custody_account_id = a.id) as driver_status,
+      (select e.name_ar from employees e where e.custody_account_id = a.id) as employee,
+      (select e.status::text from employees e where e.custody_account_id = a.id) as employee_status
+    from accounts a
+    where a.code like '1105%' and a.is_postable
+    order by a.code`)) as unknown as { id: number; code: string; name_ar: string; balance: number; driver: string | null; driver_status: string | null; employee: string | null; employee_status: string | null }[];
+  return rows
+    .map((r) => ({
+      id: Number(r.id),
+      code: r.code,
+      name: r.driver ?? r.employee ?? r.name_ar,
+      who: r.driver ? ("driver" as const) : r.employee ? ("employee" as const) : ("none" as const),
+      inactive: (r.driver_status ?? r.employee_status ?? "active") === "terminated",
+      balance: Math.round(Number(r.balance) * 100) / 100,
+    }))
+    .filter((r) => Math.abs(r.balance) > 0.005 || r.who === "none");
+}
