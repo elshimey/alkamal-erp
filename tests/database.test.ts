@@ -4413,18 +4413,18 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
   });
 
   describe("تأكيد قبل الرصيد السالب والإشعار الزائد (ملاحظات العميل التجريبي 2026-11-30)", () => {
-    it("سند صرف يجعل الصندوق بالسالب يحتاج تأكيداً من النافذة، والموافقة تحفظه، وبلا نافذة لا يتغير شيء", async () => {
+    it("سند صرف يجعل الصندوق بالسالب يُمنع من النافذة ولو بالموافقة (قرار أحمد 2026-12-01)، وبلا نافذة لا يتغير شيء", async () => {
       const box = await createCashAccount(db, { kind: "cash", nameAr: "صندوق فحص السالب", openingBalance: 100, openingDate: `${YEAR}-10-01` });
       const sup = await createParty(db, { nameAr: "مورد فحص السالب", roles: ["supplier"] });
       const pay = (amount: number) => createPayment(db, { paymentDate: `${YEAR}-10-02`, kind: "supplier", partyId: sup.id, amount, method: "cash", cashAccountId: box.id, post: true });
-      await expect(withConfirmMode("ask", () => pay(150))).rejects.toThrow(NEG_CONFIRM);
+      await expect(withConfirmMode("ask", () => pay(150))).rejects.toThrow("لا يُحفظ دفع يجعل الصندوق أو البنك بالسالب");
       // رُفض كاملاً: لا سند ولا قيد
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.payments).where(eq(s.payments.partyId, sup.id));
       expect(n).toBe(0);
-      // ما يبقى موجباً لا يُسأل عنه
+      // ما يبقى موجباً لا يُسأل عنه، و«نعم، احفظ» لا تتجاوز منع الصندوق
       await withConfirmMode("ask", () => pay(60));
-      await withConfirmMode("yes", () => pay(90));
-      await pay(10); // الشيتات والاستيراد دون وضع: كما كانت
+      await expect(withConfirmMode("yes", () => pay(90))).rejects.not.toThrow(NEG_CONFIRM);
+      await pay(100); // الشيتات والاستيراد دون وضع: كما كانت
       const opts = await accountPickOptions(db, [{ id: box.id, code: box.code, nameAr: box.nameAr }]);
       expect(opts[0].balance).toBe(-60);
     });
