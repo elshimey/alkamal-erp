@@ -27,7 +27,7 @@ import { SheetEditor } from "@/components/sheet-editor";
 import { Badge, Card, EmptyRow, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { RequestPanel } from "../request-panel";
 import { MaintenanceTabs } from "../tabs";
-import { approveRequest, bulkRequests, rejectRequest, reviewRequest, saveRequests } from "../actions";
+import { approveRequest, approveRequestWithNote, bulkRequests, rejectRequest, reviewRequest, saveRequests } from "../actions";
 
 const fmt = (v: string | number) => Number(v).toLocaleString("en", { maximumFractionDigits: 2 });
 const BASE = "/maintenance/requests";
@@ -110,13 +110,28 @@ export default async function BreakdownRequestsPage({ searchParams }: { searchPa
     openDoc && (
       <>
         {openDoc.r.status === "pending_supervisor" && canReview && (
-          <ActionForm action={reviewRequest.bind(null, openDoc.r.id)} resetOnSuccess={false} className="flex items-center gap-2">
-            <Input name="estimatedCost" type="number" min={0} placeholder="التكلفة التقديرية" defaultValue={openDoc.r.estimatedCost ?? ""} className="w-36" />
+          <ActionForm
+            action={reviewRequest.bind(null, openDoc.r.id)}
+            resetOnSuccess={false}
+            className="flex flex-wrap items-center gap-2"
+            confirm={{
+              text: `مراجعة البلاغ ${openDoc.r.number} (${openDoc.plate ?? ""}): ${openDoc.r.description}. التكلفة التي كتبتها حتى ${BREAKDOWN_APPROVAL_LIMIT.toLocaleString("en")} ر.س تعتمده مباشرة، وما فوقها يذهب لاعتماد المدير. هل تريد المتابعة؟`,
+              yes: "نعم، راجعه",
+            }}
+          >
+            <Input name="estimatedCost" type="number" min={0} required placeholder="التكلفة التقديرية" defaultValue={openDoc.r.estimatedCost ?? ""} className="w-36" />
+            <Input name="note" placeholder="ملاحظة المراجعة (اختياري)" className="w-48" />
             <SubmitButton className={primary}>مراجعة المشرف</SubmitButton>
           </ActionForm>
         )}
         {openDoc.r.status === "pending_approval" && canApprove && (
-          <ActionForm action={approveRequest.bind(null, openDoc.r.id)} resetOnSuccess={false}>
+          <ActionForm
+            action={approveRequestWithNote.bind(null, openDoc.r.id)}
+            resetOnSuccess={false}
+            className="flex flex-wrap items-center gap-2"
+            confirm={{ text: `اعتماد البلاغ ${openDoc.r.number} (${openDoc.plate ?? ""}) بتكلفة تقديرية ${fmt(openDoc.r.estimatedCost ?? 0)} ر.س: ${openDoc.r.description}. يصبح جاهزاً لأمر صيانة.`, yes: "نعم، اعتمده" }}
+          >
+            <Input name="note" placeholder="ملاحظة الاعتماد (اختياري)" className="w-48" />
             <SubmitButton className={primary}>اعتماد المدير</SubmitButton>
           </ActionForm>
         )}
@@ -240,7 +255,7 @@ export default async function BreakdownRequestsPage({ searchParams }: { searchPa
       </div>
       <div className="max-md:hidden">
         {selectable.length > 0 && (
-          <ActionForm id={BULK_FORM} action={bulkRequests} resetOnSuccess={false}>
+          <ActionForm id={BULK_FORM} action={bulkRequests} resetOnSuccess={false} confirm={{ text: "تنفيذ الإجراء على البلاغات المحددة؟ المراجعة تعتمد ما كانت تكلفته ضمن حد المشرف وتحوّل الباقي للمدير، والاعتماد يجعلها جاهزة لأمر صيانة.", yes: "نعم، نفّذ" }}>
             <input type="hidden" name="op" defaultValue="" />
             <input type="hidden" name="date" defaultValue={today} />
             <SelectionGate form={BULK_FORM} empty={null}>

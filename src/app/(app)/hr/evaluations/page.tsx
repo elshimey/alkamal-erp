@@ -83,7 +83,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
                     <span className="block text-[10px] font-normal opacity-70">وزن {c.weight}</span>
                   </span>
                 )),
-                "الإنذارات",
+                "الإنذارات والمخالفات",
                 "الدرجة",
                 "الحالة",
               ]}
@@ -109,7 +109,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
                     ))}
                     <Td className="text-xs whitespace-nowrap">
                       {r.warnings ? <span className="text-amber-700">{r.warnings} إنذار</span> : null}
-                      {r.violations ? <div className="text-red-600">{r.violations} مخالفة</div> : null}
+                      {r.violations ? <div className={settings.violationsAsWarnings ? "text-red-600" : "text-gray-400"}>{r.violations} مخالفة{settings.violationsAsWarnings ? "" : " (لا تُخصم)"}</div> : null}
                       {!r.warnings && !r.violations && "—"}
                     </Td>
                     <Td className="whitespace-nowrap">
@@ -120,6 +120,9 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
                             <div className="ltr-nums text-[11px] text-gray-400">
                               {fmt(ev.baseScore)} − {fmt(ev.deduction)}
                             </div>
+                          )}
+                          {ev.notes?.includes("أُعيد احتسابها") && (
+                            <div className="max-w-[12rem] text-[11px] whitespace-normal text-amber-700">{ev.notes.split("\n").filter((l) => l.includes("أُعيد احتسابها")).at(-1)}</div>
                           )}
                         </>
                       ) : (

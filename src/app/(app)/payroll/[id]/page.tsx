@@ -97,7 +97,7 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           { label: "الرواتب والبدلات", value: t.basic + t.housing + t.otherAllowances + t.additions + t.incentives - t.absenceDeduction - t.deductions, hint: t.incentives ? `منها حوافز ${fmt(t.incentives)}` : undefined },
-          { label: "عمولات الشحنات", value: t.commissions, hint: "مقيدة من الشحنات، تُصرف هنا" },
+          { label: "عمولات الشحنات", value: t.commissions, hint: "عمولات الشهر وما بقي من أشهر سابقة دون مسير؛ مقيدة من الشحنات وتُصرف هنا" },
           { label: "الاستقطاعات", value: t.gosiEmployee + t.advanceDeduction + t.violations + t.penalties, hint: "تأمينات الموظف وأقساط السلف والمخالفات والجزاءات" },
           { label: "الصافي للصرف", value: t.net, strong: true },
         ].map((k) => (
@@ -149,7 +149,10 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                 </Link>
               )}
             </Td>
-            <Td className="ltr-nums text-green-700"><Src href={statement(l.employeeId)} value={l.commissions} title="العمولات في كشف حساب الموظف" /></Td>
+            <Td className="ltr-nums text-green-700">
+                <Src href={statement(l.employeeId)} value={l.commissions} title="العمولات في كشف حساب الموظف" />
+                {Number(l.carriedCommissions) > 0 && <div className="text-[11px] whitespace-nowrap text-amber-700">منها {fmt(l.carriedCommissions)} من أشهر سابقة</div>}
+              </Td>
             <Td className="ltr-nums text-red-600"><Src href={`/violations?driver=${l.driverId ?? 0}`} value={l.violations} title="مخالفات السائق" /></Td>
             <Td className="ltr-nums text-red-600"><Src href={`/payroll/advances?employee=${l.employeeId}`} value={l.advanceDeduction} title="سلف الموظف" /></Td>
             <Td className="ltr-nums text-red-600">{dash(l.gosiEmployee)}</Td>

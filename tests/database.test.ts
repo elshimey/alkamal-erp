@@ -4435,4 +4435,74 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(Math.round(rows.reduce((t, r) => t + r.balance, 0) * 100) / 100).toBe(Math.round(Number(total) * 100) / 100);
     });
   });
+  describe("ملاحظات العميل التجريبي النهائية (2026-12-01)", () => {
+    it("عمولة شهر بلا مسير تدخل المسير التالي «من أشهر سابقة» مرة واحدة، وما صُرف بسند لا يُصرف ثانية", async () => {
+      const Y = YEAR;
+      const [wb] = await db.select({ id: s.waybills.id }).from(s.waybills).limit(1);
+      const credit = (driverAcc: number, date: string, amount: number) =>
+        createJournalEntry(db, { entryDate: date, description: "عمولة", post: true, lines: [{ accountId: acc["110101"], debit: amount }, { accountId: driverAcc, credit: amount, waybillId: wb.id }] });
+      const payAcc = async (driverId: number) => {
+        const [x] = await db.select({ acc: s.employees.payableAccountId }).from(s.drivers).innerJoin(s.employees, eq(s.employees.id, s.drivers.employeeId)).where(eq(s.drivers.id, driverId));
+        return x.acc!;
+      };
+      const d1 = { ...(await createDriver(db, { nameAr: "سائق العمولة المرحّلة" })) };
+      const d2 = { ...(await createDriver(db, { nameAr: "سائق صُرفت عمولته بسند" })) };
+      const a1 = await payAcc(d1.id);
+      const a2 = await payAcc(d2.id);
+      await credit(a1, `${Y}-09-15`, 520);
+      await credit(a1, `${Y}-10-10`, 300);
+      await credit(a2, `${Y}-09-15`, 200);
+      // عمولة d2 لأكتوبر صُرفت نقداً خارج المسير
+      await createJournalEntry(db, { entryDate: `${Y}-09-20`, description: "صرف عمولة", post: true, lines: [{ accountId: a2, debit: 200 }, { accountId: acc["110101"], credit: 200 }] });
+      const lineOf = async (runId: number, driverId: number) => {
+        const [dr] = await db.select().from(s.drivers).where(eq(s.drivers.id, driverId));
+        const [l] = await db.select().from(s.payrollLines).where(and(eq(s.payrollLines.runId, runId), eq(s.payrollLines.employeeId, dr.employeeId)));
+        return l;
+      };
+      const oct = await createPayrollRun(db, { month: `${Y}-10` });
+      const l1 = await lineOf(oct.id, d1.id);
+      expect([Number(l1.commissions), Number(l1.carriedCommissions)]).toEqual([820, 520]);
+      const l2 = await lineOf(oct.id, d2.id);
+      expect(Number(l2.carriedCommissions)).toBe(0);
+      // المسير التالي لا يلتقطها مرة ثانية
+      const [dec] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.month, `${Y}-12-01`));
+      if (dec?.status === "draft") {
+        await refreshPayrollRun(db, dec.id);
+        expect(Number((await lineOf(dec.id, d1.id)).commissions)).toBe(0);
+      }
+    });
+
+    it("إنذار يُعتمد بعد اعتماد التقييم يعيد احتساب الدرجة ويكتب السبب، وإلغاؤه يعيدها", async () => {
+      const emp = await createEmployee(db, { nameAr: "موظف التقييم اللاحق", hireDate: "2029-01-01", basicSalary: 4000 });
+      const criteria = await hr.listCriteria(db, true);
+      const ev = await hr.saveEvaluation(db, { employeeId: emp.id, month: "2030-10", scores: Object.fromEntries(criteria.map((c) => [String(c.id), 9])) });
+      await hr.approveEvaluation(db, ev.id);
+      const before = Number(ev.finalScore);
+      const w = await hr.createHrAction(db, { kind: "warning", employeeId: emp.id, actionDate: "2030-10-20", points: 2, reason: "تأخير" });
+      await hr.approveHrAction(db, w.id);
+      let [row] = await db.select().from(s.evaluations).where(eq(s.evaluations.id, ev.id));
+      expect([row.status, Number(row.finalScore), row.warnings]).toEqual(["approved", before - 2, 1]);
+      expect(row.notes).toContain("أُعيد احتسابها بسبب إنذار لاحق");
+      await hr.cancelHrAction(db, w.id);
+      [row] = await db.select().from(s.evaluations).where(eq(s.evaluations.id, ev.id));
+      expect(Number(row.finalScore)).toBe(before);
+    });
+
+    it("مراجعة بلاغ العطل واعتماده بوقتين وملاحظتين", async () => {
+      const v = await createVehicle(db, { plate: "ع ط ل 4545", chassis: "CH-4545", odometer: 1 });
+      const small = await createBreakdownRequest(db, { vehicleId: v.id, reportDate: "2030-10-01", description: "تسريب زيت", estimatedCost: 300 });
+      const r1 = await reviewBreakdownRequest(db, small.id, { note: "تمت المعاينة" });
+      expect(r1.status).toBe("approved");
+      expect(r1.reviewNote).toBe("تمت المعاينة");
+      expect(r1.reviewedAt).not.toBeNull();
+      expect(r1.approvedAt).not.toBeNull();
+      const big = await createBreakdownRequest(db, { vehicleId: v.id, reportDate: "2030-10-01", description: "محرك", estimatedCost: 50_000 });
+      const r2 = await reviewBreakdownRequest(db, big.id, {});
+      expect([r2.status, r2.approvedAt]).toEqual(["pending_approval", null]);
+      await approveBreakdownRequest(db, big.id, undefined, "موافق");
+      const [row] = await db.select().from(s.breakdownRequests).where(eq(s.breakdownRequests.id, big.id));
+      expect(row.approvalNote).toBe("موافق");
+      expect(row.approvedAt).not.toBeNull();
+    });
+  });
 });

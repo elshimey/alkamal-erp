@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/db";
+import { payrollScheduler } from "@/lib/payroll";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { driverOptions, vehicleOptions } from "@/lib/lookups";
@@ -54,7 +55,8 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
   const today = todayRiyadh();
   const openId = Number(sp.open) || null;
   const { page, offset } = pageOf(sp.page);
-  const [vehicles, drivers, cashes, list, sum, openDoc, company, template, violationTypes] = await Promise.all([
+  const [scheduledFor, vehicles, drivers, cashes, list, sum, openDoc, company, template, violationTypes] = await Promise.all([
+    payrollScheduler(db),
     vehicleOptions(),
     driverOptions(),
     fundingAccounts(db),
@@ -85,7 +87,7 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
     </>
   );
   const deduction = ({ v, run, runStatus }: Row) =>
-    v.chargeTo === "company" ? "—" : run ? `${runStatus === "draft" ? "في مسودة" : "خُصمت في"} ${run}` : "بانتظار المسير";
+    v.chargeTo === "company" ? "—" : run ? `${runStatus === "draft" ? "في مسودة" : "خُصمت في"} ${run}` : v.chargeTo === "driver" && scheduledFor(v.violationDate) ? `مجدولة لمسير ${scheduledFor(v.violationDate)}` : "بانتظار المسير";
 
   const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
   const docHeader = openDoc && (
@@ -338,6 +340,8 @@ export default async function ViolationsPage({ searchParams }: { searchParams: P
                     {runStatus === "draft" ? "في مسودة " : "خُصمت في "}
                     <span className="ltr-nums">{run}</span>
                   </span>
+                ) : scheduledFor(v.violationDate) ? (
+                  <span className="text-amber-700">مجدولة لمسير {scheduledFor(v.violationDate)}</span>
                 ) : (
                   <span className="text-gray-500">بانتظار المسير</span>
                 )}

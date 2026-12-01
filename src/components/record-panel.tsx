@@ -183,6 +183,18 @@ export function RecordPanel({
   const submit = (again: boolean, alt?: string, confirmedNeg = false) => {
     const el = form.current;
     if (!el) return;
+    // خانة مطلوبة ناقصة: رسالة باسمها ويُفتح قسمها وتنزل النافذة إليها (لا يمنع الحفظ بصمت حين تكون الخانة قائمة منسدلة أو داخل قسم مطوي)
+    const miss = firstMissing(el);
+    if (miss) {
+      const sec = miss.closest("details");
+      if (sec && !sec.open) sec.open = true;
+      requestAnimationFrame(() => {
+        miss.scrollIntoView({ block: "center", behavior: "smooth" });
+        miss.querySelector<HTMLElement>("input:not([type=hidden]),select,textarea,button")?.focus({ preventScroll: true });
+      });
+      setError(`أكمل الخانة المطلوبة: «${fieldLabel(miss)}»`);
+      return;
+    }
     if (!el.reportValidity()) return;
     const data = new FormData(el);
     if (alt) data.set(alt, "1");
@@ -197,7 +209,7 @@ export function RecordPanel({
       }
       // الدفع يجعل صندوقاً أو بنكاً أو عهدة موظف بالسالب: تأكيد أو تغيير قبل الحفظ
       if ("error" in res && isNegConfirm(res.error)) {
-        if (await askConfirm(stripNeg(res.error), "نعم، احفظ", "تغيير الحساب أو المبلغ")) return submit(again, alt, true);
+        if (await askConfirm(stripNeg(res.error), "نعم، احفظ", res.error.includes("رصيد") ? "تغيير الحساب أو المبلغ" : "رجوع للتعديل")) return submit(again, alt, true);
         setError(stripNeg(res.error));
         return;
       }
@@ -357,6 +369,28 @@ function fieldOk(pf: HTMLElement) {
   if (boxes.length === ctrls.length && boxes.length) return boxes.some((b) => b.checked);
   const vals = ctrls.filter((c) => c.type !== "checkbox" && c.type !== "radio");
   return vals.some((c) => c.value.trim() !== "" && c.value !== "[]") && vals.every((c) => c.checkValidity());
+}
+
+const shown = (e: HTMLElement) => {
+  if (e.getClientRects().length > 0) return true;
+  const d = e.closest("details");
+  return !!d && !d.open && d.getClientRects().length > 0;
+};
+const fieldLabel = (pf: HTMLElement) => (pf.firstElementChild?.childNodes[0]?.textContent ?? "").trim();
+
+/** أول خانة مطلوبة ظاهرة بلا قيمة صحيحة: الخانة الأصلية المرفوضة، أو خانة «مطلوب» قائمتها المنسدلة فارغة. */
+function firstMissing(form: HTMLFormElement): HTMLElement | null {
+  for (const c of form.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input,select,textarea")) {
+    if (c.type === "hidden" || c.disabled || c.checkValidity()) continue;
+    const pf = c.closest<HTMLElement>("[data-pf]");
+    if (pf && shown(pf)) return pf;
+  }
+  for (const pf of form.querySelectorAll<HTMLElement>("[data-pf][data-req]")) {
+    const ctrls = [...pf.querySelectorAll<HTMLInputElement>("input,select,textarea")].filter((c) => !["file", "button", "submit"].includes(c.type) && !c.disabled);
+    if (!ctrls.length || !shown(pf) || fieldOk(pf)) continue;
+    return pf;
+  }
+  return null;
 }
 
 /** رقم القسم في الفهرس، يصير ✓ خضراء حين يكتمل. */

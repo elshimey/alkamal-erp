@@ -73,7 +73,7 @@ async function lockRequest(tx: Tx, id: number) {
 }
 
 /** مراجعة المشرف: يعتمده مباشرة إن كانت التكلفة ضمن الحد، وإلا يحوّله لاعتماد المدير. */
-export async function reviewBreakdownRequest(db: Db | Tx, id: number, opts: { estimatedCost?: number | null; userId?: number; limit?: number } = {}) {
+export async function reviewBreakdownRequest(db: Db | Tx, id: number, opts: { estimatedCost?: number | null; userId?: number; limit?: number; note?: string | null } = {}) {
   return db.transaction(async (tx) => {
     const r = await lockRequest(tx, id);
     if (r.status !== "pending_supervisor") throw new Error("الطلب ليس بانتظار المشرف");
@@ -82,7 +82,16 @@ export async function reviewBreakdownRequest(db: Db | Tx, id: number, opts: { es
     const status = cost > (opts.limit ?? BREAKDOWN_APPROVAL_LIMIT) ? "pending_approval" : "approved";
     const [row] = await tx
       .update(s.breakdownRequests)
-      .set({ status, estimatedCost: String(cost), reviewedBy: opts.userId ?? null, approvedBy: status === "approved" ? (opts.userId ?? null) : null })
+      .set({
+        status,
+        estimatedCost: String(cost),
+        reviewedBy: opts.userId ?? null,
+        reviewedAt: new Date(),
+        reviewNote: opts.note?.trim() || null,
+        // ضمن حد المشرف: المراجعة نفسها اعتماد، فيُسجَّل وقتها للاعتماد أيضاً
+        approvedBy: status === "approved" ? (opts.userId ?? null) : null,
+        approvedAt: status === "approved" ? new Date() : null,
+      })
       .where(eq(s.breakdownRequests.id, id))
       .returning();
     if (status === "approved") await notifyDriver(tx, r.driverId, { kind: "maint_approved", body: r.number, href: "/driver/breakdown" });
@@ -91,11 +100,14 @@ export async function reviewBreakdownRequest(db: Db | Tx, id: number, opts: { es
   });
 }
 
-export async function approveBreakdownRequest(db: Db | Tx, id: number, userId?: number) {
+export async function approveBreakdownRequest(db: Db | Tx, id: number, userId?: number, note?: string | null) {
   return db.transaction(async (tx) => {
     const r = await lockRequest(tx, id);
     if (r.status !== "pending_approval") throw new Error("الطلب ليس بانتظار الاعتماد");
-    await tx.update(s.breakdownRequests).set({ status: "approved", approvedBy: userId ?? null }).where(eq(s.breakdownRequests.id, id));
+    await tx
+      .update(s.breakdownRequests)
+      .set({ status: "approved", approvedBy: userId ?? null, approvedAt: new Date(), approvalNote: note?.trim() || null })
+      .where(eq(s.breakdownRequests.id, id));
     await notifyDriver(tx, r.driverId, { kind: "maint_approved", body: r.number, href: "/driver/breakdown" });
   });
 }

@@ -189,8 +189,8 @@ export function BreakdownRequestDocument({ company, doc, template = DEFAULT_TEMP
           ["وصف العطل", r.description],
           ["التكلفة التقديرية", cost != null ? `${fmt(cost)} ر.س` : "لم تُحدد بعد"],
           ["مسار الاعتماد", cost == null ? null : cost > BREAKDOWN_APPROVAL_LIMIT ? `أكثر من ${BREAKDOWN_APPROVAL_LIMIT.toLocaleString("en")} ر.س: المشرف ثم المدير` : "ضمن صلاحية المشرف"],
-          ["راجعه", doc.reviewer],
-          ["اعتمده", doc.approver],
+          ["راجعه", doc.reviewer ? [doc.reviewer, stamp(r.reviewedAt), r.reviewNote].filter(Boolean).join(" · ") : null],
+          ["اعتمده", doc.approver ? [doc.approver, stamp(r.approvedAt), r.approvalNote].filter(Boolean).join(" · ") : null],
           ["سبب الرفض", r.rejectReason],
           ["أمر الصيانة", doc.order?.id ? `${doc.order.number} (${MAINTENANCE_STATUS[doc.order.status!].label}) بمبلغ ${fmt(doc.order.total ?? 0)}` : null],
         ]}
@@ -198,3 +198,7 @@ export function BreakdownRequestDocument({ company, doc, template = DEFAULT_TEMP
     </Frame>
   );
 }
+
+/** وقت المراجعة أو الاعتماد بتوقيت الرياض. */
+const stamp = (d: Date | string | null | undefined) =>
+  d ? new Date(d).toLocaleString("en-GB", { timeZone: "Asia/Riyadh", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : null;

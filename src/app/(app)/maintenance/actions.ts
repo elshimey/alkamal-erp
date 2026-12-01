@@ -271,7 +271,7 @@ export async function saveRequestAction(data: FormData): Promise<PanelResult> {
 export async function reviewRequest(id: number, _: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("maintenance", "update");
   try {
-    const r = await reviewBreakdownRequest(db, id, { estimatedCost: optNum(fd.get("estimatedCost")), userId: user.id });
+    const r = await reviewBreakdownRequest(db, id, { estimatedCost: optNum(fd.get("estimatedCost")), userId: user.id, note: String(fd.get("note") ?? "") });
     refresh();
     return { ok: r.status === "approved" ? "اعتُمد الطلب" : "حُوّل الطلب لاعتماد المدير لتجاوزه الحد" };
   } catch (err) {
@@ -280,9 +280,14 @@ export async function reviewRequest(id: number, _: FormState, fd: FormData): Pro
 }
 
 export async function approveRequest(id: number): Promise<FormState> {
+  return approveRequestWithNote(id, {}, new FormData());
+}
+
+/** اعتماد المدير من المعاينة بملاحظة اختيارية. */
+export async function approveRequestWithNote(id: number, _: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("maintenance", "approve");
   try {
-    await approveBreakdownRequest(db, id, user.id);
+    await approveBreakdownRequest(db, id, user.id, String(fd.get("note") ?? ""));
     refresh();
     return { ok: "اعتُمد الطلب" };
   } catch (err) {

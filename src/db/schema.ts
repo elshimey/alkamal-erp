@@ -1536,6 +1536,11 @@ export const breakdownRequests = pgTable(
     rejectReason: text("reject_reason"),
     reviewedBy: ref("reviewed_by").references(() => users.id),
     approvedBy: ref("approved_by").references(() => users.id),
+    // المراجعة والاعتماد خطوتان بوقتين وملاحظتين (ملاحظة العميل التجريبي 4)
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    approvalNote: text("approval_note"),
     createdBy: ref("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
@@ -1679,6 +1684,8 @@ export const payrollLines = pgTable(
     deductions: money("deductions").notNull().default("0"),
     // للعرض فقط: العمولات قُيدت لحسابه عند اعتماد الشحنات
     commissions: money("commissions").notNull().default("0"),
+    // منها عمولات أشهر سابقة لم يصرفها أي مسير (ملاحظة العميل التجريبي 1)، داخلة في commissions
+    carriedCommissions: money("carried_commissions").notNull().default("0"),
     // للعرض فقط: المخالفات قُيدت على حسابه عند تسجيلها، ويخصمها المسير من الصافي
     violations: money("violations").notNull().default("0"),
     advanceDeduction: money("advance_deduction").notNull().default("0"),
@@ -1879,6 +1886,8 @@ export const bankReconciliations = pgTable(
   {
     id: id(),
     number: varchar("number", { length: 30 }).notNull().unique(),
+    // الرقم قبل فصل البادئة المشتركة (BR للتسويات وPR للطلبات، الترحيل 0052)
+    legacyNumber: varchar("legacy_number", { length: 30 }),
     accountId: ref("account_id").notNull().references(() => accounts.id),
     statementDate: date("statement_date").notNull(),
     // بعملة الحساب
@@ -2346,6 +2355,8 @@ export const purchaseOrderStatus = pgEnum("purchase_order_status", ["draft", "ap
 export const purchaseRequests = pgTable("purchase_requests", {
   id: id(),
   number: varchar("number", { length: 30 }).notNull().unique(),
+    // الرقم قبل فصل البادئة المشتركة (BR للتسويات وPR للطلبات، الترحيل 0052)
+    legacyNumber: varchar("legacy_number", { length: 30 }),
   requestDate: date("request_date").notNull(),
   neededBy: date("needed_by"),
   vehicleId: ref("vehicle_id").references(() => vehicles.id),
