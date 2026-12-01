@@ -180,7 +180,7 @@ export function buildAlerts(
       show: can(user.perms, "maintenance", "view") && alerts.plansDue > 0,
       tone: "amber",
       icon: "calendar",
-      text: `${alerts.plansDue} صيانة دورية متأخرة أو مستحقة خلال 7 أيام`,
+      text: `${alerts.plansDue} صيانة دورية متأخرة أو مستحقة خلال 7 أيام أو 1,000 كم`,
       href: "/maintenance/plans",
     },
     {

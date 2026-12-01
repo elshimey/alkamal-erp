@@ -563,10 +563,20 @@ async function accountIds(tx: Tx) {
 export async function approveWaybill(
   db: Db,
   id: number,
-  opts: { userId?: number; canOverride?: boolean; overrideReason?: string | null; fromInvoice?: string } = {},
+  opts: { userId?: number; canOverride?: boolean; overrideReason?: string | null; fromInvoice?: string; odometerEnd?: number | null } = {},
 ) {
   return db.transaction(async (tx) => {
     const w = await lockWaybill(tx, id);
+    // عداد الوصول يكتبه المكتب عند الاعتماد (قرار أحمد 2026-12-01): يحدّث عداد المركبة فتُحسب الصيانة الدورية بالكيلومتر
+    if (opts.odometerEnd != null && w.execution === "fleet") {
+      const km = opts.odometerEnd;
+      if (!Number.isInteger(km) || km < 0 || km > 9_999_999) throw new Error("عداد الوصول رقم صحيح بالكيلومتر");
+      if (w.odometerStart != null && km < w.odometerStart) throw new Error(`عداد الوصول (${km}) أقل من عداد البداية (${w.odometerStart})`);
+      if (km !== w.odometerEnd) {
+        await tx.update(s.waybills).set({ odometerEnd: km }).where(eq(s.waybills.id, id));
+        w.odometerEnd = km;
+      }
+    }
     if (!APPROVABLE.includes(w.status)) {
       throw new Error(w.status === "rejected" ? `الشحنة ${w.number} مرفوضة؛ صحّحها وأعدها لمسودة أولاً` : `الشحنة ${w.number} معتمدة مسبقاً`);
     }
@@ -881,7 +891,7 @@ export async function setWaybillStatus(
   db: Db,
   id: number,
   target: WaybillFlowStatus,
-  opts: { userId?: number; canOverride?: boolean; overrideReason?: string | null } = {},
+  opts: { userId?: number; canOverride?: boolean; overrideReason?: string | null; odometerEnd?: number | null } = {},
 ) {
   const [w] = await db.select({ status: s.waybills.status, number: s.waybills.number }).from(s.waybills).where(eq(s.waybills.id, id));
   if (!w) throw new Error("الشحنة غير موجودة");

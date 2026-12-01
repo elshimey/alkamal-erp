@@ -27,3 +27,18 @@ ALTER TABLE "payroll_lines" ADD COLUMN IF NOT EXISTS "carried_commissions" numer
 --> statement-breakpoint
 -- 4) حساب ذمة الجهة يُختار في بطاقتها (فارغ = حسب الدور): ورشة أو مورد مسجل محطة وقود لا تختلط ذمته بالديزل على 2103
 ALTER TABLE "parties" ADD COLUMN IF NOT EXISTS "payable_code" varchar(4);
+--> statement-breakpoint
+-- 5) الصيانة الدورية بالكيلومتر (ملاحظة العميل التجريبي 14): الخطة بالأيام أو بالكيلومتر أو بهما، والعداد يكتبه المكتب عند اعتماد الشحنة
+ALTER TABLE "maintenance_plans" ADD COLUMN IF NOT EXISTS "interval_km" integer;
+--> statement-breakpoint
+ALTER TABLE "maintenance_plans" ADD COLUMN IF NOT EXISTS "last_done_km" integer;
+--> statement-breakpoint
+ALTER TABLE "maintenance_plans" ALTER COLUMN "interval_days" DROP NOT NULL;
+--> statement-breakpoint
+ALTER TABLE "maintenance_plans" DROP CONSTRAINT IF EXISTS "maintenance_plans_interval";
+--> statement-breakpoint
+ALTER TABLE "maintenance_plans" ADD CONSTRAINT "maintenance_plans_interval" CHECK ("maintenance_plans"."interval_days" is null or "maintenance_plans"."interval_days" between 1 and 3650);
+--> statement-breakpoint
+ALTER TABLE "maintenance_plans" ADD CONSTRAINT "maintenance_plans_interval_km" CHECK ("maintenance_plans"."interval_km" is null or "maintenance_plans"."interval_km" between 100 and 1000000);
+--> statement-breakpoint
+ALTER TABLE "maintenance_plans" ADD CONSTRAINT "maintenance_plans_has_interval" CHECK ("maintenance_plans"."interval_days" is not null or "maintenance_plans"."interval_km" is not null);

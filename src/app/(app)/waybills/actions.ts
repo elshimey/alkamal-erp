@@ -182,6 +182,7 @@ export async function approveOne(id: number, _: FormState, fd: FormData): Promis
       userId: user.id,
       canOverride: hasSpecial(user.perms, "override_controls"),
       overrideReason: String(fd.get("overrideReason") ?? ""),
+      odometerEnd: formNumber(fd, "odometerEnd"),
     });
     refresh(id);
     return { ok: entry ? `اعتُمدت الشحنة ورُحّل القيد ${entry.number}` : "اعتُمدت الشحنة (بلا تكاليف تُقيد)" };
@@ -507,7 +508,12 @@ const isFlow = (v: string): v is WaybillFlowStatus => (WAYBILL_FLOW as readonly 
 export async function waybillToStatus(id: number, target: WaybillFlowStatus, fd?: FormData): Promise<FormState> {
   const user = await guard(target === "approved" ? "approve" : "update", id);
   try {
-    await setWaybillStatus(db, id, target, { userId: user.id, canOverride: hasSpecial(user.perms, "override_controls"), overrideReason: fd ? str(fd, "overrideReason") : undefined });
+    await setWaybillStatus(db, id, target, {
+      userId: user.id,
+      canOverride: hasSpecial(user.perms, "override_controls"),
+      overrideReason: fd ? str(fd, "overrideReason") : undefined,
+      odometerEnd: fd && target === "approved" ? formNumber(fd, "odometerEnd") : undefined,
+    });
   } catch (err) {
     return { error: errorMessage(err) };
   }

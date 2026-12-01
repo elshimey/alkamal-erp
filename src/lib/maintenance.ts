@@ -8,7 +8,7 @@ import { lineVat, round2 } from "@/lib/invoice-posting";
 import { approveExpenseWith, payableAccountFor, purchasePostingLines } from "@/lib/purchases";
 import { rateOn } from "@/lib/waybills";
 import { PURCHASE_ACCOUNTS } from "@/data/purchases";
-import { BREAKDOWN_APPROVAL_LIMIT, maintenanceAccountCode, type MaintenanceType } from "@/data/maintenance";
+import { BREAKDOWN_APPROVAL_LIMIT, maintenanceAccountCode, PLAN_ALERT_DAYS, PLAN_ALERT_KM, type MaintenanceType } from "@/data/maintenance";
 import { notifyDriver } from "@/lib/driver-notify";
 import { notifyOffice } from "@/lib/office-notify";
 import { cashAccountFor } from "@/lib/banks";
@@ -362,7 +362,9 @@ export async function completeMaintenanceOrder(db: Db | Tx, orderId: number, opt
         updatedAt: new Date(),
       })
       .where(eq(s.vehicles.id, o.vehicleId));
-    if (o.planId) await tx.update(s.maintenancePlans).set({ lastDoneDate: opts.completedDate }).where(eq(s.maintenancePlans.id, o.planId));
+    // آخر تنفيذ بالتاريخ والعداد (عداد الأمر، أو عداد المركبة إن لم يُكتب)
+    const doneKm = odometer ?? vehicle.odometer;
+    if (o.planId) await tx.update(s.maintenancePlans).set({ lastDoneDate: opts.completedDate, lastDoneKm: doneKm }).where(eq(s.maintenancePlans.id, o.planId));
     if (o.breakdownRequestId) await tx.update(s.breakdownRequests).set({ status: "completed" }).where(eq(s.breakdownRequests.id, o.breakdownRequestId));
   });
 }
@@ -398,62 +400,108 @@ export async function deleteMaintenanceOrder(db: Db | Tx, orderId: number, opts:
 
 // ───────────── الخطة الدورية ─────────────
 
-export async function savePlan(db: Db | Tx, input: { vehicleId: number; type: MaintenanceType; typeClassId?: number | null; title: string; intervalDays: number; lastDoneDate?: string | null }) {
+export interface PlanInput {
+  vehicleId: number;
+  type: MaintenanceType;
+  typeClassId?: number | null;
+  title: string;
+  intervalDays?: number | null;
+  intervalKm?: number | null;
+  lastDoneDate?: string | null;
+  lastDoneKm?: number | null;
+}
+
+/** الخطة بالأيام أو بالكيلومتر أو بهما معاً (أيهما يأتي أولاً). */
+function checkPlan(input: PlanInput) {
   const title = input.title.trim();
-  const typeClassId = await checkCustomValue(db, "maintenance_kind", input.type, input.typeClassId ?? null);
   if (!title) throw new Error("اسم الصيانة إلزامي");
-  if (!Number.isInteger(input.intervalDays) || input.intervalDays < 1) throw new Error("المدة بالأيام إلزامية");
+  const days = input.intervalDays ?? null;
+  const km = input.intervalKm ?? null;
+  if (days == null && km == null) throw new Error("اكتب المدة بالأيام أو المسافة بالكيلومتر (أو الاثنين)");
+  if (days != null && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new Error("المدة بالأيام بين 1 و 3650");
+  if (km != null && (!Number.isInteger(km) || km < 100 || km > 1_000_000)) throw new Error("المسافة بالكيلومتر بين 100 و 1,000,000");
+  const lastKm = input.lastDoneKm ?? null;
+  if (lastKm != null && (!Number.isInteger(lastKm) || lastKm < 0)) throw new Error("عداد آخر تنفيذ رقم صحيح بالكيلومتر");
+  return { title, intervalDays: days, intervalKm: km, lastDoneDate: input.lastDoneDate ?? null, lastDoneKm: lastKm };
+}
+
+export async function savePlan(db: Db | Tx, input: PlanInput) {
+  const v = checkPlan(input);
+  const typeClassId = await checkCustomValue(db, "maintenance_kind", input.type, input.typeClassId ?? null);
   const [row] = await db
     .insert(s.maintenancePlans)
-    .values({ vehicleId: input.vehicleId, type: input.type, typeClassId, title, intervalDays: input.intervalDays, lastDoneDate: input.lastDoneDate ?? null })
+    .values({ vehicleId: input.vehicleId, type: input.type, typeClassId, ...v })
     .onConflictDoUpdate({
       target: [s.maintenancePlans.vehicleId, s.maintenancePlans.title],
-      set: { type: input.type, typeClassId, intervalDays: input.intervalDays, lastDoneDate: input.lastDoneDate ?? sql`${s.maintenancePlans.lastDoneDate}`, isActive: true },
+      set: {
+        type: input.type,
+        typeClassId,
+        intervalDays: v.intervalDays,
+        intervalKm: v.intervalKm,
+        lastDoneDate: v.lastDoneDate ?? sql`${s.maintenancePlans.lastDoneDate}`,
+        lastDoneKm: v.lastDoneKm ?? sql`${s.maintenancePlans.lastDoneKm}`,
+        isActive: true,
+      },
     })
     .returning();
   return row;
 }
 
 /** تعديل خطة بعينها (المركبة والاسم قابلان للتغيير)، مع إيقافها أو إعادة تفعيلها. */
-export async function updatePlan(db: Db | Tx, id: number, input: { vehicleId: number; type: MaintenanceType; typeClassId?: number | null; title: string; intervalDays: number; lastDoneDate?: string | null; isActive: boolean }) {
-  const title = input.title.trim();
+export async function updatePlan(db: Db | Tx, id: number, input: PlanInput & { isActive: boolean }) {
+  const v = checkPlan(input);
   const typeClassId = await checkCustomValue(db, "maintenance_kind", input.type, input.typeClassId ?? null);
-  if (!title) throw new Error("اسم الصيانة إلزامي");
-  if (!Number.isInteger(input.intervalDays) || input.intervalDays < 1) throw new Error("المدة بالأيام إلزامية");
   const [clash] = await db
     .select({ id: s.maintenancePlans.id })
     .from(s.maintenancePlans)
-    .where(and(eq(s.maintenancePlans.vehicleId, input.vehicleId), eq(s.maintenancePlans.title, title), sql`${s.maintenancePlans.id} <> ${id}`));
+    .where(and(eq(s.maintenancePlans.vehicleId, input.vehicleId), eq(s.maintenancePlans.title, v.title), sql`${s.maintenancePlans.id} <> ${id}`));
   if (clash) throw new Error("للمركبة خطة أخرى بنفس الاسم");
   const [row] = await db
     .update(s.maintenancePlans)
-    .set({ vehicleId: input.vehicleId, type: input.type, typeClassId, title, intervalDays: input.intervalDays, lastDoneDate: input.lastDoneDate ?? null, isActive: input.isActive })
+    .set({ vehicleId: input.vehicleId, type: input.type, typeClassId, ...v, isActive: input.isActive })
     .where(eq(s.maintenancePlans.id, id))
     .returning();
   if (!row) throw new Error("الخطة غير موجودة");
   return row;
 }
 
-/** الاستحقاق التالي = آخر تنفيذ + المدة؛ بلا تنفيذ سابق تُعد مستحقة الآن. */
-export function nextDue(plan: { lastDoneDate: string | null; intervalDays: number }, today: string) {
+/** الاستحقاق التالي بالتاريخ = آخر تنفيذ + المدة؛ بلا تنفيذ سابق تُعد مستحقة الآن؛ null = الخطة بالكيلومتر فقط. */
+export function nextDue(plan: { lastDoneDate: string | null; intervalDays: number | null }, today: string) {
+  if (plan.intervalDays == null) return null;
   return plan.lastDoneDate ? addDays(plan.lastDoneDate, plan.intervalDays) : today;
+}
+
+/** الاستحقاق بالكيلومتر: عداد آخر تنفيذ + المسافة (بلا تنفيذ سابق = مستحقة الآن)، والباقي = الاستحقاق − عداد المركبة. */
+export function kmDue(plan: { lastDoneKm: number | null; intervalKm: number | null }, odometer: number) {
+  if (plan.intervalKm == null) return { dueKm: null, kmLeft: null };
+  const dueKm = plan.lastDoneKm != null ? plan.lastDoneKm + plan.intervalKm : odometer;
+  return { dueKm, kmLeft: dueKm - odometer };
+}
+
+/** حالة الخطة: متأخرة إن تجاوزت التاريخ أو الكيلومتر، وقريبة إن بقي أسبوع أو 1,000 كم، وإلا في موعدها. */
+export function planState(days: number | null, kmLeft: number | null): "overdue" | "soon" | "ok" {
+  if ((days != null && days < 0) || (kmLeft != null && kmLeft < 0)) return "overdue";
+  if ((days != null && days <= PLAN_ALERT_DAYS) || (kmLeft != null && kmLeft <= PLAN_ALERT_KM)) return "soon";
+  return "ok";
 }
 
 /** الخطط النشطة مع استحقاقها، الأقرب أولاً. */
 export async function planSchedule(db: Db | Tx, today: string) {
   const rows = await db
-    .select({ p: s.maintenancePlans, plate: s.vehicles.plate, typeLabel: s.lookupValues.label })
+    .select({ p: s.maintenancePlans, plate: s.vehicles.plate, odometer: s.vehicles.odometer, typeLabel: s.lookupValues.label })
     .from(s.maintenancePlans)
     .innerJoin(s.vehicles, eq(s.vehicles.id, s.maintenancePlans.vehicleId))
     .leftJoin(s.lookupValues, eq(s.lookupValues.id, s.maintenancePlans.typeClassId))
     .where(and(eq(s.maintenancePlans.isActive, true), sql`${s.vehicles.status} <> 'sold'`));
+  const rank = { overdue: 0, soon: 1, ok: 2 } as const;
   return rows
-    .map(({ p, plate, typeLabel }) => {
+    .map(({ p, plate, odometer, typeLabel }) => {
       const due = nextDue(p, today);
-      const days = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000);
-      return { ...p, plate, typeLabel, due, days };
+      const days = due ? Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000) : null;
+      const { dueKm, kmLeft } = kmDue(p, odometer);
+      return { ...p, plate, odometer, typeLabel, due, days, dueKm, kmLeft, state: planState(days, kmLeft) };
     })
-    .sort((a, b) => a.days - b.days);
+    .sort((a, b) => rank[a.state] - rank[b.state] || (a.days ?? 99_999) - (b.days ?? 99_999) || (a.kmLeft ?? 9e9) - (b.kmLeft ?? 9e9));
 }
 
 // ───────────── القوائم والمعاينة (بآلية الفواتير) ─────────────

@@ -44,3 +44,5 @@ export const maintenanceAccountCode = (type: MaintenanceType) => (type === "tire
 
 // تنبيه الخطة الدورية قبل موعدها بهذه الأيام
 export const PLAN_ALERT_DAYS = 7;
+// وتنبيه الخطة بالكيلومتر قبل موعدها بهذه المسافة
+export const PLAN_ALERT_KM = 1000;

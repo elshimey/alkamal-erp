@@ -311,14 +311,17 @@ export async function rejectRequest(id: number, _: FormState, fd: FormData): Pro
 export async function savePlans(rows: SheetRow[]) {
   await requirePermission("maintenance", "update");
   const result = await saveSheetRows(rows, async (r) => {
-    const interval = cell.number(r.intervalDays, "المدة بالأيام");
-    if (!interval) throw new Error("المدة بالأيام إلزامية");
+    const days = cell.number(r.intervalDays, "كل (يوم)");
+    const km = cell.number(r.intervalKm, "كل (كم)");
+    const lastKm = cell.number(r.lastDoneKm, "عداد آخر تنفيذ");
     await savePlan(db, {
       vehicleId: Number(cell.required(r.vehicleId, "المركبة")),
       ...kindOf(r.type),
       title: cell.required(r.title, "اسم الصيانة"),
-      intervalDays: Math.round(interval),
+      intervalDays: days ? Math.round(days) : null,
+      intervalKm: km ? Math.round(km) : null,
       lastDoneDate: cell.date(r.lastDone, "آخر تنفيذ"),
+      lastDoneKm: lastKm != null ? Math.round(lastKm) : null,
     });
   });
   refresh();
@@ -329,11 +332,24 @@ export async function savePlans(rows: SheetRow[]) {
 export async function savePlanAction(id: number | null, data: FormData): Promise<PanelResult> {
   await requirePermission("maintenance", "update");
   const get = (k: string) => String(data.get(k) ?? "").trim();
+  const int = (k: string, label: string) => {
+    const v = get(k).replace(/,/g, "");
+    if (!v) return null;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0) throw new Error(`${label}: رقم صحيح`);
+    return n;
+  };
   try {
     if (!get("vehicleId")) throw new Error("اختر المركبة");
-    const interval = Number(get("intervalDays"));
-    if (!Number.isInteger(interval) || interval < 1 || interval > 3650) throw new Error("المدة بالأيام بين 1 و 3650");
-    const input = { vehicleId: Number(get("vehicleId")), ...kindOf(get("type")), title: get("title"), intervalDays: interval, lastDoneDate: get("lastDone") || null };
+    const input = {
+      vehicleId: Number(get("vehicleId")),
+      ...kindOf(get("type")),
+      title: get("title"),
+      intervalDays: int("intervalDays", "كل (يوم)"),
+      intervalKm: int("intervalKm", "كل (كم)"),
+      lastDoneDate: get("lastDone") || null,
+      lastDoneKm: int("lastDoneKm", "عداد آخر تنفيذ"),
+    };
     const plan = id ? await updatePlan(db, id, { ...input, isActive: data.get("isActive") === "on" }) : await savePlan(db, input);
     refresh();
     return { ok: `حُفظت الخطة «${plan.title}»`, id: plan.id, label: plan.title };

@@ -688,6 +688,38 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(logs[0].entity).toBe("waybill");
     });
 
+    it("عداد الوصول عند الاعتماد يحدّث المركبة والصيانة الدورية بالكيلومتر", async () => {
+      const [{ km: startKm }] = await db.select({ km: s.vehicles.odometer }).from(s.vehicles).where(eq(s.vehicles.id, vehicle.id));
+      const plan = await savePlan(db, { vehicleId: vehicle.id, type: "consumable", title: "زيت بالكيلومتر", intervalKm: 10000, lastDoneKm: 100000 });
+      await expect(savePlan(db, { vehicleId: vehicle.id, type: "consumable", title: "بلا مدة" })).rejects.toThrow("الأيام أو المسافة");
+      await expect(savePlan(db, { vehicleId: vehicle.id, type: "consumable", title: "قصيرة", intervalKm: 50 })).rejects.toThrow("بين 100");
+      await db.update(s.vehicles).set({ odometer: 105000 }).where(eq(s.vehicles.id, vehicle.id));
+      const byKm = async () => (await planSchedule(db, D)).find((p) => p.id === plan.id)!;
+      expect(await byKm()).toMatchObject({ days: null, dueKm: 110000, kmLeft: 5000, state: "ok" });
+
+      const w = await createWaybill(db, { waybillDate: D, customerId, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id });
+      await updateWaybill(db, w.id, { odometerStart: 105000 });
+      await expect(approveWaybill(db, w.id, { canOverride: true, overrideReason: "اختبار", odometerEnd: 104000 })).rejects.toThrow("أقل من عداد البداية");
+      await approveWaybill(db, w.id, { canOverride: true, overrideReason: "اختبار", odometerEnd: 109500 });
+      expect((await db.select({ km: s.waybills.odometerEnd }).from(s.waybills).where(eq(s.waybills.id, w.id)))[0].km).toBe(109500);
+      expect(await byKm()).toMatchObject({ kmLeft: 500, state: "soon" });
+      expect((await alertCounts(db, D)).plansDue).toBeGreaterThanOrEqual(1);
+
+      // إكمال أمر الخطة يسجّل عداد آخر تنفيذ فيبدأ العد من جديد
+      const [no] = await createOrdersFrom(db, { plans: [plan.id] }, { orderDate: D });
+      const [order] = await db.select().from(s.maintenanceOrders).where(eq(s.maintenanceOrders.number, no));
+      await db.update(s.maintenanceOrders).set({ status: "approved" }).where(eq(s.maintenanceOrders.id, order.id));
+      await completeMaintenanceOrder(db, order.id, { completedDate: D, odometer: 110200 });
+      expect(await byKm()).toMatchObject({ lastDoneKm: 110200, dueKm: 120200, kmLeft: 10000, state: "ok" });
+
+      await db.delete(s.maintenanceOrders).where(eq(s.maintenanceOrders.id, order.id));
+      await db.delete(s.maintenancePlans).where(eq(s.maintenancePlans.id, plan.id));
+      await revertWaybill(db, w.id);
+      await setWaybillStatus(db, w.id, "draft");
+      await deleteWaybill(db, w.id, { reason: "اختبار العداد" });
+      await db.update(s.vehicles).set({ odometer: startKm, status: "active" }).where(eq(s.vehicles.id, vehicle.id));
+    });
+
     it("الفاتورة التجميعية: سطر لكل شحنة ومصاريفها المحمّلة، والإيراد والضريبة عند الإصدار", async () => {
       const [waiting] = await db.select().from(s.chargeTypes).where(eq(s.chargeTypes.nameAr, "انتظار"));
       await addExpense(db, firstId, { chargeTypeId: waiting.id, amount: 200, billTo: "customer" });

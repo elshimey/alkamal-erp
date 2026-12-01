@@ -204,7 +204,22 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
         icon: "check",
         hint: "يرحّل قيد التكلفة وتصبح جاهزة للفوترة",
         action: to("approved"),
-        confirm: { title: `اعتماد الشحنة ${w.number}`, text: "يُرحّل قيد تكلفة الرحلة (الديزل والعمولة والمصاريف) وتصبح الشحنة جاهزة للفوترة.", submit: "اعتماد", fields: overrideField },
+        confirm: {
+          title: `اعتماد الشحنة ${w.number}`,
+          text: "يُرحّل قيد تكلفة الرحلة (الديزل والعمولة والمصاريف) وتصبح الشحنة جاهزة للفوترة.",
+          submit: "اعتماد",
+          fields: (
+            <>
+              {w.execution === "fleet" && (
+                <label className="block text-sm">
+                  <span className="mb-1 block text-gray-600">عداد المركبة عند الوصول (كم)</span>
+                  <input name="odometerEnd" defaultValue={w.odometerEnd ?? ""} className={inputCls} dir="ltr" inputMode="numeric" placeholder="يحدّث الصيانة الدورية بالكيلومتر" />
+                </label>
+              )}
+              {overrideField}
+            </>
+          ),
+        },
       });
     const dateField = (
       <label className="block text-sm">

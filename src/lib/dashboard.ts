@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "@/db";
-import { PLAN_ALERT_DAYS } from "@/data/maintenance";
+import { PLAN_ALERT_DAYS, PLAN_ALERT_KM } from "@/data/maintenance";
 import { expiryCounts, type OwnerKind } from "@/lib/documents";
 
 // باقي القسط من سنداته المرحّلة (جدول أقساط الدائنين)
@@ -414,8 +414,9 @@ export async function alertCounts(db: Db, today: string, docKinds?: OwnerKind[])
           (select count(*) from breakdown_requests where status = 'approved')::int as approved_breakdowns,
           (select count(*) from maintenance_orders where status = 'approved')::int as open_maintenance,
           (select count(*) from maintenance_orders where status = 'draft')::int as draft_maintenance,
-          (select count(*) from maintenance_plans where is_active
-            and coalesce(last_done_date + interval_days, ${today}::date) <= ${today}::date + ${PLAN_ALERT_DAYS}::int)::int as plans_due,
+          (select count(*) from maintenance_plans p join vehicles v on v.id = p.vehicle_id and v.status <> 'sold' where p.is_active
+            and ((p.interval_days is not null and coalesce(p.last_done_date + p.interval_days, ${today}::date) <= ${today}::date + ${PLAN_ALERT_DAYS}::int)
+              or (p.interval_km is not null and coalesce(p.last_done_km + p.interval_km, v.odometer) - v.odometer <= ${PLAN_ALERT_KM}::int)))::int as plans_due,
           (select count(*) from payroll_runs where status = 'draft')::int as draft_payroll,
           (select count(*) from payroll_runs where status = 'approved')::int as unpaid_payroll,
           (select count(*) from employee_advances where status = 'pending')::int as pending_advances,

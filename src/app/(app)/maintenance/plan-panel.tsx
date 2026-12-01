@@ -34,11 +34,17 @@ export async function PlanPanel({ id, closeHref, savedHref }: { id: number | nul
         <PanelField label="نوع الصيانة" required hint="أو أضف نوعاً جديداً من القائمة">
           <FormCombo name="type" options={kinds} create="maintenance_kind" defaultValue={plan ? joinCustom(plan.type, plan.typeClassId) : "mechanical"} required placeholder="اختر أو أضف نوعاً…" />
         </PanelField>
-        <PanelField label="تتكرر كل (يوم)" required>
-          <Input name="intervalDays" type="number" min={1} max={3650} step={1} required defaultValue={plan?.intervalDays} dir="ltr" className="w-full" />
+        <PanelField label="تتكرر كل (يوم)" hint="اكتب الأيام أو الكيلومترات أو الاثنين؛ تُستحق بأيهما يأتي أولاً">
+          <Input name="intervalDays" type="number" min={1} max={3650} step={1} defaultValue={plan?.intervalDays ?? ""} dir="ltr" className="w-full" />
+        </PanelField>
+        <PanelField label="أو كل (كم)" hint="مثل 10000 لتغيير الزيت؛ العداد يتحدث عند اعتماد كل شحنة">
+          <Input name="intervalKm" type="number" min={100} max={1000000} step={1} defaultValue={plan?.intervalKm ?? ""} dir="ltr" className="w-full" />
         </PanelField>
         <PanelField label="آخر تنفيذ" hint="فارغ = مستحقة الآن">
           <Input name="lastDone" type="date" defaultValue={plan?.lastDoneDate ?? ""} className="w-full" />
+        </PanelField>
+        <PanelField label="عداد آخر تنفيذ (كم)" hint="للخطة بالكيلومتر؛ فارغ = مستحقة الآن">
+          <Input name="lastDoneKm" type="number" min={0} step={1} defaultValue={plan?.lastDoneKm ?? ""} dir="ltr" className="w-full" />
         </PanelField>
         {plan && (
           <PanelField label="الحالة">

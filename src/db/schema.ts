@@ -1510,14 +1510,19 @@ export const maintenancePlans = pgTable(
     // نوع أضافه المستخدم ويتصرف مثل type (انظر src/data/custom-lists.ts)
     typeClassId: ref("type_class_id").references((): AnyPgColumn => lookupValues.id),
     title: text("title").notNull(),
-    intervalDays: integer("interval_days").notNull(),
+    // الخطة بالأيام أو بالكيلومتر أو بهما معاً (أيهما يأتي أولاً)
+    intervalDays: integer("interval_days"),
+    intervalKm: integer("interval_km"),
     lastDoneDate: date("last_done_date"),
+    lastDoneKm: integer("last_done_km"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("maintenance_plans_vehicle_title_uq").on(t.vehicleId, t.title),
-    check("maintenance_plans_interval", sql`${t.intervalDays} between 1 and 3650`),
+    check("maintenance_plans_interval", sql`${t.intervalDays} is null or ${t.intervalDays} between 1 and 3650`),
+    check("maintenance_plans_interval_km", sql`${t.intervalKm} is null or ${t.intervalKm} between 100 and 1000000`),
+    check("maintenance_plans_has_interval", sql`${t.intervalDays} is not null or ${t.intervalKm} is not null`),
   ],
 );
 

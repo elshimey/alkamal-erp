@@ -10,7 +10,7 @@ import { customListOptions } from "@/lib/custom-lists";
 import { joinCustom } from "@/data/custom-lists";
 import { listHref, type DocListParams } from "@/lib/doc-filters";
 import { todayRiyadh } from "@/lib/dates";
-import { MAINTENANCE_STATUS, MAINTENANCE_TYPES, PLAN_ALERT_DAYS } from "@/data/maintenance";
+import { MAINTENANCE_STATUS, MAINTENANCE_TYPES, PLAN_ALERT_DAYS, PLAN_ALERT_KM } from "@/data/maintenance";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DocToolbar } from "@/components/doc-toolbar";
 import { Icon } from "@/components/icons";
@@ -47,11 +47,10 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
       .where(inArray(s.maintenanceOrders.status, ["draft", "approved"])),
   ]);
   const openByPlan = new Map(openOrders.filter((o) => o.planId).map((o) => [o.planId!, o]));
-  const state = (days: number) => (days < 0 ? "overdue" : days <= PLAN_ALERT_DAYS ? "soon" : "ok");
   const q = sp.q?.trim().toLowerCase();
   const plans = all.filter(
     (p) =>
-      (!sp.status || state(p.days) === sp.status) &&
+      (!sp.status || p.state === sp.status) &&
       (!Number(sp.vehicle) || p.vehicleId === Number(sp.vehicle)) &&
       (!sp.type || p.type === sp.type) &&
       (!q || `${p.plate} ${p.title} ${(p.typeLabel ?? MAINTENANCE_TYPES[p.type])}`.toLowerCase().includes(q)),
@@ -68,11 +67,11 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
     : [];
   const canCreate = can(user.perms, "maintenance", "create");
   const selectable = canCreate ? plans.filter((p) => !openByPlan.has(p.id)) : [];
-  const counts = { overdue: all.filter((p) => p.days < 0).length, soon: all.filter((p) => state(p.days) === "soon").length };
+  const counts = { overdue: all.filter((p) => p.state === "overdue").length, soon: all.filter((p) => p.state === "soon").length };
 
   const canUpdate = can(user.perms, "maintenance", "update");
   const listParams = { ...sp, new: undefined, add: undefined, edit: undefined };
-  const description = `خطة دورية لكل مركبة بالمدة (بالأيام). تظهر في التنبيهات قبل موعدها بـ ${PLAN_ALERT_DAYS} أيام، وإكمال أمر صيانة مرتبط بها يحدّث آخر تنفيذ.`;
+  const description = `خطة دورية لكل مركبة بالأيام أو بالكيلومتر (أيهما يأتي أولاً). عداد المركبة يتحدث عند اعتماد كل شحنة، والتنبيه قبل الموعد بـ ${PLAN_ALERT_DAYS} أيام أو ${PLAN_ALERT_KM.toLocaleString("en")} كم، وإكمال أمر صيانة مرتبط بها يحدّث آخر تنفيذ وعداده.`;
   const editId = canUpdate ? Number(sp.edit) || null : null;
 
   if (sp.add === "1" && canUpdate)
@@ -89,19 +88,29 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
               { key: "vehicleId", label: "المركبة", type: "select", required: true, options: vehicles, width: "9rem", create: "vehicle" },
               { key: "type", label: "النوع", type: "select", required: true, options: kinds, create: "maintenance_kind", width: "11rem" },
               { key: "title", label: "اسم الصيانة", required: true, width: "14rem", placeholder: "تغيير زيت" },
-              { key: "intervalDays", label: "كل (يوم)", type: "number", required: true, width: "6rem", placeholder: "30" },
+              { key: "intervalDays", label: "كل (يوم)", type: "number", width: "6rem", placeholder: "30" },
+              { key: "intervalKm", label: "كل (كم)", type: "number", width: "6rem", placeholder: "10000" },
               { key: "lastDone", label: "آخر تنفيذ", type: "date" },
+              { key: "lastDoneKm", label: "عداد آخر تنفيذ", type: "number", width: "7rem" },
             ]}
           />
-          <p className="mt-2 text-xs text-gray-500">نفس المركبة واسم الصيانة مرة ثانية يحدّث الخطة القائمة بدل تكرارها.</p>
+          <p className="mt-2 text-xs text-gray-500">اكتب الأيام أو الكيلومترات أو الاثنين. نفس المركبة واسم الصيانة مرة ثانية يحدّث الخطة القائمة بدل تكرارها.</p>
         </Card>
       </>
     );
 
   const empty = all.length ? "لا توجد خطط بهذه الشروط" : "لا توجد خطط دورية بعد";
-  const dueBadge = (days: number): { label: string; tone: "red" | "amber" | "green" } =>
-    days < 0 ? { label: `متأخرة ${-days} يوم`, tone: "red" } : days <= PLAN_ALERT_DAYS ? { label: days === 0 ? "مستحقة اليوم" : `خلال ${days} يوم`, tone: "amber" } : { label: `بعد ${days} يوم`, tone: "green" };
   type P = (typeof plans)[number];
+  const km = (n: number) => `${n.toLocaleString("en")} كم`;
+  // الحالة من الأيام أو الكيلومترات، والنص بأقربهما
+  const dueBadge = (p: P): { label: string; tone: "red" | "amber" | "green" } => {
+    const parts: string[] = [];
+    if (p.days != null) parts.push(p.days < 0 ? `متأخرة ${-p.days} يوم` : p.days === 0 ? "مستحقة اليوم" : `بعد ${p.days} يوم`);
+    if (p.kmLeft != null) parts.push(p.kmLeft < 0 ? `تجاوزت ${km(-p.kmLeft)}` : p.kmLeft === 0 ? "مستحقة الآن" : `بعد ${km(p.kmLeft)}`);
+    return { label: parts.join(" · "), tone: p.state === "overdue" ? "red" : p.state === "soon" ? "amber" : "green" };
+  };
+  const every = (p: P) => [p.intervalDays != null && `${p.intervalDays} يوم`, p.intervalKm != null && km(p.intervalKm)].filter(Boolean).join(" أو ");
+  const dueText = (p: P) => [p.due && fmtDate(p.due), p.dueKm != null && `عند ${km(p.dueKm)}`].filter(Boolean).join(" · ");
   const orderHref = (p: P) => `/maintenance?new=1&vehicle=${p.vehicleId}&plan=${p.id}&type=${encodeURIComponent(joinCustom(p.type, p.typeClassId))}`;
   const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
   const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
@@ -109,10 +118,10 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
     <>
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-display text-lg font-semibold text-brand-900">{openPlan.title}</span>
-        <Badge tone={dueBadge(openPlan.days).tone}>{dueBadge(openPlan.days).label}</Badge>
+        <Badge tone={dueBadge(openPlan).tone}>{dueBadge(openPlan).label}</Badge>
       </div>
       <p className="mt-0.5 truncate text-sm text-gray-600">
-        {openPlan.plate} · {openPlan.typeLabel ?? MAINTENANCE_TYPES[openPlan.type]} · كل {openPlan.intervalDays} يوم
+        {openPlan.plate} · {openPlan.typeLabel ?? MAINTENANCE_TYPES[openPlan.type]} · كل {every(openPlan)}
       </p>
     </>
   );
@@ -120,8 +129,9 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
     <>
       <SheetFacts
         items={[
-          ["الاستحقاق", <span key="d" className="ltr-nums">{fmtDate(openPlan.due)}</span>],
-          ["آخر تنفيذ", openPlan.lastDoneDate ? <span key="l" className="ltr-nums">{fmtDate(openPlan.lastDoneDate)}</span> : "—"],
+          ["الاستحقاق", <span key="d" className="ltr-nums">{dueText(openPlan) || "—"}</span>],
+          ["آخر تنفيذ", <span key="l" className="ltr-nums">{[openPlan.lastDoneDate && fmtDate(openPlan.lastDoneDate), openPlan.lastDoneKm != null && km(openPlan.lastDoneKm)].filter(Boolean).join(" · ") || "—"}</span>],
+          ["عداد المركبة الآن", <span key="o" className="ltr-nums">{km(openPlan.odometer)}</span>],
         ]}
       />
       <h3 className="mt-5 mb-2 text-sm font-semibold text-gray-700">سجل التنفيذ</h3>
@@ -180,7 +190,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
         tabs={[
           { key: "", label: "كل الخطط", count: all.length },
           { key: "overdue", label: "متأخرة", count: counts.overdue, attn: true },
-          { key: "soon", label: `خلال ${PLAN_ALERT_DAYS} أيام`, count: counts.soon, attn: true },
+          { key: "soon", label: "قريبة", count: counts.soon, attn: true },
           { key: "ok", label: "في موعدها", count: all.length - counts.overdue - counts.soon },
         ].map((x) => ({ ...x, href: listHref(BASE, sp, { status: x.key || undefined, open: undefined }), active: (sp.status ?? "") === x.key }))}
       />
@@ -213,16 +223,16 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
               key={p.id}
               href={listHref(BASE, sp, { open: String(p.id) })}
               number={p.title}
-              status={dueBadge(p.days)}
-              date={p.due}
+              status={dueBadge(p)}
+              date={p.due ?? today}
               party={<Plate>{p.plate}</Plate>}
               meta={
                 <>
                   <span>{p.typeLabel ?? MAINTENANCE_TYPES[p.type]}</span>
-                  <span>كل {p.intervalDays} يوم</span>
+                  <span>كل {every(p)}</span>
                 </>
               }
-              next={canCreate && !openByPlan.has(p.id) && p.days <= PLAN_ALERT_DAYS ? "أنشئ أمر صيانة" : null}
+              next={canCreate && !openByPlan.has(p.id) && p.state !== "ok" ? "أنشئ أمر صيانة" : null}
               active={p.id === openId}
             />
           ))}
@@ -248,7 +258,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
           {plans.map((p) => {
             const openOrder = openByPlan.get(p.id);
             const go = listHref(BASE, sp, { open: String(p.id) });
-            const badge = dueBadge(p.days);
+            const badge = dueBadge(p);
             return (
               <ClickRow key={p.id} href={go} className={`transition hover:bg-brand-50/40 ${p.id === openId ? "bg-brand-50/70" : ""}`}>
                 <Td>{selectable.some((x) => x.id === p.id) && <RowCheck form={BULK_FORM} id={p.id} amount="0" />}</Td>
@@ -261,14 +271,17 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
                   <Plate>{p.plate}</Plate>
                   <Sub>{p.typeLabel ?? MAINTENANCE_TYPES[p.type]}</Sub>
                 </Td>
-                <Td className="ltr-nums whitespace-nowrap">{p.intervalDays} يوم</Td>
-                <Td className="ltr-nums whitespace-nowrap">{p.lastDoneDate ? fmtDate(p.lastDoneDate) : "—"}</Td>
-                <StatusCell status={badge} sub={fmtDate(p.due)} />
+                <Td className="ltr-nums whitespace-nowrap">{every(p)}</Td>
+                <Td className="ltr-nums whitespace-nowrap">
+                  {p.lastDoneDate ? fmtDate(p.lastDoneDate) : "—"}
+                  {p.lastDoneKm != null && <Sub>{km(p.lastDoneKm)}</Sub>}
+                </Td>
+                <StatusCell status={badge} sub={dueText(p)} />
                 <NextStepCell
                   {...(openOrder
                     ? { href: `/maintenance?open=${openOrder.id}`, label: `${openOrder.number} · ${MAINTENANCE_STATUS[openOrder.status].label}` }
                     : canCreate
-                      ? { href: orderHref(p), label: "أنشئ أمر صيانة", go: p.days <= PLAN_ALERT_DAYS }
+                      ? { href: orderHref(p), label: "أنشئ أمر صيانة", go: p.state !== "ok" }
                       : { note: "—" })}
                 />
                 <EdgeCell tone={badge.tone} />

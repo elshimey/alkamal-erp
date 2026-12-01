@@ -110,6 +110,9 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
   const fleet = w.execution === "fleet";
   const route = routes.find((r) => r.value === String(w.routeId))?.label ?? "—";
   const km = w.odometerStart != null && w.odometerEnd != null ? w.odometerEnd - w.odometerStart : null;
+  // آخر عداد سجله السائق في مراحل الرحلة، وآخر قراءة للمركبة: يُقترحان في خانة عداد الوصول عند الاعتماد
+  const lastStageKm = [...stages].reverse().find((st) => st.odometer != null)?.odometer ?? null;
+  const vehicleKm = canApprove && fleet && w.vehicleId ? ((await db.select({ km: s.vehicles.odometer }).from(s.vehicles).where(eq(s.vehicles.id, w.vehicleId)))[0]?.km ?? null) : null;
 
   const facts: [string, React.ReactNode][] = [
     ["العميل", row.customer],
@@ -176,6 +179,12 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
             {canApprove && (
               <ActionForm action={approveOne.bind(null, id)} className="flex flex-col gap-2" resetOnSuccess={false}>
                 {issues.length > 0 && canOverride && <Input name="overrideReason" placeholder="سبب تجاوز الضوابط" />}
+                {fleet && (
+                  <Field label="عداد المركبة عند الوصول (كم)">
+                    <Input name="odometerEnd" defaultValue={w.odometerEnd ?? lastStageKm ?? ""} placeholder={vehicleKm != null ? `آخر قراءة ${vehicleKm.toLocaleString("en")}` : ""} dir="ltr" inputMode="numeric" />
+                    <span className="mt-1 block text-xs text-gray-500">يحدّث عداد المركبة فتُحسب الصيانة الدورية بالكيلومتر.</span>
+                  </Field>
+                )}
                 <SubmitButton>اعتماد الشحنة</SubmitButton>
                 <p className="text-xs text-gray-500">يُقيد عند الاعتماد ما على الشحنة من تكلفة (عمولة السائق، الناقل الخارجي، مصاريفها) إن وُجدت؛ الإيراد يُقيد عند إصدار الفاتورة.</p>
               </ActionForm>
