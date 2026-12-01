@@ -22,7 +22,7 @@ export function OrderProviderFields({ suppliers, cashes, moreCashes }: { supplie
       <PanelField label={label} required hint={hint}>
         <FormCombo name="supplierId" options={suppliers} create="workshop" required placeholder="ابحث عن الورشة أو المورد…" />
       </PanelField>
-      <PanelField label="رقم فاتورة المورد">
+      <PanelField label="رقم فاتورة المورد (رقم خارجي)" hint="الرقم المكتوب على ورقة الورشة. الأمر نفسه هو فاتورتها في الحسابات (تُقيد الورشة دائنة عند اعتماده)، فلا تُدخلها مرة أخرى في فواتير الموردين؛ ولا يتكرر الرقم لنفس الورشة.">
         <Input name="supplierInvoiceNo" dir="ltr" className="w-full" />
       </PanelField>
     </>

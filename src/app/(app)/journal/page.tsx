@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { EdgeCell } from "@/components/desk-list";
+import { EdgeCell, StatusTabs } from "@/components/desk-list";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { countEntries, entryDoc, listEntries, type EntryFilter } from "@/lib/journal";
+import { countEntries, countEntriesBySource, entryDoc, listEntries, type EntryFilter } from "@/lib/journal";
 import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import { getCompany, getInvoiceTemplate } from "@/lib/company";
 import { listHref, parseDocFilter, type DocListParams } from "@/lib/doc-filters";
 import { todayRiyadh } from "@/lib/dates";
-import { ENTRY_KINDS, ENTRY_STATUS, sourceLabel } from "@/data/journal";
+import { ENTRY_KINDS, ENTRY_SOURCE_GROUPS, ENTRY_STATUS, sourceLabel } from "@/data/journal";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { BulkPdfButton } from "@/components/bulk-pdf";
 import { DocToolbar } from "@/components/doc-toolbar";
@@ -24,17 +24,18 @@ const SORTS = { date_desc: "الأحدث أولاً", date_asc: "الأقدم أ
 const BASE = "/journal";
 const btn = "rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
 
-export default async function JournalPage({ searchParams }: { searchParams: Promise<DocListParams> }) {
+export default async function JournalPage({ searchParams }: { searchParams: Promise<DocListParams & { src?: string }> }) {
   const user = await requirePermission("journal_entries", "view");
   const sp = await searchParams;
   const f = parseDocFilter(sp, Object.keys(ENTRY_KINDS), todayRiyadh());
   const view = sp.view === "sheet" ? "sheet" : "table";
   const openId = view === "table" ? Number(sp.open) || null : null;
   const { page, offset } = pageOf(sp.page);
-  const ef: EntryFilter = { q: f.q, from: f.from, to: f.to, kind: f.status as EntryFilter["kind"], sort: f.sort in SORTS ? (f.sort as keyof typeof SORTS) : undefined };
-  const [list, count, openDoc, company, template] = await Promise.all([
+  const ef: EntryFilter = { q: f.q, from: f.from, to: f.to, kind: f.status as EntryFilter["kind"], sort: f.sort in SORTS ? (f.sort as keyof typeof SORTS) : undefined, src: sp.src === "manual" || (sp.src && sp.src in ENTRY_SOURCE_GROUPS) ? sp.src : undefined };
+  const [list, count, bySource, openDoc, company, template] = await Promise.all([
     listEntries(db, ef, PAGE_SIZE, offset),
     countEntries(db, ef),
+    countEntriesBySource(db, ef),
     openId ? entryDoc(db, openId) : Promise.resolve(null),
     getCompany(db),
     getInvoiceTemplate(db),
@@ -65,6 +66,18 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
       </PageHeader>
 
       <DocToolbar base={BASE} params={sp} statuses={ENTRY_KINDS} allStatuses="كل القيود" pay={false} sorts={SORTS} noun="قيد" exportName="القيود-اليومية" count={count} placeholder="ابحث بالرقم أو الوصف أو الحساب" />
+
+      {/* تبويبات حسب مصدر القيد بعددها (بنفس البحث والفترة) */}
+      <StatusTabs
+        label="مصدر القيد"
+        tabs={[
+          { key: "", label: "كل المصادر", count: bySource.all },
+          { key: "manual", label: "يدوي", count: bySource.manual },
+          ...Object.entries(ENTRY_SOURCE_GROUPS).map(([key, g]) => ({ key, label: g.label, count: bySource[key] ?? 0 })),
+        ]
+          .filter((t) => !t.key || t.count > 0 || t.key === ef.src)
+          .map((t) => ({ ...t, href: listHref(BASE, { ...sp, src: t.key || undefined } as DocListParams, { page: undefined, open: undefined }), active: (ef.src ?? "") === t.key }))}
+      />
 
       {view === "sheet" ? (
         <>

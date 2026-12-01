@@ -1,4 +1,5 @@
 import { and, eq, or, sql } from "drizzle-orm";
+import Link from "next/link";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { driverOptions, payFromTree, toAccountOptions } from "@/lib/lookups";
@@ -97,6 +98,13 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
               </PanelField>
             </div>
             <div className="group-has-[#pay-custody:checked]/kind:block hidden">
+              <p className="mb-2 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900">
+                صرف العهدة يسلّم السائق نقداً يبقى عليه حتى يقدّم إيصالاته (ليس مصروفاً). ما دفعه موظف من عهدته لمصروف يُسجَّل في{" "}
+                <Link href="/expenses?new=1" className="font-medium underline">
+                  المصروفات
+                </Link>{" "}
+                بالدافع «الشركة» وعهدة الموظف، لا هنا.
+              </p>
               <PanelField label="السائق">
                 <FormCombo name="driverId" defaultValue={val(p?.driverId)} options={drivers} create="driver" placeholder="اكتب اسم السائق…" />
               </PanelField>
@@ -122,7 +130,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
             </Select>
           )}
         </PanelField>
-        <PanelField label="يُسدد من" required hint="صندوق أو بنك أو عهدة موظف، أو «عرض كل الشجرة»">
+        <PanelField label="يُسدد من" required hint="صندوق أو بنك، أو عهدة موظف سلّم منها (رصيدها بجانب اسمها)، أو «عرض كل الشجرة»">
           <AccountField name="cashAccountId" options={cashOpts} moreOptions={tree} defaultValue={p?.cashAccountId ?? firstCash?.id} scope="1101,1102,1105" required />
         </PanelField>
         <PanelField label="الطريقة" required>

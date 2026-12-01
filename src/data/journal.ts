@@ -39,6 +39,16 @@ export const ENTRY_SOURCES: Record<string, { label: string; href?: (id: number) 
 /** اسم مصدر القيد بالعربي دائماً (لا يظهر رمز إنجليزي لمستخدم). */
 export const sourceLabel = (type: string | null | undefined) => (!type ? "يدوي" : (ENTRY_SOURCES[type]?.label ?? "مستند آلي"));
 
+/** تبويبات القيود حسب المصدر (ملاحظة العميل التجريبي): كل مصدر في مجموعة واحدة، واختبار يمنع مصدراً بلا مجموعة. */
+export const ENTRY_SOURCE_GROUPS: Record<string, { label: string; sources: string[] }> = {
+  sales: { label: "المبيعات والتحصيل", sources: ["sales_invoice", "receipt", "adjustment_note", "invoice_charge", "advance_apply", "revenue_accrual", "revenue_accrual_reversal", "ecl"] },
+  purchases: { label: "المشتريات والمصروفات", sources: ["purchase_invoice", "expense", "payment", "waybill_charge", "fuel_card_line", "installment_cost", "installment_payoff", "installment_reclass", "installment_reclass_reversal"] },
+  fleet: { label: "الشحنات والأسطول", sources: ["waybill", "maintenance_order", "traffic_violation", "violation_payment"] },
+  payroll: { label: "الرواتب والعهد", sources: ["payroll_run", "payroll_payment", "employee_advance", "custody", "custody_close"] },
+  assets: { label: "الأصول والمخزون", sources: ["fixed_asset", "depreciation", "asset_disposal", "stock_doc"] },
+  banks: { label: "البنوك والإقفال", sources: ["cash_transfer", "bank_reconciliation_item", "opening_balance", "year_close"] },
+};
+
 export const ENTRY_KINDS = { manual: "قيود يدوية", auto: "قيود آلية من المستندات", draft: "مسودات" } as const;
 export const ENTRY_STATUS = {
   draft: { label: "مسودة", tone: "gray" },

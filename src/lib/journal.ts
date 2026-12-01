@@ -4,6 +4,7 @@ import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { LedgerError, createJournalEntryTx, deleteEntryTx, validateLines, type LineInput } from "@/lib/ledger";
 import type { DocFilter } from "@/lib/doc-filters";
+import { ENTRY_SOURCE_GROUPS } from "@/data/journal";
 
 // القيود اليومية اليدوية كما في وافق: مسودة تُعدَّل ثم تُرحّل، وتُرجع لمسودة للتصحيح.
 // القيود الآلية (من الفواتير والسندات...) تُعرض هنا للاطلاع ولا تُعدَّل إلا من مستندها.
@@ -150,6 +151,8 @@ export async function deleteManualEntry(db: Db, id: number, opts: { reason: stri
 
 export interface EntryFilter extends Pick<DocFilter, "q" | "from" | "to"> {
   kind?: "manual" | "auto" | "draft";
+  /** مجموعة المصدر (ENTRY_SOURCE_GROUPS) أو «manual» لليدوي */
+  src?: string;
   sort?: "date_desc" | "date_asc" | "amount_desc" | "amount_asc";
 }
 
@@ -171,7 +174,25 @@ function entryWhere(f: EntryFilter) {
   if (f.kind === "draft") where.push(sql`${s.journalEntries.status} <> 'posted'`);
   if (f.from) where.push(gte(s.journalEntries.entryDate, f.from));
   if (f.to) where.push(lte(s.journalEntries.entryDate, f.to));
+  if (f.src === "manual") where.push(isNull(s.journalEntries.sourceType));
+  else if (f.src && ENTRY_SOURCE_GROUPS[f.src]) where.push(inArray(s.journalEntries.sourceType, ENTRY_SOURCE_GROUPS[f.src].sources));
   return and(...where);
+}
+
+/** عدد القيود لكل تبويب مصدر بنفس شروط البحث والفترة والنوع (دون شرط المصدر نفسه). */
+export async function countEntriesBySource(db: Db | Tx, f: EntryFilter) {
+  const rows = await db
+    .select({ source: s.journalEntries.sourceType, n: sql<number>`count(*)::int` })
+    .from(s.journalEntries)
+    .where(entryWhere({ ...f, src: undefined }))
+    .groupBy(s.journalEntries.sourceType);
+  const out: Record<string, number> = { all: 0, manual: 0 };
+  for (const r of rows) {
+    out.all += r.n;
+    if (!r.source) out.manual += r.n;
+    for (const [k, g] of Object.entries(ENTRY_SOURCE_GROUPS)) if (r.source && g.sources.includes(r.source)) out[k] = (out[k] ?? 0) + r.n;
+  }
+  return out;
 }
 
 export async function listEntries(db: Db | Tx, f: EntryFilter, limit = 500, offset = 0) {

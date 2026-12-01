@@ -372,7 +372,7 @@ export default async function Dashboard({
             {/* على الجوال تظهر التنبيهات والوضع المالي أولاً */}
             <div className="order-first flex flex-col gap-6 xl:order-none">
               {/* التنبيهات */}
-              <Panel i={4} title="التنبيهات" icon="alert" settings={setting("/settings")} sub={activeAlerts.length ? `${activeAlerts.length}` : undefined}>
+              <Panel i={4} title="تنبيهات التشغيل" icon="alert" settings={setting("/settings")} sub={activeAlerts.length ? `${activeAlerts.length}` : undefined}>
                 {activeAlerts.length === 0 ? (
                   <Empty>لا شيء يحتاج تدخلاً الآن.</Empty>
                 ) : (
@@ -393,6 +393,10 @@ export default async function Dashboard({
                     ))}
                   </ul>
                 )}
+                {/* الجرس يجمع التشغيل والوثائق وأحداث السائقين، فعدده قد يختلف عن هذه اللوحة */}
+                <Link href="/notifications" prefetch={false} className="mt-3 block text-xs text-gray-500 hover:text-brand-700">
+                  عدد الجرس يشمل أيضاً تنبيهات الوثائق وأحداث السائقين ← كل التنبيهات
+                </Link>
               </Panel>
 
               {/* الوضع المالي */}

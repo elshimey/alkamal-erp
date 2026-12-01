@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { matchPlate } from "@/lib/plates";
 import { checkPartyFields } from "@/lib/party-fields";
-import { ENTRY_SOURCES, sourceLabel } from "@/data/journal";
+import { ENTRY_SOURCE_GROUPS, ENTRY_SOURCES, sourceLabel } from "@/data/journal";
 import { isNegConfirm, NEG_CONFIRM, stripNeg } from "@/lib/neg-confirm";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -60,6 +60,11 @@ describe("مصدر القيد بالعربي دائماً", () => {
     expect(missing).toEqual([]);
     expect(sourceLabel(null)).toBe("يدوي");
     expect(sourceLabel("something_new")).toBe("مستند آلي");
+  });
+  it("كل مصدر قيد في تبويب واحد فقط في القيود اليومية", () => {
+    const grouped = Object.values(ENTRY_SOURCE_GROUPS).flatMap((g) => g.sources);
+    expect(Object.keys(ENTRY_SOURCES).filter((k) => !grouped.includes(k))).toEqual([]);
+    expect(grouped.length).toBe(new Set(grouped).size);
   });
   it("علامة التأكيد لا تظهر للمستخدم", () => {
     const msg = `${NEG_CONFIRM}الرصيد لا يكفي`;

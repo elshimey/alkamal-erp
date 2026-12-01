@@ -266,16 +266,19 @@ export async function saveEvaluationsAction(month: string, _: FormState, fd: For
     }
     if (!any) continue;
     try {
+      if (Object.values(scores).some((v) => !Number.isFinite(v))) throw new Error("الدرجة رقم من 0 إلى 10");
       await saveEvaluation(db, { employeeId: id, month, scores, notes: str(fd, `n_${id}`) || null, userId: user.id });
       saved++;
     } catch (err) {
-      errors.push(errorMessage(err));
+      // الخطأ باسم الموظف حتى يعرف المستخدم أي صف لم يُحفظ
+      errors.push(`${str(fd, `name_${id}`) || `الموظف ${id}`}: ${errorMessage(err)}`);
     }
   }
   refresh();
-  if (!saved && errors.length) return { error: errors.slice(0, 3).join(" · ") };
-  if (!saved) return { error: "أدخل درجات موظف واحد على الأقل" };
-  return { ok: `حُفظ تقييم ${saved} موظف${errors.length ? `. تعذّر: ${errors.slice(0, 2).join(" · ")}` : ""}` };
+  if (!saved && errors.length) return { error: `لم يُحفظ أي تقييم:\n${errors.slice(0, 5).join("\n")}` };
+  if (!saved) return { error: "لم يُحفظ شيء: أدخل درجات موظف واحد على الأقل" };
+  // النجاح الجزئي: ما حُفظ وما لم يُحفظ معاً حتى لا يظن المستخدم أن الكل حُفظ
+  return errors.length ? { error: `حُفظ تقييم ${saved} موظف فقط، ولم يُحفظ:\n${errors.slice(0, 5).join("\n")}` } : { ok: `حُفظ تقييم ${saved} موظف` };
 }
 
 export async function bulkEvaluations(_: FormState, fd: FormData): Promise<FormState> {

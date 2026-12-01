@@ -10,6 +10,7 @@ import { scoreLevel } from "@/data/hr";
 import { Badge, Card, EmptyRow, PageHeader, Table, Td } from "@/components/ui";
 import { fmt, HrTabs, Kpis } from "./ui";
 import { AddMenu } from "@/components/add-menu";
+import { StatusTabs } from "@/components/desk-list";
 
 export default async function HrDashboard({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   await requirePermission("employees", "view");
@@ -19,12 +20,14 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
   const costMonth = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : (lastRun?.month.slice(0, 7) ?? today.slice(0, 7));
   const [d, custody, cost, history] = await Promise.all([hrDashboard(db, today), openCustodyByEmployee(db), employeeCost(db, costMonth), evaluationHistory(db, today)]);
   const costTotal = cost.rows.reduce((t, r) => t + r.total, 0);
+  // ما ينتظر إجراءً: تبويبات بعددها مثل قوائم الشحنات (الأصفر = ينتظر إجراءك)، كل واحد يفتح قائمته مصفّاة
   const todo = [
-    { n: d.pending.leaves, label: "طلب إجازة بانتظار الاعتماد", href: "/hr/leaves?status=pending" },
-    { n: d.pending.advances, label: "طلب مقدم عمولة من السائقين", href: "/hr/advances?status=pending" },
-    { n: d.pending.actions, label: "إنذار أو جزاء أو حافز مسودة", href: "/hr/discipline?status=draft" },
-    { n: d.pending.custody, label: "عهدة بانتظار الاعتماد أو التسليم", href: "/hr/custody?status=approved" },
-  ].filter((x) => x.n > 0);
+    { key: "leaves", n: d.pending.leaves, label: "إجازات بانتظار الاعتماد", href: "/hr/leaves?status=pending" },
+    { key: "advances", n: d.pending.advances, label: "طلبات مقدم عمولة", href: "/hr/advances?status=pending" },
+    { key: "actions", n: d.pending.actions, label: "إنذارات وجزاءات وحوافز مسودة", href: "/hr/discipline?status=draft" },
+    { key: "custody", n: d.pending.custody, label: "عهد بانتظار الاعتماد أو التسليم", href: "/hr/custody?status=approved" },
+  ];
+  const waiting = todo.reduce((t, x) => t + x.n, 0);
 
   return (
     <>
@@ -52,15 +55,12 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
         ]}
       />
 
-      {todo.length > 0 && (
-        <div className="mb-6 flex flex-wrap gap-2 text-sm">
-          {todo.map((x) => (
-            <Link key={x.href} href={x.href} className="rounded-xl bg-brand-50 px-3 py-2 text-amber-900 hover:bg-brand-100">
-              <b className="ltr-nums">{x.n}</b> {x.label}
-            </Link>
-          ))}
-        </div>
-      )}
+      <StatusTabs
+        label="ينتظر إجراءً"
+        tabs={todo.map((x) => ({ key: x.key, label: x.label, count: x.n, attn: true, href: x.href, active: false }))}
+        summary={<span className="text-xs text-gray-500">{waiting ? `${waiting} ينتظر إجراءً` : "لا شيء ينتظر إجراءً"}</span>}
+      />
+      <div className="mb-6" />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="العُهد المفتوحة لكل موظف">
