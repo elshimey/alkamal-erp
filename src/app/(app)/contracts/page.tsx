@@ -10,15 +10,18 @@ import { CONTRACT_STATUS } from "@/data/operations";
 import { SheetEditor } from "@/components/sheet-editor";
 import { Badge, Card, EmptyRow, PageHeader, Table, Td } from "@/components/ui";
 import { saveContracts } from "./actions";
+import { ContractPanel } from "./contract-panel";
 import { fmtDate } from "@/lib/format";
 import { DocCards } from "@/components/doc-card";
 import { DocCardFace } from "@/components/list-card";
 import { cardShell, STRIPE } from "@/components/card-styles";
 
-export default async function ContractsPage({ searchParams }: { searchParams: Promise<{ add?: string }> }) {
+export default async function ContractsPage({ searchParams }: { searchParams: Promise<{ add?: string; new?: string }> }) {
   const user = await requirePermission("contracts", "view");
   const canCreate = can(user.perms, "contracts", "create");
-  const adding = (await searchParams).add === "1" && canCreate;
+  const sp = await searchParams;
+  const adding = sp.add === "1" && canCreate;
+  const creating = sp.new === "1" && canCreate;
   const showPrices = hasSpecial(user.perms, "view_prices");
   const [customers, rows] = await Promise.all([
     customerOptions(),
@@ -36,7 +39,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
   return (
     <>
       <PageHeader title="العقود" description="عقد العميل وبنود تسعيره. الشحنة تأخذ سعرها من العقد الساري تلقائياً.">
-        {!adding && <ListActions bulkHref={can(user.perms, "contracts", "update") && "/records/contracts/bulk"} addHref={canCreate && "/contracts?add=1"} />}
+        {!adding && <ListActions bulkHref={can(user.perms, "contracts", "update") && "/records/contracts/bulk"} newHref={canCreate && "/contracts?new=1"} newLabel="عقد جديد" addHref={canCreate && "/contracts?add=1"} />}
       </PageHeader>
       {adding && <AddModeBar backHref="/contracts" backLabel="العقود" title="إضافة جماعية" />}
       {adding && (
@@ -119,6 +122,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
       </div>
       </>
       )}
+      {creating && <ContractPanel closeHref="/contracts" />}
     </>
   );
 }

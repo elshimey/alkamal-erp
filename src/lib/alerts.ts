@@ -18,7 +18,7 @@ const money = (v: number) => Math.round(v).toLocaleString("en");
 export type AlertGroup = "ops" | "docs";
 export type Alert = { key: string; group: AlertGroup; tone: "red" | "amber" | "blue"; icon: IconName; text: string; href: string };
 
-const DOC_KEYS = ["doc_critical", "docs_expired", "docs_expiring", "doc_uploads"];
+const DOC_KEYS = ["doc_critical", "docs_expired", "docs_expiring", "doc_uploads", "doc_no_handover"];
 const groupOfKey = (key: string): AlertGroup => (DOC_KEYS.some((k) => key === k || key.startsWith(`${k}:`)) ? "docs" : "ops");
 
 export function buildAlerts(
@@ -102,6 +102,14 @@ export function buildAlerts(
       icon: "calendar",
       text: `${alerts.docsExpiring} وثيقة تقترب من الانتهاء`,
       href: "/fleet-documents",
+    },
+    {
+      key: "doc_no_handover",
+      show: can(user.perms, "vehicles", "view") && alerts.noHandover > 0,
+      tone: "amber",
+      icon: "handover",
+      text: `${alerts.noHandover} مركبة مسندة بلا محضر استلام`,
+      href: "/assignments",
     },
     {
       key: "long_transit",

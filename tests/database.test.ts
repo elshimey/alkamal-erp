@@ -986,6 +986,8 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect((await planSchedule(db, `${YEAR}-09-05`)).find((p) => p.id === plan.id)).toMatchObject({ due: `${YEAR}-08-31`, days: -5 });
 
       const o = await createMaintenanceOrder(db, { vehicleId: vehicle.id, orderDate: `${YEAR}-09-12`, type: "consumable", provider: "external", supplierId: ws, supplierInvoiceNo: "Q-77", planId: plan.id, odometer: 4500 });
+      // رقم فاتورة الورشة لا يتكرر لنفس الورشة على أمر آخر (ملاحظة العميل التجريبي 33)
+      await expect(createMaintenanceOrder(db, { vehicleId: vehicle.id, orderDate: `${YEAR}-09-12`, type: "consumable", provider: "external", supplierId: ws, supplierInvoiceNo: "Q-77" })).rejects.toThrow("على أمر الصيانة");
       await expect(approveMaintenanceOrder(db, o.id)).rejects.toThrow("بنداً واحداً");
       await addMaintenanceLines(db, o.id, [
         { kind: "part", description: "زيت مكينة", quantity: 4, unitPrice: 75 },

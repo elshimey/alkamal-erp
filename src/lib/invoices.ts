@@ -1121,7 +1121,10 @@ export async function listSalesInvoices(db: Db | Tx, f: DocFilter, limit = 500, 
     .select({
       i: s.salesInvoices,
       customer: s.parties.nameAr,
-      waybills: sql<number>`(select count(*) from sales_invoice_lines l where l.invoice_id = ${s.salesInvoices.id} and l.kind = 'waybill')::int`,
+      // شحنات الفاتورة: سطور الشحنات المفوترة ورحلة الفاتورة المباشرة نفسها (فلا تظهر «دون شحنة» وشحنتها تشير إليها)
+      waybills: sql<number>`((select count(*) from sales_invoice_lines l where l.invoice_id = ${s.salesInvoices.id} and l.kind = 'waybill')
+        + (select count(*) from waybills w where w.source_invoice_id = ${s.salesInvoices.id}
+            and w.id not in (select l.waybill_id from sales_invoice_lines l where l.invoice_id = ${s.salesInvoices.id} and l.kind = 'waybill' and l.waybill_id is not null)))::int`,
       // أجزاء الدمج (كل شحنة، وكل فاتورة دُمجت ببنودها)؛ أكثر من جزء = مدمجة
       // رحلات السائقين في الفاتورة وكم منها أُرسل
       // جزآن بفهرسين بدل «أو» التي تمسح جدول الشحنات كاملاً لكل فاتورة: رحلة الفاتورة المباشرة + الشحنات المفوترة فيها

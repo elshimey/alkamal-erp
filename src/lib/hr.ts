@@ -860,6 +860,7 @@ async function scoreFor(db: Db | Tx, employeeId: number, month: string, scores: 
 
 export async function saveEvaluation(db: Db | Tx, input: { employeeId: number; month: string; scores: Record<string, number>; notes?: string | null; userId?: number }) {
   await activeEmployee(db, input.employeeId);
+  for (const v of Object.values(input.scores)) if (!(Number.isFinite(v) && v >= 0 && v <= 10)) throw new Error("درجة المعيار من 0 إلى 10");
   const c = await scoreFor(db, input.employeeId, input.month, input.scores);
   const [cur] = await db.select().from(s.evaluations).where(and(eq(s.evaluations.employeeId, input.employeeId), eq(s.evaluations.month, c.start)));
   if (cur?.status === "approved") throw new Error("التقييم معتمد؛ أرجعه لمسودة للتعديل");

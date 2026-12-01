@@ -99,12 +99,13 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
                     <Td>{ev && canApprove && <RowCheck form={BULK_FORM} id={ev.id} amount={ev.finalScore} />}</Td>
                     <Td className="font-medium whitespace-nowrap">
                       <input type="hidden" name="employee" value={r.id} />
+                      <input type="hidden" name={`name_${r.id}`} value={r.name} />
                       {r.name}
                       <div className="text-xs font-normal text-gray-500">{r.isDriver ? "سائق" : (r.jobTitle ?? "إداري")}</div>
                     </Td>
                     {criteria.map((c) => (
                       <Td key={c.id}>
-                        <Input type="number" min={0} max={10} step="0.5" name={`s_${r.id}_${c.id}`} defaultValue={ev?.scores[String(c.id)] ?? ""} disabled={locked} className="w-14" />
+                        <Input inputMode="decimal" dir="ltr" placeholder="0-10" name={`s_${r.id}_${c.id}`} defaultValue={ev?.scores[String(c.id)] ?? ""} disabled={locked} className="w-14" />
                       </Td>
                     ))}
                     <Td className="text-xs whitespace-nowrap">

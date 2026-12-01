@@ -422,6 +422,8 @@ export async function alertCounts(db: Db, today: string, docKinds?: OwnerKind[])
           (select count(*) from employee_advances where status = 'pending')::int as pending_advances,
           (select count(*) from traffic_violations where status = 'posted')::int as unpaid_violations,
           (select count(*) from document_submissions where status = 'pending')::int as pending_doc_uploads,
+          (select count(*) from vehicle_assignments a join vehicles v on v.id = a.vehicle_id and v.status <> 'sold'
+            where a.to_date is null and not exists (select 1 from vehicle_handovers h where h.assignment_id = a.id))::int as no_handover,
           (select count(*) from installments i join installment_plans ip on ip.id = i.plan_id and ip.status = 'active'
             where i.status = 'open' and i.due_date < ${today}::date and ${INSTALLMENT_REMAINING_SQL} > 0.004)::int as installments_overdue,
           (select count(*) from installments i join installment_plans ip on ip.id = i.plan_id and ip.status = 'active'
@@ -440,6 +442,7 @@ export async function alertCounts(db: Db, today: string, docKinds?: OwnerKind[])
     docsExpiring: docs.soon,
     docsCritical: docs.critical,
     pendingDocUploads: n(r.pending_doc_uploads),
+    noHandover: n(r.no_handover),
     kwdRateDate: (r.kwd_rate_date as string | null) ?? null,
     unassigned: n(r.unassigned),
     pendingExpenses: n(r.pending_expenses),

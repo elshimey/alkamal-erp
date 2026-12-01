@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
@@ -151,13 +151,7 @@ export async function createMaintenanceOrder(db: Db | Tx, input: OrderInput) {
     if (input.supplierId) await payableAccountFor(tx, input.supplierId);
     await checkCustomValue(tx, "maintenance_kind", input.type, input.typeClassId ?? null);
     const invoiceNo = input.supplierInvoiceNo?.trim() || null;
-    if (invoiceNo && input.supplierId) {
-      const [dup] = await tx
-        .select({ number: s.purchaseInvoices.number })
-        .from(s.purchaseInvoices)
-        .where(and(eq(s.purchaseInvoices.supplierId, input.supplierId), eq(s.purchaseInvoices.supplierInvoiceNo, invoiceNo)));
-      if (dup) throw new Error(`فاتورة المورد ${invoiceNo} مسجلة مسبقاً في فواتير الموردين (${dup.number})`);
-    }
+    if (invoiceNo && input.supplierId) await checkWorkshopInvoiceNo(tx, input.supplierId, invoiceNo);
     if (input.breakdownRequestId) {
       const r = await lockRequest(tx, input.breakdownRequestId);
       if (r.status !== "approved") throw new Error(`طلب العطل ${r.number} غير معتمد`);
@@ -613,6 +607,23 @@ export async function orderDoc(db: Db | Tx, id: number) {
   return { ...row, lines };
 }
 
+/**
+ * رقم فاتورة الورشة رقم خارجي من ورقة المورد: لا يتكرر لنفس المورد في فواتير الموردين ولا في أمر صيانة آخر،
+ * فلا تُسجَّل فاتورة الورشة مرتين (مرة على الأمر ومرة فاتورة مورد).
+ */
+export async function checkWorkshopInvoiceNo(tx: Db | Tx, supplierId: number, invoiceNo: string, exceptOrderId?: number) {
+  const [dup] = await tx
+    .select({ number: s.purchaseInvoices.number })
+    .from(s.purchaseInvoices)
+    .where(and(eq(s.purchaseInvoices.supplierId, supplierId), eq(s.purchaseInvoices.supplierInvoiceNo, invoiceNo)));
+  if (dup) throw new Error(`فاتورة المورد ${invoiceNo} مسجلة مسبقاً في فواتير الموردين (${dup.number})`);
+  const [order] = await tx
+    .select({ number: s.maintenanceOrders.number })
+    .from(s.maintenanceOrders)
+    .where(and(eq(s.maintenanceOrders.supplierId, supplierId), eq(s.maintenanceOrders.supplierInvoiceNo, invoiceNo), exceptOrderId ? ne(s.maintenanceOrders.id, exceptOrderId) : undefined));
+  if (order) throw new Error(`فاتورة الورشة ${invoiceNo} مسجلة مسبقاً على أمر الصيانة ${order.number}`);
+}
+
 /** تعديل بيانات رأس المسودة من الشيت. */
 export async function updateDraftOrder(db: Db | Tx, id: number, patch: { orderDate?: string; supplierInvoiceNo?: string; odometer?: string; notes?: string }) {
   return db.transaction(async (tx) => {
@@ -623,7 +634,10 @@ export async function updateDraftOrder(db: Db | Tx, id: number, patch: { orderDa
       if (!/^\d{4}-\d{2}-\d{2}$/.test(patch.orderDate)) throw new Error("التاريخ غير صحيح");
       set.orderDate = patch.orderDate;
     }
-    if (patch.supplierInvoiceNo !== undefined) set.supplierInvoiceNo = o.supplierId ? patch.supplierInvoiceNo.trim() || null : null;
+    if (patch.supplierInvoiceNo !== undefined) {
+      set.supplierInvoiceNo = o.supplierId ? patch.supplierInvoiceNo.trim() || null : null;
+      if (set.supplierInvoiceNo && o.supplierId) await checkWorkshopInvoiceNo(tx, o.supplierId, set.supplierInvoiceNo, id);
+    }
     if (patch.odometer !== undefined) {
       const n = patch.odometer.trim() ? Number(patch.odometer) : null;
       if (n != null && !(Number.isInteger(n) && n >= 0)) throw new Error("قراءة العداد رقم صحيح");

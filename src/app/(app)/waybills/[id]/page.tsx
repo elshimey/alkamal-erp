@@ -11,6 +11,7 @@ import { can, hasSpecial, scopeFor } from "@/lib/permissions";
 import { payFromAccounts, priceDetails } from "@/lib/invoices";
 import { chargeTypeOptions, partyOptions, payFromSheetOptions, routeOptions, vehicleOptions } from "@/lib/lookups";
 import { approvalIssues, waybillComponents } from "@/lib/waybills";
+import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { EXPENSE_BILL_TO, EXPENSE_PAYERS, FUEL_SOURCES, TRIP_STAGES, WAYBILL_STATUS } from "@/data/waybills";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
@@ -166,6 +167,7 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
 
         <Card title="المراجعة والاعتماد">
           <div className="flex flex-col gap-4">
+            {issues.length > 0 && <RefreshOnReturn />}
             {issues.length > 0 && (
               <ul className="flex flex-col gap-1 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
                 {issues.map((i) => (
