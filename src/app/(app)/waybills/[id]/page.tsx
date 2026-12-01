@@ -110,6 +110,9 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
   const fleet = w.execution === "fleet";
   const route = routes.find((r) => r.value === String(w.routeId))?.label ?? "—";
   const km = w.odometerStart != null && w.odometerEnd != null ? w.odometerEnd - w.odometerStart : null;
+  // آخر عداد سجله السائق في مراحل الرحلة، وآخر قراءة للمركبة: يُقترحان في خانة عداد الوصول عند الاعتماد
+  const lastStageKm = [...stages].reverse().find((st) => st.odometer != null)?.odometer ?? null;
+  const vehicleKm = canApprove && fleet && w.vehicleId ? ((await db.select({ km: s.vehicles.odometer }).from(s.vehicles).where(eq(s.vehicles.id, w.vehicleId)))[0]?.km ?? null) : null;
 
   const facts: [string, React.ReactNode][] = [
     ["العميل", row.customer],
@@ -132,7 +135,7 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
       <PageHeader title={`الشحنة ${w.number}`} description={`${w.waybillDate}${showPrices && w.priceNote ? ` · السعر: ${w.priceNote}` : ""}`}>
         <div className="flex items-center gap-3">
           <Badge tone={WAYBILL_STATUS[w.status].tone}>{WAYBILL_STATUS[w.status].label}</Badge>
-          {row.entry && <span className="ltr-nums text-xs text-gray-500">القيد {row.entry}</span>}
+          {row.entry ? <span className="ltr-nums text-xs text-gray-500">القيد {row.entry}</span> : w.status !== "draft" && <span className="text-xs text-gray-500" title="لا عمولة ولا تكلفة ناقل على هذه الشحنة؛ الإيراد يُقيد عند إصدار الفاتورة">لا قيد تكلفة</span>}
           <Link href={`/print/waybills?ids=${w.id}`} target="_blank" className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
             طباعة البوليصة
           </Link>
@@ -176,7 +179,14 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
             {canApprove && (
               <ActionForm action={approveOne.bind(null, id)} className="flex flex-col gap-2" resetOnSuccess={false}>
                 {issues.length > 0 && canOverride && <Input name="overrideReason" placeholder="سبب تجاوز الضوابط" />}
-                <SubmitButton>اعتماد وترحيل القيد</SubmitButton>
+                {fleet && (
+                  <Field label="عداد المركبة عند الوصول (كم)">
+                    <Input name="odometerEnd" defaultValue={w.odometerEnd ?? lastStageKm ?? ""} placeholder={vehicleKm != null ? `آخر قراءة ${vehicleKm.toLocaleString("en")}` : ""} dir="ltr" inputMode="numeric" />
+                    <span className="mt-1 block text-xs text-gray-500">يحدّث عداد المركبة فتُحسب الصيانة الدورية بالكيلومتر.</span>
+                  </Field>
+                )}
+                <SubmitButton>اعتماد الشحنة</SubmitButton>
+                <p className="text-xs text-gray-500">يُقيد عند الاعتماد ما على الشحنة من تكلفة (عمولة السائق، الناقل الخارجي، مصاريفها) إن وُجدت؛ الإيراد يُقيد عند إصدار الفاتورة.</p>
               </ActionForm>
             )}
             {canRevert && (

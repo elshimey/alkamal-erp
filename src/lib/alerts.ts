@@ -92,8 +92,8 @@ export function buildAlerts(
       show: canSales && alerts.toInvoice > 0,
       tone: "amber",
       icon: "invoice",
-      text: `${alerts.toInvoice} شحنة معتمدة لم تُفوتر`,
-      href: "/invoices",
+      text: `${alerts.toInvoice} شحنة معتمدة لم تدخل فاتورة`,
+      href: "/waybills?status=pending_invoice",
     },
     {
       key: "docs_expiring",
@@ -180,7 +180,7 @@ export function buildAlerts(
       show: can(user.perms, "maintenance", "view") && alerts.plansDue > 0,
       tone: "amber",
       icon: "calendar",
-      text: `${alerts.plansDue} صيانة دورية متأخرة أو مستحقة خلال 7 أيام`,
+      text: `${alerts.plansDue} صيانة دورية متأخرة أو مستحقة خلال 7 أيام أو 1,000 كم`,
       href: "/maintenance/plans",
     },
     {

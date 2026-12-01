@@ -169,7 +169,8 @@ export function ComboBox({
   const shown = useMemo(() => filterOptions(all, query ?? ""), [all, query]);
   const q = (query ?? "").trim();
   const exact = q ? all.find((o) => norm(o.label) === norm(q)) : undefined;
-  const createItem = create && !exact ? 1 : 0;
+  // رقم وحده ليس اسم حساب جديد: البحث برقم حساب غير موجود لا يقترح «+ إضافة «5108»» (ملاحظة العميل التجريبي 31)
+  const createItem = create && !exact && !(create === "account" && /^\s*\d+\s*$/.test(q)) ? 1 : 0;
   const total = shown.length + createItem;
 
   useLayoutEffect(() => {
@@ -383,10 +384,11 @@ export function ComboBox({
                         {o.balance.toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     )}
-                    {q && o.code && o.group && <span className="ms-2 text-[11px] font-normal text-gray-400">{o.group}</span>}
+                    {q && o.code && o.group && <span className="ms-2 text-[11px] font-normal text-gray-400">· {o.group}</span>}
                   </span>
                   {o.code ? (
                     <span dir="ltr" className="ltr-nums shrink-0 text-[11px] font-normal text-gray-400">
+                      <span className="sr-only"> </span>
                       {o.code}
                     </span>
                   ) : (

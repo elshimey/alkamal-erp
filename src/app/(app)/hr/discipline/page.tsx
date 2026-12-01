@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/db";
+import { payrollScheduler } from "@/lib/payroll";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { employeeOptions } from "@/lib/lookups";
@@ -36,11 +37,12 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
     employeeId: Number(sp.employee) || undefined,
   };
   const monthStart = `${today.slice(0, 7)}-01`;
-  const [employees, settings, list, month] = await Promise.all([
+  const [employees, settings, list, month, scheduledFor] = await Promise.all([
     employeeOptions(),
     getHrSettings(db),
     listHrActions(db, filter),
     listHrActions(db, { from: monthStart, to: today, status: "approved" }),
+    payrollScheduler(db),
   ]);
   const canApprove = can(user.perms, "hr_actions", "approve");
   const canCancel = can(user.perms, "hr_actions", "revert");
@@ -54,7 +56,7 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
     <>
       <PageHeader
         title="الموارد البشرية"
-        description={`الإنذار يخصم ${settings.warningPoints} نقطة من تقييم الشهر (تُعدّل لكل إنذار). الجزاء يُخصم من الراتب ويُحتجز في حساب 2116 لصالح العمال كما يشترط نظام العمل، والحافز يضاف للراتب. كلاهما يدخل مسير شهره تلقائياً بعد الاعتماد.`}
+        description={`الإنذار يخصم ${settings.warningPoints} نقطة من تقييم الشهر (تُعدّل لكل إنذار). الجزاء يُخصم من الراتب ويُحتجز في حساب 2116 لصالح العمال كما يشترط نظام العمل، والحافز يضاف للراتب. كلاهما يدخل مسير شهره تلقائياً بعد الاعتماد، وإن كان مسير شهره معتمداً يدخل أول مسير بعده ويظهر اسمه.`}
       >
         <HrAddBar base={BASE} label="إنذار أو جزاء أو حافز" view={view} canCreate={canCreate} />
       </PageHeader>
@@ -145,7 +147,11 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
                   <span className="ltr-nums">{run}</span>
                 </span>
               ) : a.status === "approved" ? (
-                <span className="text-gray-500">بانتظار المسير</span>
+                scheduledFor(a.actionDate) ? (
+                  <span className="text-amber-700" title="مسير شهره معتمد؛ يدخل أول مسير بعده تلقائياً">مجدول لمسير {scheduledFor(a.actionDate)}</span>
+                ) : (
+                  <span className="text-gray-500">بانتظار مسير شهره</span>
+                )
               ) : (
                 "—"
               )}

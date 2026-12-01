@@ -137,13 +137,14 @@ export async function negMode() {
 const fmt2 = (n: number) => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /**
- * الدفع الذي يجعل صندوقاً أو بنكاً (1101، 1102) أو عهدة موظف (1105 غير المربوطة بسائق) بالسالب يحتاج تأكيداً
- * حين يُحفظ من نافذة (وضع «ask»). عهدة السائق تُستثنى: سالبها معناه أنه صرف من جيبه ويستحق تعويضاً.
+ * الدفع من نافذة (وضع «ask» أو «yes») الذي يجعل صندوقاً أو بنكاً (1101، 1102) بالسالب يُمنع، وعهدة موظف
+ * (1105 غير المربوطة بسائق) تحتاج تأكيداً (وضع «ask»). عهدة السائق تُستثنى: سالبها معناه أنه صرف من جيبه ويستحق تعويضاً.
  */
 async function guardNegativeCash(tx: Tx, lines: LineInput[]) {
   const credited = [...new Set(lines.filter((l) => (l.credit ?? 0) > 0).map((l) => l.accountId))];
   if (!credited.length) return;
-  if ((await negMode()) !== "ask") return;
+  const mode = await negMode();
+  if (mode !== "ask" && mode !== "yes") return;
   const rows = (await tx.execute(sql`
     select a.id, a.code, a.name_ar, coalesce(sum(l.debit - l.credit), 0)::float8 as bal
     from accounts a
@@ -154,6 +155,14 @@ async function guardNegativeCash(tx: Tx, lines: LineInput[]) {
     group by a.id, a.code, a.name_ar`)) as unknown as { id: number; code: string; name_ar: string; bal: number }[];
   const neg = rows.filter((r) => Number(r.bal) < -0.005);
   if (!neg.length) return;
+  const effectOf = (id: number) => lines.filter((l) => l.accountId === id).reduce((t, l) => t + (l.debit ?? 0) - (l.credit ?? 0), 0);
+  // الصندوق والبنك لا يصيران سالبين: منع دون تجاوز (قرار أحمد 2026-12-01 بعد ملاحظة العميل التجريبي 18)؛ العهدة تبقى بالتأكيد
+  const cash = neg.filter((r) => /^110[12]/.test(r.code));
+  if (cash.length) {
+    const lines2 = cash.map((r) => `«${r.name_ar}» (${r.code}): رصيده الآن ${fmt2(round2(Number(r.bal) - effectOf(Number(r.id))))} وسيصبح ${fmt2(Number(r.bal))}`);
+    throw new Error(`${lines2.join("\n")}.\nلا يُحفظ دفع يجعل الصندوق أو البنك بالسالب: سجّل الإيداع أو التحويل إليه أولاً، أو اختر حساباً آخر أو مبلغاً أقل.`);
+  }
+  if (mode !== "ask") return;
   const msgs = neg.map((r) => {
     const after = Number(r.bal);
     const effect = lines.filter((l) => l.accountId === Number(r.id)).reduce((t, l) => t + (l.debit ?? 0) - (l.credit ?? 0), 0);

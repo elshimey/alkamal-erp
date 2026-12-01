@@ -25,7 +25,7 @@ export async function createPurchaseRequest(db: Db, input: { date: string; neede
     if (!lines.length) throw new Error("أضف صنفاً واحداً على الأقل");
     for (const [i, l] of lines.entries()) if (!(l.quantity > 0)) throw new Error(`السطر ${i + 1}: الكمية إلزامية`);
     const products = await productMap(tx as unknown as Db, lines);
-    const number = await nextDocumentNumber(tx, "purchase_request", "PR", Number(input.date.slice(0, 4)));
+    const number = await nextDocumentNumber(tx, "purchase_request", "PRQ", Number(input.date.slice(0, 4)));
     const [pr] = await tx
       .insert(s.purchaseRequests)
       .values({ number, requestDate: input.date, neededBy: input.neededBy || null, vehicleId: input.vehicleId ?? null, notes: input.notes || null, createdBy: input.userId ?? null })

@@ -391,10 +391,12 @@ export const IMPORT_SPECS: Record<string, ImportSpec> = {
       { key: "vehicle", label: "المركبة", en: "Vehicle plate", required: true, rule: "اللوحة كما في النظام", aliases: ["اللوحة", "plate"], width: 14 },
       { key: "title", label: "اسم الصيانة", en: "Title", required: true, aliases: ["الصيانة"], width: 22 },
       { key: "type", label: "النوع", en: "Type", rule: "ميكانيكا، كهرباء، استهلاكية، سمكرة ودهان، إطارات، أخرى", width: 16 },
-      { key: "intervalDays", label: "كل (يوم)", en: "Interval days", required: true, rule: "عدد الأيام بين كل تنفيذ", aliases: ["المدة", "الأيام"], width: 10 },
+      { key: "intervalDays", label: "كل (يوم)", en: "Interval days", rule: "عدد الأيام بين كل تنفيذ؛ اكتبه أو الكيلومترات أو الاثنين", aliases: ["المدة", "الأيام"], width: 10 },
+      { key: "intervalKm", label: "كل (كم)", en: "Interval km", rule: "المسافة بين كل تنفيذ بالكيلومتر", aliases: ["الكيلومترات", "المسافة"], width: 10 },
       { key: "lastDone", label: "آخر تنفيذ", en: "Last done", rule: "تاريخ؛ فارغ = مستحقة الآن", width: 13 },
+      { key: "lastDoneKm", label: "عداد آخر تنفيذ", en: "Last done km", rule: "عداد المركبة عند آخر تنفيذ", width: 12 },
     ],
-    samples: [{ vehicle: "أ ب ج 1234", title: "تغيير زيت وفلاتر", type: "استهلاكية", intervalDays: "45", lastDone: "2026-09-01" }],
+    samples: [{ vehicle: "أ ب ج 1234", title: "تغيير زيت وفلاتر", type: "استهلاكية", intervalDays: "45", intervalKm: "10000", lastDone: "2026-09-01", lastDoneKm: "152000" }],
   },
 };
 

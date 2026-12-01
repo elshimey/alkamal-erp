@@ -33,8 +33,10 @@ const addDays = (iso: string, days: number) => {
   return d.toISOString().slice(0, 10);
 };
 
-/** حساب ذمة الجهة حسب دورها (مورد، ناقل، محطة، ورشة، مخلص). */
+/** حساب ذمة الجهة: المختار في بطاقتها، وإلا حسب دورها (مورد، ناقل، محطة، ورشة، مخلص). */
 export async function payableAccountFor(db: Db | Tx, partyId: number) {
+  const [p] = await db.select({ code: s.parties.payableCode }).from(s.parties).where(eq(s.parties.id, partyId));
+  if (p?.code && PAYABLE_BY_ROLE.some((r) => r.code === p.code)) return accountIdByCode(db, p.code);
   const roles = await db.select({ role: s.partyRoles.role }).from(s.partyRoles).where(eq(s.partyRoles.partyId, partyId));
   const hit = PAYABLE_BY_ROLE.find((p) => roles.some((r) => r.role === p.role));
   if (!hit) throw new Error("الجهة ليست مورداً ولا ناقلاً ولا محطة ولا ورشة ولا مخلصاً");

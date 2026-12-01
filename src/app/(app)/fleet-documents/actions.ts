@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
@@ -12,6 +12,8 @@ import { loadRecord, parseForm, RECORDS, saveRecord } from "@/lib/records";
 import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
 import type { FormState } from "@/components/action-form";
 import type { PanelResult } from "@/components/record-panel";
+import { negMode } from "@/lib/ledger";
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
 
 const str = (d: FormData, k: string) => String(d.get(k) ?? "").trim();
 
@@ -19,6 +21,15 @@ const str = (d: FormData, k: string) => String(d.get(k) ?? "").trim();
 export async function saveDocumentAction(id: number | null, data: FormData): Promise<PanelResult> {
   const user = await requirePermission("fleet_documents", id ? "update" : "create");
   const file = str(data, "file");
+  // لا وثيقة فارغة (ملاحظة العميل التجريبي 5): الفارغة تُعد «لا تنتهي» فتختفي من تنبيهات الانتهاء
+  const hasFile =
+    !!file ||
+    (id
+      ? (await db.select({ id: s.attachments.id }).from(s.attachments).where(and(eq(s.attachments.entity, "fleet_documents"), eq(s.attachments.entityId, id))).limit(1)).length > 0
+      : false);
+  if (!str(data, "number") && !str(data, "expiryDate") && !hasFile) return { error: "أدخل رقم الوثيقة أو تاريخ انتهائها أو أرفق صورتها؛ لا تُحفظ وثيقة فارغة" };
+  if (!str(data, "expiryDate") && (await negMode()) === "ask")
+    return { error: `${NEG_CONFIRM}الوثيقة بلا تاريخ انتهاء تُعد «لا تنتهي»، فلا يصلك تنبيه بانتهائها ولا تمنع شيئاً. هل تريد الحفظ دون تاريخ انتهاء؟` };
   try {
     if (id) {
       const docId = id;

@@ -6,6 +6,15 @@ const nextConfig: NextConfig = {
   // ملفات الترحيل تُقرأ وقت التشغيل عند إنشاء شركة جديدة من لوحة المالك
   outputFileTracingIncludes: { "/owner": ["./drizzle/**/*"], "/settings/**": ["./drizzle/**/*"] },
   experimental: { serverActions: { bodySizeLimit: "12mb" } },
+  // روابط يكتبها المستخدم بالتخمين (ملاحظة العميل التجريبي 41): تُحوَّل لصفحتها الصحيحة بدل 404
+  async redirects() {
+    return [
+      { source: "/suppliers", destination: "/parties?tab=supplier", permanent: false },
+      { source: "/notes/purchases", destination: "/notes/purchase", permanent: false },
+      { source: "/notes/purchases/:path*", destination: "/notes/purchase/:path*", permanent: false },
+      { source: "/records/vehicles", destination: "/vehicles", permanent: false },
+    ];
+  },
   // ترويسات حماية: لا يُعرض الموقع داخل مواقع أخرى (يُسمح بالموقع نفسه لنوافذ الإضافة المضمّنة في المستندات)، ولا تتسرب روابط المشاركة لمواقع خارجية
   async headers() {
     return [

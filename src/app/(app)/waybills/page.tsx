@@ -204,7 +204,22 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
         icon: "check",
         hint: "يرحّل قيد التكلفة وتصبح جاهزة للفوترة",
         action: to("approved"),
-        confirm: { title: `اعتماد الشحنة ${w.number}`, text: "يُرحّل قيد تكلفة الرحلة (الديزل والعمولة والمصاريف) وتصبح الشحنة جاهزة للفوترة.", submit: "اعتماد", fields: overrideField },
+        confirm: {
+          title: `اعتماد الشحنة ${w.number}`,
+          text: "يُرحّل قيد تكلفة الرحلة (الديزل والعمولة والمصاريف) وتصبح الشحنة جاهزة للفوترة.",
+          submit: "اعتماد",
+          fields: (
+            <>
+              {w.execution === "fleet" && (
+                <label className="block text-sm">
+                  <span className="mb-1 block text-gray-600">عداد المركبة عند الوصول (كم)</span>
+                  <input name="odometerEnd" defaultValue={w.odometerEnd ?? ""} className={inputCls} dir="ltr" inputMode="numeric" placeholder="يحدّث الصيانة الدورية بالكيلومتر" />
+                </label>
+              )}
+              {overrideField}
+            </>
+          ),
+        },
       });
     const dateField = (
       <label className="block text-sm">
@@ -503,7 +518,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
                       {showPrices && (
                         <Td className="whitespace-nowrap">
                           <span className="ltr-nums font-display font-semibold text-asphalt-900">{fmt(w.amount)}</span> <span className="text-xs text-gray-400">{w.currencyCode}</span>
-                          <Sub>قبل الضريبة</Sub>
+                          {Number(w.amount) > 0 ? <Sub>قبل الضريبة</Sub> : <Sub className="font-semibold !text-amber-700">بلا سعر: أدخله أو أنشئ عقداً</Sub>}
                         </Td>
                       )}
                       <StatusCell status={st} sub={w.status === "rejected" ? w.rejectionReason : "sub" in st ? st.sub : null}>

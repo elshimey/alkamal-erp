@@ -468,6 +468,7 @@ export async function approveHrAction(db: Db, id: number, userId?: number) {
     const a = await lockAction(tx, id);
     if (a.status !== "draft") throw new Error(`${a.number} ليس مسودة`);
     await tx.update(s.hrActions).set({ status: "approved", approvedBy: userId ?? null }).where(eq(s.hrActions.id, id));
+    if (a.kind === "warning") await rescoreApprovedEvaluation(tx, a.employeeId, a.actionDate, `إنذار لاحق ${a.number}`);
   });
 }
 
@@ -481,6 +482,7 @@ export async function cancelHrAction(db: Db, id: number) {
       if (run && run.status !== "draft") throw new Error(`دخل في المسير المعتمد ${run.number}؛ أرجعه لمسودة أولاً`);
     }
     await tx.update(s.hrActions).set({ status: "cancelled", payrollRunId: null }).where(eq(s.hrActions.id, id));
+    if (a.kind === "warning" && a.status === "approved") await rescoreApprovedEvaluation(tx, a.employeeId, a.actionDate, `إلغاء الإنذار ${a.number}`);
   });
 }
 
@@ -887,6 +889,26 @@ export async function approveEvaluation(db: Db, id: number, userId?: number) {
     await saveEvaluation(tx, { employeeId: ev.employeeId, month: ev.month, scores: ev.scores, notes: ev.notes });
     await tx.update(s.evaluations).set({ status: "approved", approvedBy: userId ?? null }).where(eq(s.evaluations.id, id));
   });
+}
+
+/**
+ * التقييم المعتمد يتبع الإنذارات والمخالفات اللاحقة في شهره (ملاحظة العميل التجريبي 3، 2026-12-01):
+ * الدرجة تُعاد بالمعايير نفسها، ويُكتب السبب في الملاحظات، وسجل التدقيق يحفظ القيمة القديمة والجديدة.
+ */
+export async function rescoreApprovedEvaluation(tx: Db | Tx, employeeId: number | null | undefined, date: string, why: string) {
+  if (!employeeId) return null;
+  const { start } = monthRange(date.slice(0, 7));
+  const [ev] = await tx.select().from(s.evaluations).where(and(eq(s.evaluations.employeeId, employeeId), eq(s.evaluations.month, start), eq(s.evaluations.status, "approved")));
+  if (!ev) return null;
+  const c = await scoreFor(tx, employeeId, start, ev.scores);
+  if (c.finalScore === num(ev.finalScore) && c.warnings === ev.warnings && c.violations === ev.violations) return ev;
+  const note = `أُعيد احتسابها بسبب ${why}: ${num(ev.finalScore)} ← ${c.finalScore}`;
+  const [row] = await tx
+    .update(s.evaluations)
+    .set({ warnings: c.warnings, violations: c.violations, deduction: String(c.deduction), finalScore: String(c.finalScore), notes: [ev.notes, note].filter(Boolean).join("\n") })
+    .where(eq(s.evaluations.id, ev.id))
+    .returning();
+  return row;
 }
 
 export async function revertEvaluation(db: Db, id: number) {

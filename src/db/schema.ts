@@ -154,6 +154,8 @@ export const parties = pgTable("parties", {
     .notNull()
     .default("SAR")
     .references(() => currencies.code),
+  // حساب الذمة للمورد (2101 إلى 2105)؛ فارغ = حسب الدور (PAYABLE_BY_ROLE)
+  payableCode: varchar("payable_code", { length: 4 }),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
@@ -1508,14 +1510,19 @@ export const maintenancePlans = pgTable(
     // نوع أضافه المستخدم ويتصرف مثل type (انظر src/data/custom-lists.ts)
     typeClassId: ref("type_class_id").references((): AnyPgColumn => lookupValues.id),
     title: text("title").notNull(),
-    intervalDays: integer("interval_days").notNull(),
+    // الخطة بالأيام أو بالكيلومتر أو بهما معاً (أيهما يأتي أولاً)
+    intervalDays: integer("interval_days"),
+    intervalKm: integer("interval_km"),
     lastDoneDate: date("last_done_date"),
+    lastDoneKm: integer("last_done_km"),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("maintenance_plans_vehicle_title_uq").on(t.vehicleId, t.title),
-    check("maintenance_plans_interval", sql`${t.intervalDays} between 1 and 3650`),
+    check("maintenance_plans_interval", sql`${t.intervalDays} is null or ${t.intervalDays} between 1 and 3650`),
+    check("maintenance_plans_interval_km", sql`${t.intervalKm} is null or ${t.intervalKm} between 100 and 1000000`),
+    check("maintenance_plans_has_interval", sql`${t.intervalDays} is not null or ${t.intervalKm} is not null`),
   ],
 );
 
@@ -1536,6 +1543,11 @@ export const breakdownRequests = pgTable(
     rejectReason: text("reject_reason"),
     reviewedBy: ref("reviewed_by").references(() => users.id),
     approvedBy: ref("approved_by").references(() => users.id),
+    // المراجعة والاعتماد خطوتان بوقتين وملاحظتين (ملاحظة العميل التجريبي 4)
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    approvalNote: text("approval_note"),
     createdBy: ref("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
@@ -1679,6 +1691,8 @@ export const payrollLines = pgTable(
     deductions: money("deductions").notNull().default("0"),
     // للعرض فقط: العمولات قُيدت لحسابه عند اعتماد الشحنات
     commissions: money("commissions").notNull().default("0"),
+    // منها عمولات أشهر سابقة لم يصرفها أي مسير (ملاحظة العميل التجريبي 1)، داخلة في commissions
+    carriedCommissions: money("carried_commissions").notNull().default("0"),
     // للعرض فقط: المخالفات قُيدت على حسابه عند تسجيلها، ويخصمها المسير من الصافي
     violations: money("violations").notNull().default("0"),
     advanceDeduction: money("advance_deduction").notNull().default("0"),
@@ -1879,6 +1893,8 @@ export const bankReconciliations = pgTable(
   {
     id: id(),
     number: varchar("number", { length: 30 }).notNull().unique(),
+    // الرقم قبل فصل البادئة المشتركة (BR للتسويات وPR للطلبات، الترحيل 0052)
+    legacyNumber: varchar("legacy_number", { length: 30 }),
     accountId: ref("account_id").notNull().references(() => accounts.id),
     statementDate: date("statement_date").notNull(),
     // بعملة الحساب
@@ -2346,6 +2362,8 @@ export const purchaseOrderStatus = pgEnum("purchase_order_status", ["draft", "ap
 export const purchaseRequests = pgTable("purchase_requests", {
   id: id(),
   number: varchar("number", { length: 30 }).notNull().unique(),
+    // الرقم قبل فصل البادئة المشتركة (BR للتسويات وPR للطلبات، الترحيل 0052)
+    legacyNumber: varchar("legacy_number", { length: 30 }),
   requestDate: date("request_date").notNull(),
   neededBy: date("needed_by"),
   vehicleId: ref("vehicle_id").references(() => vehicles.id),

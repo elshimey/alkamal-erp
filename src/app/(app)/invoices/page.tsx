@@ -6,7 +6,7 @@ import * as s from "@/db/schema";
 import { supplierOptions, toTripExpense, tripExpensesForBilling } from "@/lib/purchases";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { fundingAccounts, currentTrip, invoicingQueue, listSalesInvoices, salesInvoiceDoc, summarizeSalesInvoices } from "@/lib/invoices";
+import { fundingAccounts, currentTrip, hasOfficialNumber, invoicingQueue, listSalesInvoices, salesInvoiceDoc, summarizeSalesInvoices } from "@/lib/invoices";
 import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import { accountOptions, chargeTypeOptions, driverOptions, partyOptions, routeOptions, shipperSuggestions, vehicleOptions } from "@/lib/lookups";
 import { customListOptions } from "@/lib/custom-lists";
@@ -560,7 +560,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader title="فواتير المبيعات" description="فاتورة لشحنة أو لعدة شحنات مدمجة، أو فاتورة مباشرة ببنود حرة. تُحفظ مسودة برقم مسودة، وعند الاعتماد تأخذ رقمها الرسمي ويُقيد الإيراد والضريبة.">
+      <PageHeader title="فواتير المبيعات" description="فاتورة لشحنة أو لعدة شحنات مدمجة، أو فاتورة مباشرة ببنود حرة. تُحفظ مسودة برقم مسودة (DRF)، وعند الإصدار تأخذ رقمها الرسمي (INV) ويُقيد الإيراد والضريبة. الفاتورة التي تُرجع لمسودة بعد إصدارها تحتفظ برقمها الرسمي حفاظاً على التسلسل.">
         <ListActions bulkHref={canUpdate && "/invoices?view=sheet&status=draft"} addHref={canCreate && "/invoices?add=1"} addLabel="إدخال عدة فواتير" importHref={canCreate && "/import/sales-invoices"} />
         {canCreate && (
           <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500">
@@ -821,7 +821,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                       </span>
                     </td>
                   ) : (
-                    <NumDateCell number={i.number} date={i.invoiceDate} href={open} />
+                    <NumDateCell number={i.number} date={i.invoiceDate} href={open} extra={i.status === "draft" && hasOfficialNumber(i) ? <span className="block text-[11px] text-amber-700" title="أُصدرت ثم أُرجعت لمسودة؛ رقمها الرسمي محجوز لها ولا يُعاد استخدامه حفاظاً على تسلسل الفواتير">أُرجعت بعد إصدارها</span> : undefined} />
                   )}
                   <Td>
                     <span className="font-medium text-gray-800">{customer}</span>

@@ -32,7 +32,7 @@ test.describe("الكمبيوتر", () => {
     test.setTimeout(90_000);
     await officeLogin(page);
     await page.goto("/?p=year");
-    await page.getByRole("link", { name: /الإيرادات المفوترة/ }).click();
+    await page.getByRole("link", { name: /صافي إيراد الفترة/ }).click();
     await expectMatch(page);
     await expect(page.locator("main")).toContainText("إيراد اختبار مصدر الرقم");
 

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { addSubAccountTx } from "@/lib/accounts";
@@ -224,24 +224,53 @@ async function driverCostCenter(tx: Tx, driverId: number, monthEnd: string) {
   return row?.cc ?? null;
 }
 
-/** عمولات الشحنات المرحّلة لحساب راتب الموظف خلال الشهر. */
-async function commissionsFor(tx: Tx, accountIds: number[], start: string, end: string) {
-  const out = new Map<number, number>();
+/**
+ * عمولات الشحنات المرحّلة لحساب راتب الموظف: عمولات الشهر، ومعها ما بقي من أشهر سابقة دون أن يدخل أي مسير
+ * (ملاحظة العميل التجريبي 1، 2026-12-01: عمولات أكتوبر لم يكن لها مسير فبقيت عالقة في 2107).
+ * الباقي = عمولات ما قبل الشهر − ما دخل مسيرات الأشهر السابقة، ولا يتجاوز رصيد حسابه الدائن قبل الشهر،
+ * فما صُرف خارج المسير بسند (مدين 2107) لا يُصرف مرة ثانية.
+ */
+async function commissionsFor(tx: Tx, accounts: { accountId: number; employeeId: number }[], start: string, end: string) {
+  const out = new Map<number, { total: number; carried: number }>();
+  const accountIds = accounts.map((a) => a.accountId);
   if (!accountIds.length) return out;
-  const rows = await tx
-    .select({ accountId: s.journalLines.accountId, total: sql<string>`sum(${s.journalLines.creditBase} - ${s.journalLines.debitBase})` })
-    .from(s.journalLines)
-    .innerJoin(s.journalEntries, eq(s.journalEntries.id, s.journalLines.entryId))
-    .where(
-      and(
-        eq(s.journalEntries.status, "posted"),
-        inArray(s.journalLines.accountId, accountIds),
-        sql`${s.journalLines.waybillId} is not null`,
-        sql`${s.journalEntries.entryDate} between ${start} and ${end}`,
-      ),
-    )
-    .groupBy(s.journalLines.accountId);
-  for (const r of rows) out.set(r.accountId, num(r.total));
+  const posted = and(eq(s.journalEntries.status, "posted"), inArray(s.journalLines.accountId, accountIds));
+  const [rows, before, balances, paid] = await Promise.all([
+    tx
+      .select({ accountId: s.journalLines.accountId, total: sql<string>`sum(${s.journalLines.creditBase} - ${s.journalLines.debitBase})` })
+      .from(s.journalLines)
+      .innerJoin(s.journalEntries, eq(s.journalEntries.id, s.journalLines.entryId))
+      .where(and(posted, sql`${s.journalLines.waybillId} is not null`, sql`${s.journalEntries.entryDate} between ${start} and ${end}`))
+      .groupBy(s.journalLines.accountId),
+    tx
+      .select({ accountId: s.journalLines.accountId, total: sql<string>`sum(${s.journalLines.creditBase} - ${s.journalLines.debitBase})` })
+      .from(s.journalLines)
+      .innerJoin(s.journalEntries, eq(s.journalEntries.id, s.journalLines.entryId))
+      .where(and(posted, sql`${s.journalLines.waybillId} is not null`, sql`${s.journalEntries.entryDate} < ${start}`))
+      .groupBy(s.journalLines.accountId),
+    tx
+      .select({ accountId: s.journalLines.accountId, total: sql<string>`sum(${s.journalLines.creditBase} - ${s.journalLines.debitBase})` })
+      .from(s.journalLines)
+      .innerJoin(s.journalEntries, eq(s.journalEntries.id, s.journalLines.entryId))
+      .where(and(posted, sql`${s.journalEntries.entryDate} < ${start}`))
+      .groupBy(s.journalLines.accountId),
+    tx
+      .select({ employeeId: s.payrollLines.employeeId, total: sql<string>`sum(${s.payrollLines.commissions})` })
+      .from(s.payrollLines)
+      .innerJoin(s.payrollRuns, eq(s.payrollRuns.id, s.payrollLines.runId))
+      .where(and(inArray(s.payrollLines.employeeId, accounts.map((a) => a.employeeId)), sql`${s.payrollRuns.month} < ${start}`))
+      .groupBy(s.payrollLines.employeeId),
+  ]);
+  const byAcc = (list: { accountId: number; total: string }[]) => new Map(list.map((r) => [r.accountId, num(r.total)]));
+  const cur = byAcc(rows);
+  const old = byAcc(before);
+  const bal = byAcc(balances);
+  const claimed = new Map(paid.map((r) => [r.employeeId, num(r.total)]));
+  for (const a of accounts) {
+    const carried = r2(Math.max(0, Math.min((old.get(a.accountId) ?? 0) - (claimed.get(a.employeeId) ?? 0), bal.get(a.accountId) ?? 0)));
+    const total = r2((cur.get(a.accountId) ?? 0) + carried);
+    if (total) out.set(a.accountId, { total, carried });
+  }
   return out;
 }
 
@@ -343,7 +372,12 @@ async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number
     .where(and(inArray(s.employees.status, ["active", "on_leave"]), or(isNull(s.employees.hireDate), lte(s.employees.hireDate, end))))
     .orderBy(asc(s.employees.nameAr))).filter((x) => !out.has(x.e.id));
   const ids = emps.map((x) => x.e.id);
-  const commissions = await commissionsFor(tx, emps.map((x) => x.e.payableAccountId).filter((v): v is number => v != null), start, end);
+  const commissions = await commissionsFor(
+    tx,
+    emps.filter((x) => x.e.payableAccountId != null).map((x) => ({ accountId: x.e.payableAccountId!, employeeId: x.e.id })),
+    start,
+    end,
+  );
   const advances = await advanceDue(tx, ids);
   const violations = await claimViolations(tx, runId, emps.map((x) => x.driverId).filter((v): v is number => v != null), end);
   const hr = await claimHrActions(tx, runId, ids, end);
@@ -365,7 +399,8 @@ async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number
       absenceDays: num(k?.absenceDays),
       additions: num(k?.additions),
       deductions: num(k?.deductions),
-      commissions: commissions.get(e.payableAccountId ?? -1) ?? 0,
+      commissions: commissions.get(e.payableAccountId ?? -1)?.total ?? 0,
+      carriedCommissions: commissions.get(e.payableAccountId ?? -1)?.carried ?? 0,
       violations: driverId ? (violations.get(driverId) ?? 0) : 0,
       advanceDeduction,
       incentives: h?.incentives ?? 0,
@@ -707,4 +742,22 @@ export async function bankTransferRows(db: Db, runId: number) {
 export function payrollTotals(lines: LineRow[]) {
   const keys = ["basic", "housing", "otherAllowances", "absenceDeduction", "additions", "deductions", "commissions", "violations", "advanceDeduction", "incentives", "penalties", "gosiEmployee", "gosiEmployer", "eosbAccrual", "net"] as const;
   return Object.fromEntries(keys.map((k) => [k, r2(lines.reduce((t, l) => t + num(l[k]), 0))])) as Record<(typeof keys)[number], number>;
+}
+
+/**
+ * مستند يدخل المسير (حافز، جزاء، مخالفة) واعتُمد بعد اعتماد مسير شهره (ملاحظة العميل التجريبي 2):
+ * يدخل أول مسير مفتوح بعده. الدالة تعيد اسم ذلك الشهر لتاريخ المستند، أو null إن كان مسير شهره مفتوحاً.
+ */
+export async function payrollScheduler(db: Db | Tx) {
+  const rows = await db.select({ month: s.payrollRuns.month }).from(s.payrollRuns).where(ne(s.payrollRuns.status, "draft"));
+  const closed = new Set(rows.map((r) => r.month.slice(0, 7)));
+  return (date: string) => {
+    let m = date.slice(0, 7);
+    if (!closed.has(m)) return null;
+    while (closed.has(m)) {
+      const [y, mo] = m.split("-").map(Number);
+      m = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+    }
+    return monthLabel(`${m}-01`);
+  };
 }

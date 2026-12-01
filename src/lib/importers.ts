@@ -764,8 +764,10 @@ async function importPlan(tx: Tx, [r]: ImportRow[], ctx: Ctx) {
     vehicleId: resolve(ctx.idx.vehicles.find(plate), plate, "costCenter", "المركبة"),
     type: maintenanceType(v(r, "type")),
     title: required(r, "title", "اسم الصيانة"),
-    intervalDays: Math.round(toNumber(required(r, "intervalDays", "كل (يوم)"), "كل (يوم)", { positive: true })),
+    intervalDays: v(r, "intervalDays") ? Math.round(toNumber(v(r, "intervalDays"), "كل (يوم)", { positive: true })) : null,
+    intervalKm: v(r, "intervalKm") ? Math.round(toNumber(v(r, "intervalKm"), "كل (كم)", { positive: true })) : null,
     lastDoneDate: v(r, "lastDone") ? toDate(v(r, "lastDone"), "آخر تنفيذ") : null,
+    lastDoneKm: v(r, "lastDoneKm") ? Math.round(toNumber(v(r, "lastDoneKm"), "عداد آخر تنفيذ", { min: 0 })) : null,
   });
   return `${plate}: ${plan.title}`;
 }
@@ -800,7 +802,7 @@ function groupRows(spec: ImportSpec, rows: ImportRow[]) {
 }
 
 const DATE_KEYS = new Set(["invoiceDate", "dueDate", "date", "validUntil", "receiptDate", "entryDate", "violationDate", "orderDate", "reportDate", "lastDone", "acquisitionDate", "depreciationStart"]);
-const NUMBER_KEYS = new Set(["quantity", "unitPrice", "discount", "amount", "carrierCost", "comp1Qty", "comp1Price", "comp2Qty", "comp2Price", "comp3Qty", "comp3Price", "commission", "tripCustody", "charge1Amount", "charge2Amount", "charge3Amount", "weight", "year", "odometer", "debit", "credit", "purchasePrice", "salePrice", "reorderLevel", "openingQty", "estimatedCost", "intervalDays", "cost", "salvageValue", "lifeYears", "openingDepreciation"]);
+const NUMBER_KEYS = new Set(["quantity", "unitPrice", "discount", "amount", "carrierCost", "comp1Qty", "comp1Price", "comp2Qty", "comp2Price", "comp3Qty", "comp3Price", "commission", "tripCustody", "charge1Amount", "charge2Amount", "charge3Amount", "weight", "year", "odometer", "debit", "credit", "purchasePrice", "salePrice", "reorderLevel", "openingQty", "estimatedCost", "intervalDays", "intervalKm", "lastDoneKm", "cost", "salvageValue", "lifeYears", "openingDepreciation"]);
 
 /**
  * فحص أولي لكل خانات السجل قبل حفظه، فتظهر كل أخطاء الصف معاً (لا الأول فقط) كما في وافق:

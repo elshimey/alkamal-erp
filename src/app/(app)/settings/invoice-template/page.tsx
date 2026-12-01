@@ -90,6 +90,7 @@ async function sampleInvoice() {
       email: null,
       defaultCurrency: "SAR",
       isActive: true,
+      payableCode: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     },

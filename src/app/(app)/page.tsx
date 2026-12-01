@@ -10,7 +10,7 @@ import { alertKindsFor, expiringDocuments } from "@/lib/documents";
 import { days, ownerShort } from "@/lib/doc-alerts";
 import { PERIODS, alertCounts, cashFlow, balances, collected, financials, fleetStatus, monthlyTrend, operations, receivablesAging, resolvePeriod, topCustomers, unbilledTrips, vehicleProfit, type Period } from "@/lib/dashboard";
 import { incomeStatement } from "@/lib/reports";
-import { accrualReversalRevenue } from "@/lib/accruals";
+import { revenueBreakdown } from "@/lib/accruals";
 import type { Entity } from "@/lib/permissions";
 import { WAYBILL_STATUS, type WaybillStatus } from "@/data/waybills";
 import { CountUp } from "@/components/count-up";
@@ -126,8 +126,20 @@ export default async function Dashboard({
   const cur = fin?.current;
   const prev = fin?.previous;
   // عكس استحقاق الشهر الماضي يخفّض إيراد أول الشهر (وقد يجعله سالباً) حتى تُفوتر رحلاته؛ يُشرح تحت الرقم (ملاحظة العميل التجريبي، الجولة 5)
-  const reversal = cur ? await accrualReversalRevenue(db, period.from, period.to) : 0;
-  const revenueNote = [reversal > 0 ? `يشمل عكس استحقاق الشهر الماضي −${money(reversal)}، ويعود عند فوترة رحلاته` : "", ops ? `قيمة رحلات الفترة ${money(ops.value)}` : ""].filter(Boolean).join(" · ") || undefined;
+  // الرقم صافٍ محاسبي فيُسمى «صافي إيراد الفترة» ويُفصل تحته: فُوتر · عكس مستحق · مستحق · إشعارات (ملاحظة العميل التجريبي 7، 2026-12-01)
+  const rb = cur ? await revenueBreakdown(db, period.from, period.to) : null;
+  const signed = (v: number) => (v < 0 ? `−${money(-v)}` : money(v));
+  const revenueNote =
+    [
+      rb && (rb.reversal || rb.accrual || rb.notes || rb.other) ? `فُوتر ${money(rb.invoiced)}` : "",
+      rb?.reversal ? `عكس مستحق ${signed(rb.reversal)}` : "",
+      rb?.accrual ? `مستحق غير مفوتر ${signed(rb.accrual)}` : "",
+      rb?.notes ? `إشعارات ${signed(rb.notes)}` : "",
+      rb?.other ? `أخرى ${signed(rb.other)}` : "",
+      ops ? `قيمة رحلات الفترة ${money(ops.value)}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ") || undefined;
 
   // «مصدر الرقم»: كل رقم مالي يفتح قيوده بنفس الفترة، والمحسوب يفتح معادلته (لمن يرى التقارير المالية)
   const per = `من ${period.from} إلى ${period.to}`;
@@ -151,7 +163,7 @@ export default async function Dashboard({
             <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">أهلاً، {user.name}</h1>
             <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/60">
               {ops ? `${ops.trips} رحلة · ${period.label}` : "لوحة البداية"}
-              {cur ? ` · إيراد ${money(cur.revenue)} ر.س${cur.revenue > 0 ? ` · مجمل ربح ${pct(cur.gross, cur.revenue)}%` : ""}` : ""}
+              {cur ? ` · فُوتر ${money(rb?.invoiced ?? cur.revenue)} ر.س${cur.revenue > 0 ? ` · مجمل ربح ${pct(cur.gross, cur.revenue)}%` : ""}` : ""}
               {activeAlerts.length ? ` · ${activeAlerts.length} تنبيه يحتاج متابعة` : ""}
             </p>
           </div>
@@ -215,7 +227,7 @@ export default async function Dashboard({
           {/* المؤشرات المالية الرئيسية */}
           {cur && prev && (
             <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
-              <Kpi i={0} label="الإيرادات المفوترة" value={cur.revenue} prev={prev.revenue} icon="chart" href={canReports ? src({ title: "الإيرادات المفوترة", codes: ["4"], sign: -1, expected: cur.revenue }) : "/invoices"} unit="ر.س" note={revenueNote} />
+              <Kpi i={0} label="صافي إيراد الفترة" value={cur.revenue} prev={prev.revenue} icon="chart" href={canReports ? src({ title: "صافي إيراد الفترة", codes: ["4"], sign: -1, expected: cur.revenue }) : "/invoices"} unit="ر.س" note={revenueNote} />
               <Kpi i={1} label="تكاليف التشغيل" value={cur.directCost} prev={prev.directCost} icon="truck" href={canReports ? src({ title: "تكاليف التشغيل", codes: ["5"], expected: cur.directCost }) : "/waybills?status=approved"} unit="ر.س" invert />
               <Kpi i={2} label="مجمل الربح" value={cur.gross} prev={prev.gross} icon="target" formula={fx?.gross} unit="ر.س" note={marginNote(cur?.gross ?? 0, cur?.revenue ?? 0)} />
               <Kpi i={3} label="صافي الربح" value={cur.net} prev={prev.net} icon="ledger" formula={fx?.dashNet} href={canReports ? undefined : "/accounts"} unit="ر.س" note={`بعد مصروفات إدارية ${money(cur.admin)}`} />
@@ -389,7 +401,7 @@ export default async function Dashboard({
                   <dl className="flex flex-col divide-y divide-gray-100 text-sm">
                     <Line label="النقدية في الصناديق والبنوك" value={bal.cash} strong href={balHref("النقدية في الصناديق والبنوك", ["1101", "1102"], 1, bal.cash) ?? "/receipts"} />
                     <Line label="مستحق من العملاء" value={bal.receivable} href={balHref("مستحق من العملاء", ["1103"], 1, bal.receivable) ?? "/invoices"} />
-                    {unbilled && unbilled.count > 0 && <Line label={`رحلات منفذة لم تُفوتر (${unbilled.count})`} value={unbilled.value} href="/waybills?status=approved" />}
+                    {unbilled && unbilled.count > 0 && <Line label={`رحلات منفذة لم تُفوتر (${unbilled.count})`} value={unbilled.value} href="/waybills?status=pending_invoice" />}
                     <Line label="عهد السائقين والموظفين" value={bal.custody} href={balHref("عهد السائقين والموظفين", ["1105"], 1, bal.custody) ?? "/expenses"} />
                     <Line label="مستحق للموردين والناقلين" value={bal.payable} href={balHref("مستحق للموردين والناقلين", ["2101", "2102", "2103", "2104", "2105"], -1, bal.payable) ?? "/payments"} />
                     <Line label="ضريبة القيمة المضافة المستحقة" value={bal.vat} href={balHref("ضريبة القيمة المضافة المستحقة", ["2109", "2110", "1108"], -1, bal.vat)} />
@@ -426,6 +438,21 @@ export default async function Dashboard({
                         href={canReports ? sourceHref({ title: `فواتير ${b.label}`, to: today, doc: "open", dmin: b.dmin, dmax: b.dmax, mode: "net", sign: 1, expected: b.value }) : undefined}
                       />
                     ))}
+                    {/* مطابقة مع «مستحق من العملاء» (رصيد 1103): الفرق سندات قبض غير مطبقة وإشعارات وأرصدة دون فاتورة (ملاحظة العميل التجريبي 8) */}
+                    {bal && Math.abs(bal.receivable - (aging.notDue + aging.d30 + aging.d60 + aging.d90)) > 0.005 && (
+                      <div className="flex items-center justify-between gap-2 border-t border-dashed border-gray-200 pt-2 text-xs text-gray-600">
+                        <span>غير مربوط بفاتورة (قبض غير مطبق، إشعارات، أرصدة افتتاحية)</span>
+                        <Drill href={balHref("ذمم العملاء غير المربوطة بفاتورة", ["1103"], 1, bal.receivable)}>
+                          <span className="ltr-nums font-medium">{(() => { const d = bal.receivable - (aging.notDue + aging.d30 + aging.d60 + aging.d90); return d < 0 ? `−${money(-d)}` : money(d); })()}</span>
+                        </Drill>
+                      </div>
+                    )}
+                    {bal && (
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-gray-700">
+                        <span>= مستحق من العملاء في الدفتر</span>
+                        <span className="ltr-nums">{money(bal.receivable)}</span>
+                      </div>
+                    )}
                   </div>
                 </Panel>
               )}

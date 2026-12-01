@@ -45,7 +45,7 @@ export async function createReconciliation(db: Db, input: { accountId: number; s
       .orderBy(desc(s.bankReconciliations.statementDate))
       .limit(1);
     if (last && input.statementDate < last.date) throw new Error(`آخر تسوية مكتملة بتاريخ ${last.date}؛ تاريخ الكشف يجب أن يكون بعده`);
-    const number = await nextDocumentNumber(tx, "bank_reconciliation", "BR", Number(input.statementDate.slice(0, 4)));
+    const number = await nextDocumentNumber(tx, "bank_reconciliation", "REC", Number(input.statementDate.slice(0, 4)));
     const [row] = await tx
       .insert(s.bankReconciliations)
       .values({

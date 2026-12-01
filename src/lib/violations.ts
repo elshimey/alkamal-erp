@@ -5,6 +5,14 @@ import * as s from "@/db/schema";
 import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber } from "@/lib/ledger";
 import { driverOnDate } from "@/lib/fleet";
 import { customListOptions } from "@/lib/custom-lists";
+import { rescoreApprovedEvaluation } from "@/lib/hr";
+
+/** مخالفة جديدة أو محذوفة تعيد احتساب تقييم السائق المعتمد في شهرها (إن كانت المخالفات تُحسب إنذاراً). */
+async function rescoreDriver(tx: Tx, driverId: number | null | undefined, date: string, why: string) {
+  if (!driverId) return;
+  const [d] = await tx.select({ employeeId: s.drivers.employeeId }).from(s.drivers).where(eq(s.drivers.id, driverId));
+  await rescoreApprovedEvaluation(tx, d?.employeeId, date, why);
+}
 
 // المخالفة تُسجل على المركبة، والسائق يُعرف من سجل الإسناد في تاريخها.
 // على السائق: مدين ذمة راتبه (2107) / دائن مخالفات مستحقة (2108)، وتُخصم في مسير الرواتب.
@@ -103,6 +111,7 @@ export async function createViolation(db: Db | Tx, input: ViolationInput) {
       ],
     });
     await tx.update(s.trafficViolations).set({ journalEntryId: entry.id }).where(eq(s.trafficViolations.id, v.id));
+    await rescoreDriver(tx, v.driverId, v.violationDate, `مخالفة لاحقة ${v.number}`);
     return { ...v, journalEntryId: entry.id };
   });
 }
@@ -179,6 +188,7 @@ export async function deleteViolation(db: Db, id: number, opts: { reason: string
     await tx.delete(s.trafficViolations).where(eq(s.trafficViolations.id, id));
     await tx.delete(s.attachments).where(and(eq(s.attachments.entity, "traffic_violations"), eq(s.attachments.entityId, id)));
     if (v.journalEntryId) await deleteEntryTx(tx, v.journalEntryId);
+    await rescoreDriver(tx, v.driverId, v.violationDate, `حذف المخالفة ${v.number}`);
   });
 }
 

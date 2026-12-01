@@ -190,8 +190,8 @@ export default async function DocumentRegisterPage({ searchParams }: { searchPar
                 r.type.nameAr
               )}
             </Td>
-            <Td className="ltr-nums">{r.doc?.number ?? "—"}</Td>
-            <Td className="ltr-nums">{fmtDate(r.doc?.expiryDate)}</Td>
+            <Td className="ltr-nums">{r.doc ? r.doc.number || <span className="text-xs text-amber-700">بلا رقم</span> : "—"}</Td>
+            <Td className="ltr-nums">{r.doc ? (r.doc.expiryDate ? fmtDate(r.doc.expiryDate) : <span className="text-xs text-amber-700">بلا تاريخ انتهاء</span>) : "—"}</Td>
             <Td>{r.doc ? <ExpiryBadge expiryDate={r.doc.expiryDate} today={today} alertDays={r.type.alertDays} /> : <Badge tone="gray">ناقصة</Badge>}</Td>
             <Td>
               {r.attachmentId ? (

@@ -12,10 +12,10 @@ export type PayFrom = { suggested: QuickOption[]; all: QuickOption[]; first?: st
 /** خانة «السداد من» (القرار 6): الصناديق والبنوك والعهد أولاً، و«عرض كل الشجرة» لأي حساب 1xxx أو 2xxx. */
 function PayFromField({ from }: { from: PayFrom }) {
   return (
-    <div className="text-sm">
+    <label className="block text-sm">
       <span className="mb-1.5 block font-medium text-gray-700">يُسدد من</span>
       <AccountField name="cashAccountId" options={from.suggested} moreOptions={from.all} defaultValue={from.first} scope="1101,1102,1105" required />
-    </div>
+    </label>
   );
 }
 

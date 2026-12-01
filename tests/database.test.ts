@@ -46,7 +46,7 @@ import {
   updateDraftInvoice,
 } from "@/lib/invoices";
 import { parseDocFilter } from "@/lib/doc-filters";
-import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
+import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
 import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
@@ -686,6 +686,38 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await deleteWaybill(db, w.id, { reason: "مكررة" });
       const logs = await db.select().from(s.deletionLog).where(eq(s.deletionLog.entityId, String(w.id)));
       expect(logs[0].entity).toBe("waybill");
+    });
+
+    it("عداد الوصول عند الاعتماد يحدّث المركبة والصيانة الدورية بالكيلومتر", async () => {
+      const [{ km: startKm }] = await db.select({ km: s.vehicles.odometer }).from(s.vehicles).where(eq(s.vehicles.id, vehicle.id));
+      const plan = await savePlan(db, { vehicleId: vehicle.id, type: "consumable", title: "زيت بالكيلومتر", intervalKm: 10000, lastDoneKm: 100000 });
+      await expect(savePlan(db, { vehicleId: vehicle.id, type: "consumable", title: "بلا مدة" })).rejects.toThrow("الأيام أو المسافة");
+      await expect(savePlan(db, { vehicleId: vehicle.id, type: "consumable", title: "قصيرة", intervalKm: 50 })).rejects.toThrow("بين 100");
+      await db.update(s.vehicles).set({ odometer: 105000 }).where(eq(s.vehicles.id, vehicle.id));
+      const byKm = async () => (await planSchedule(db, D)).find((p) => p.id === plan.id)!;
+      expect(await byKm()).toMatchObject({ days: null, dueKm: 110000, kmLeft: 5000, state: "ok" });
+
+      const w = await createWaybill(db, { waybillDate: D, customerId, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id });
+      await updateWaybill(db, w.id, { odometerStart: 105000 });
+      await expect(approveWaybill(db, w.id, { canOverride: true, overrideReason: "اختبار", odometerEnd: 104000 })).rejects.toThrow("أقل من عداد البداية");
+      await approveWaybill(db, w.id, { canOverride: true, overrideReason: "اختبار", odometerEnd: 109500 });
+      expect((await db.select({ km: s.waybills.odometerEnd }).from(s.waybills).where(eq(s.waybills.id, w.id)))[0].km).toBe(109500);
+      expect(await byKm()).toMatchObject({ kmLeft: 500, state: "soon" });
+      expect((await alertCounts(db, D)).plansDue).toBeGreaterThanOrEqual(1);
+
+      // إكمال أمر الخطة يسجّل عداد آخر تنفيذ فيبدأ العد من جديد
+      const [no] = await createOrdersFrom(db, { plans: [plan.id] }, { orderDate: D });
+      const [order] = await db.select().from(s.maintenanceOrders).where(eq(s.maintenanceOrders.number, no));
+      await db.update(s.maintenanceOrders).set({ status: "approved" }).where(eq(s.maintenanceOrders.id, order.id));
+      await completeMaintenanceOrder(db, order.id, { completedDate: D, odometer: 110200 });
+      expect(await byKm()).toMatchObject({ lastDoneKm: 110200, dueKm: 120200, kmLeft: 10000, state: "ok" });
+
+      await db.delete(s.maintenanceOrders).where(eq(s.maintenanceOrders.id, order.id));
+      await db.delete(s.maintenancePlans).where(eq(s.maintenancePlans.id, plan.id));
+      await revertWaybill(db, w.id);
+      await setWaybillStatus(db, w.id, "draft");
+      await deleteWaybill(db, w.id, { reason: "اختبار العداد" });
+      await db.update(s.vehicles).set({ odometer: startKm, status: "active" }).where(eq(s.vehicles.id, vehicle.id));
     });
 
     it("الفاتورة التجميعية: سطر لكل شحنة ومصاريفها المحمّلة، والإيراد والضريبة عند الإصدار", async () => {
@@ -4413,18 +4445,18 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
   });
 
   describe("تأكيد قبل الرصيد السالب والإشعار الزائد (ملاحظات العميل التجريبي 2026-11-30)", () => {
-    it("سند صرف يجعل الصندوق بالسالب يحتاج تأكيداً من النافذة، والموافقة تحفظه، وبلا نافذة لا يتغير شيء", async () => {
+    it("سند صرف يجعل الصندوق بالسالب يُمنع من النافذة ولو بالموافقة (قرار أحمد 2026-12-01)، وبلا نافذة لا يتغير شيء", async () => {
       const box = await createCashAccount(db, { kind: "cash", nameAr: "صندوق فحص السالب", openingBalance: 100, openingDate: `${YEAR}-10-01` });
       const sup = await createParty(db, { nameAr: "مورد فحص السالب", roles: ["supplier"] });
       const pay = (amount: number) => createPayment(db, { paymentDate: `${YEAR}-10-02`, kind: "supplier", partyId: sup.id, amount, method: "cash", cashAccountId: box.id, post: true });
-      await expect(withConfirmMode("ask", () => pay(150))).rejects.toThrow(NEG_CONFIRM);
+      await expect(withConfirmMode("ask", () => pay(150))).rejects.toThrow("لا يُحفظ دفع يجعل الصندوق أو البنك بالسالب");
       // رُفض كاملاً: لا سند ولا قيد
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.payments).where(eq(s.payments.partyId, sup.id));
       expect(n).toBe(0);
-      // ما يبقى موجباً لا يُسأل عنه
+      // ما يبقى موجباً لا يُسأل عنه، و«نعم، احفظ» لا تتجاوز منع الصندوق
       await withConfirmMode("ask", () => pay(60));
-      await withConfirmMode("yes", () => pay(90));
-      await pay(10); // الشيتات والاستيراد دون وضع: كما كانت
+      await expect(withConfirmMode("yes", () => pay(90))).rejects.not.toThrow(NEG_CONFIRM);
+      await pay(100); // الشيتات والاستيراد دون وضع: كما كانت
       const opts = await accountPickOptions(db, [{ id: box.id, code: box.code, nameAr: box.nameAr }]);
       expect(opts[0].balance).toBe(-60);
     });
@@ -4433,6 +4465,84 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       const rows = await custodyAccountBalances(db);
       const [{ total }] = (await db.execute(sql`select coalesce(sum(l.debit_base - l.credit_base), 0)::float8 as total from journal_lines l join journal_entries e on e.id = l.entry_id and e.status = 'posted' join accounts a on a.id = l.account_id where a.code like '1105%'`)) as unknown as { total: number }[];
       expect(Math.round(rows.reduce((t, r) => t + r.balance, 0) * 100) / 100).toBe(Math.round(Number(total) * 100) / 100);
+    });
+  });
+  describe("ملاحظات العميل التجريبي النهائية (2026-12-01)", () => {
+    it("حساب الذمة المختار في بطاقة المورد يغلب دوره (محطة وقود تُسجل فواتير ورشتها على 2101)", async () => {
+      const p = await createParty(db, { nameAr: "محطة وورشة اختبار الذمة", roles: ["fuel_station", "supplier"] });
+      const code = async () => (await db.select({ code: s.accounts.code }).from(s.accounts).where(eq(s.accounts.id, await payableAccountFor(db, p.id))))[0].code;
+      expect(await code()).toBe("2103");
+      await db.update(s.parties).set({ payableCode: "2101" }).where(eq(s.parties.id, p.id));
+      expect(await code()).toBe("2101");
+    });
+
+    it("عمولة شهر بلا مسير تدخل المسير التالي «من أشهر سابقة» مرة واحدة، وما صُرف بسند لا يُصرف ثانية", async () => {
+      const Y = YEAR;
+      const [wb] = await db.select({ id: s.waybills.id }).from(s.waybills).limit(1);
+      const credit = (driverAcc: number, date: string, amount: number) =>
+        createJournalEntry(db, { entryDate: date, description: "عمولة", post: true, lines: [{ accountId: acc["110101"], debit: amount }, { accountId: driverAcc, credit: amount, waybillId: wb.id }] });
+      const payAcc = async (driverId: number) => {
+        const [x] = await db.select({ acc: s.employees.payableAccountId }).from(s.drivers).innerJoin(s.employees, eq(s.employees.id, s.drivers.employeeId)).where(eq(s.drivers.id, driverId));
+        return x.acc!;
+      };
+      const d1 = { ...(await createDriver(db, { nameAr: "سائق العمولة المرحّلة" })) };
+      const d2 = { ...(await createDriver(db, { nameAr: "سائق صُرفت عمولته بسند" })) };
+      const a1 = await payAcc(d1.id);
+      const a2 = await payAcc(d2.id);
+      await credit(a1, `${Y}-09-15`, 520);
+      await credit(a1, `${Y}-10-10`, 300);
+      await credit(a2, `${Y}-09-15`, 200);
+      // عمولة d2 لأكتوبر صُرفت نقداً خارج المسير
+      await createJournalEntry(db, { entryDate: `${Y}-09-20`, description: "صرف عمولة", post: true, lines: [{ accountId: a2, debit: 200 }, { accountId: acc["110101"], credit: 200 }] });
+      const lineOf = async (runId: number, driverId: number) => {
+        const [dr] = await db.select().from(s.drivers).where(eq(s.drivers.id, driverId));
+        const [l] = await db.select().from(s.payrollLines).where(and(eq(s.payrollLines.runId, runId), eq(s.payrollLines.employeeId, dr.employeeId)));
+        return l;
+      };
+      const oct = await createPayrollRun(db, { month: `${Y}-10` });
+      const l1 = await lineOf(oct.id, d1.id);
+      expect([Number(l1.commissions), Number(l1.carriedCommissions)]).toEqual([820, 520]);
+      const l2 = await lineOf(oct.id, d2.id);
+      expect(Number(l2.carriedCommissions)).toBe(0);
+      // المسير التالي لا يلتقطها مرة ثانية
+      const [dec] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.month, `${Y}-12-01`));
+      if (dec?.status === "draft") {
+        await refreshPayrollRun(db, dec.id);
+        expect(Number((await lineOf(dec.id, d1.id)).commissions)).toBe(0);
+      }
+    });
+
+    it("إنذار يُعتمد بعد اعتماد التقييم يعيد احتساب الدرجة ويكتب السبب، وإلغاؤه يعيدها", async () => {
+      const emp = await createEmployee(db, { nameAr: "موظف التقييم اللاحق", hireDate: "2029-01-01", basicSalary: 4000 });
+      const criteria = await hr.listCriteria(db, true);
+      const ev = await hr.saveEvaluation(db, { employeeId: emp.id, month: "2030-10", scores: Object.fromEntries(criteria.map((c) => [String(c.id), 9])) });
+      await hr.approveEvaluation(db, ev.id);
+      const before = Number(ev.finalScore);
+      const w = await hr.createHrAction(db, { kind: "warning", employeeId: emp.id, actionDate: "2030-10-20", points: 2, reason: "تأخير" });
+      await hr.approveHrAction(db, w.id);
+      let [row] = await db.select().from(s.evaluations).where(eq(s.evaluations.id, ev.id));
+      expect([row.status, Number(row.finalScore), row.warnings]).toEqual(["approved", before - 2, 1]);
+      expect(row.notes).toContain("أُعيد احتسابها بسبب إنذار لاحق");
+      await hr.cancelHrAction(db, w.id);
+      [row] = await db.select().from(s.evaluations).where(eq(s.evaluations.id, ev.id));
+      expect(Number(row.finalScore)).toBe(before);
+    });
+
+    it("مراجعة بلاغ العطل واعتماده بوقتين وملاحظتين", async () => {
+      const v = await createVehicle(db, { plate: "ع ط ل 4545", chassis: "CH-4545", odometer: 1 });
+      const small = await createBreakdownRequest(db, { vehicleId: v.id, reportDate: "2030-10-01", description: "تسريب زيت", estimatedCost: 300 });
+      const r1 = await reviewBreakdownRequest(db, small.id, { note: "تمت المعاينة" });
+      expect(r1.status).toBe("approved");
+      expect(r1.reviewNote).toBe("تمت المعاينة");
+      expect(r1.reviewedAt).not.toBeNull();
+      expect(r1.approvedAt).not.toBeNull();
+      const big = await createBreakdownRequest(db, { vehicleId: v.id, reportDate: "2030-10-01", description: "محرك", estimatedCost: 50_000 });
+      const r2 = await reviewBreakdownRequest(db, big.id, {});
+      expect([r2.status, r2.approvedAt]).toEqual(["pending_approval", null]);
+      await approveBreakdownRequest(db, big.id, undefined, "موافق");
+      const [row] = await db.select().from(s.breakdownRequests).where(eq(s.breakdownRequests.id, big.id));
+      expect(row.approvalNote).toBe("موافق");
+      expect(row.approvedAt).not.toBeNull();
     });
   });
 });

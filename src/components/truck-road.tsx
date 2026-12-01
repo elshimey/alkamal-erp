@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
 import { Truck } from "./icons";
+
+const OFFICIAL = /^\/(journal|reports|accounts|periods|bank-reconciliation|reconciliation|print|go)(\/|$)/;
 
 const KEY = "truck-road";
 const MAX_SPEED = 950; // بكسل في الثانية
@@ -34,6 +37,7 @@ const readHidden = () => {
 export function TruckRoad() {
   // الإخفاء يُحفظ في هذا المتصفح (null على الخادم حتى لا يظهر ثم يختفي)
   const hidden = useSyncExternalStore(subscribe, readHidden, () => null);
+  const path = usePathname();
   const [driving, setDriving] = useState(false);
   const road = useRef<HTMLDivElement>(null);
   const truck = useRef<HTMLDivElement>(null);
@@ -129,6 +133,8 @@ export function TruckRoad() {
   };
 
   if (hidden === null) return null;
+  // لا تسلية في الصفحات الرسمية: القيود والتقارير والإقفال (ملاحظة العميل التجريبي 40)
+  if (OFFICIAL.test(path)) return null;
   if (hidden) {
     return (
       <button
