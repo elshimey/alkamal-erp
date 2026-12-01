@@ -14,9 +14,10 @@ test("مصروف معتمد يُفتح من «تعديل» ويُعاد ترحي
   const form = page.getByRole("dialog");
   await pick(page, form, /^نوع المصروف/, "5101");
   await form.locator("input[name=amount]").fill("200");
-  // نوع الضريبة يُقترح من نوع المصروف فتُحسب الضريبة والإجمالي وحدهما
-  await expect(form.locator("input[name=vat]")).toHaveValue("30.00");
-  await expect(form.getByText("الإجمالي بعد الضريبة").locator("..")).toContainText("230.00");
+  // لا خانة لمبلغ الضريبة: نوعها يُقترح من نوع المصروف والإجمالي = المبلغ × النسبة (1000 بـ 15% = 1,150 لا 1,015)
+  await expect(form.locator("input[name=vat]")).toHaveCount(0);
+  await expect(form.getByTestId("expense-total")).toContainText("230.00");
+  await expect(form.getByTestId("expense-total")).toContainText("30.00");
   await pick(page, form, /^السائق/, E2E.driver.name);
   await form.getByText("الشركة", { exact: true }).click();
   await form.locator("input[name=vendor]").fill("محطة التعديل");
@@ -73,7 +74,8 @@ test("ورقة المصروفات: سطر جديد، والتاريخ من ال�
   const [e] = await sql`select e.status, e.amount, e.journal_entry_id, v.plate from expenses e left join vehicles v on v.id = e.vehicle_id where e.description = 'ديزل من الورقة'`;
   expect(e).toMatchObject({ status: "approved", plate: E2E.plate });
   expect(Number(e.amount)).toBe(120);
-  expect(await creditOf(e.journal_entry_id, "1101")).toBe(120);
+  // نوع الضريبة الفارغ يُقترح من نوع المصروف كما في النافذة: الديزل 15% فيُدفع 138
+  expect(await creditOf(e.journal_entry_id, "1101")).toBe(138);
   expect(await unbalancedEntries()).toEqual([]);
 });
 

@@ -1,4 +1,5 @@
 import { MsgText } from "@/components/msg-text";
+import { VAT_RATE_OPTIONS } from "@/lib/vat-rate";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { asc, eq, sql } from "drizzle-orm";
@@ -343,7 +344,7 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
                     { key: "partyId", label: "المحطة / المزوّد", type: "select", options: stations, width: "9rem" },
                     { key: "liters", label: "اللترات", type: "number", width: "5rem" },
                     { key: "amount", label: "المبلغ قبل الضريبة", type: "number", required: true, width: "7rem" },
-                    { key: "vat", label: "الضريبة", type: "number", width: "5rem" },
+                    { key: "vat", label: "نوع الضريبة", type: "select", options: VAT_RATE_OPTIONS, defaultValue: "15", width: "7rem" },
                     { key: "currency", label: "العملة", type: "select", options: [{ value: "SAR", label: "ريال" }, { value: "KWD", label: "دينار" }], width: "5rem" },
                     { key: "rate", label: "سعر الصرف", type: "number", width: "5rem", placeholder: "تلقائي" },
                     { key: "odometer", label: "العداد", type: "number", width: "5rem" },

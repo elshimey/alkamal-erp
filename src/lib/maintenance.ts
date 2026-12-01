@@ -708,6 +708,8 @@ export interface DriverRequestApproval {
   supplierId?: number | null;
   supplierInvoiceNo?: string | null;
   vatAmount?: number;
+  /** نسبة الضريبة المختارة (15 أو 0) تُفصل من إجمالي الطلب. */
+  vatRate?: number;
   userId?: number;
 }
 
@@ -723,7 +725,7 @@ export async function approveDriverMaintenance(db: Db, expenseId: number, a: Dri
     if (e.status !== "pending") throw new Error(`الطلب ${e.number} ليس بانتظار الاعتماد`);
     await checkCustomValue(tx, "maintenance_kind", a.type, a.typeClassId ?? null);
     const total = round2(num(e.amount) + num(e.vatAmount));
-    const vat = round2(a.vatAmount ?? num(e.vatAmount));
+    const vat = a.vatRate !== undefined ? round2((total * a.vatRate) / (100 + a.vatRate)) : round2(a.vatAmount ?? num(e.vatAmount));
     if (vat < 0 || vat > round2((total * 15) / 115) + 0.01) throw new Error("الضريبة أكبر من 15% من المبلغ قبلها");
     const accountId = await accountIdByCode(tx, maintenanceAccountCode(a.type));
     if (a.payer !== "supplier") {

@@ -14,6 +14,15 @@ import type { DocSheetResult, SheetChange } from "@/components/doc-sheet";
 import type { FormState } from "@/components/action-form";
 import type { PanelResult } from "@/components/record-panel";
 import { saveDataUrl } from "@/lib/attachments";
+import { parseVatRate, suggestedRate, vatOn } from "@/lib/vat-rate";
+
+/** نوع الضريبة من خانة الورقة أو الملف؛ الفارغ يُقترح من اسم نوع المصروف كما في النافذة. */
+async function sheetRate(raw: string | undefined, accountId: number | null | undefined) {
+  if (String(raw ?? "").trim()) return parseVatRate(raw);
+  if (!accountId) return 15;
+  const [a] = await db.select({ name: s.accounts.nameAr }).from(s.accounts).where(eq(s.accounts.id, accountId));
+  return suggestedRate(a?.name);
+}
 
 const refresh = () => {
   revalidatePath("/expenses");
@@ -39,7 +48,7 @@ export async function saveExpenses(rows: SheetRow[]) {
       waybillId: r.waybillId ? Number(r.waybillId) : null,
       description: cell.text(r.description) ?? "",
       amount,
-      vatAmount: cell.number(r.vat, "الضريبة") ?? 0,
+      vatAmount: vatOn(amount, await sheetRate(r.vat, Number(r.accountId) || null)),
       vendorName: cell.text(r.vendor),
       reference: cell.text(r.reference),
       billToCustomer: r.billTo === "customer" || r.billTo === "نعم، يُفوتر",
@@ -83,7 +92,7 @@ export async function saveExpenseAction(editId: number | null, data: FormData): 
         waybillId: id("waybillId"),
         description: get("description"),
         amount: num("amount"),
-        vatAmount: num("vat"),
+        vatAmount: vatOn(num("amount"), parseVatRate(get("taxRate"), 0)),
         vendorName: get("vendor") || null,
         reference: get("reference") || null,
         billToCustomer: get("billToCustomer") === "1",
@@ -117,12 +126,11 @@ export async function approve(id: number): Promise<FormState> {
 export async function approveReviewed(id: number, _: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("expenses", "approve");
   try {
-    const vat = String(fd.get("vat") ?? "").replace(/,/g, "").trim();
     const entry = await approveExpenseWith(db, id, {
       payer: fd.get("payer") === "cash" ? "cash" : "driver_custody",
       cashAccountId: Number(fd.get("cashAccountId")) || null,
       accountId: Number(fd.get("accountId")) || null,
-      vatAmount: vat ? Number(vat) : 0,
+      vatRate: parseVatRate(String(fd.get("taxRate") ?? ""), 0),
       vendorName: String(fd.get("vendor") ?? ""),
       billToCustomer: fd.get("billToCustomer") === "1",
       userId: user.id,
@@ -217,7 +225,7 @@ export async function saveExpenseSheet(payload: string): Promise<DocSheetResult>
           waybillId: id(v.waybillId),
           description: cell.text(v.description) ?? "",
           amount: amountOf(v.amount, "المبلغ") ?? 0,
-          vatAmount: amountOf(v.vat, "الضريبة") ?? 0,
+          vatAmount: vatOn(amountOf(v.amount, "المبلغ") ?? 0, await sheetRate(v.vat, Number(v.accountId) || null)),
           vendorName: cell.text(v.vendor),
           reference: cell.text(v.reference),
           approve: can(user.perms, "expenses", "approve"),
@@ -244,7 +252,7 @@ export async function saveExpenseSheet(payload: string): Promise<DocSheetResult>
         partyId: has("partyId") ? id(v.partyId) : cur.partyId,
         waybillId: has("waybillId") ? id(v.waybillId) : cur.waybillId,
         amount: amountOf(v.amount, "المبلغ") ?? cur.amount,
-        vatAmount: amountOf(v.vat, "الضريبة") ?? cur.vatAmount,
+        vatAmount: has("amount") || has("vat") ? vatOn(amountOf(v.amount, "المبلغ") ?? cur.amount, has("vat") ? parseVatRate(v.vat) : cur.vatAmount ? 15 : 0) : cur.vatAmount,
         vendorName: has("vendor") ? cell.text(v.vendor) : cur.vendorName,
         reference: has("reference") ? cell.text(v.reference) : cur.reference,
         userId: user.id,
