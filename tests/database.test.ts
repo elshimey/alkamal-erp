@@ -4530,6 +4530,26 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(Number(row.finalScore)).toBe(before);
     });
 
+    it("تقييم معتمد قديم لا يطابق إنذاراته يُصحَّح وحده عند فتح صفحة التقييم", async () => {
+      const emp = await createEmployee(db, { nameAr: "موظف التقييم القديم", hireDate: "2029-01-01", basicSalary: 4000 });
+      const criteria = await hr.listCriteria(db, true);
+      const ev = await hr.saveEvaluation(db, { employeeId: emp.id, month: "2030-11", scores: Object.fromEntries(criteria.map((c) => [String(c.id), 9])) });
+      await hr.approveEvaluation(db, ev.id);
+      const before = Number(ev.finalScore);
+      const w = await hr.createHrAction(db, { kind: "warning", employeeId: emp.id, actionDate: "2030-11-20", points: 2, reason: "تأخير" });
+      await hr.approveHrAction(db, w.id);
+      // كما في بيانات ما قبل التحديث: الإنذار معتمد والتقييم بدرجته القديمة
+      await db.update(s.evaluations).set({ finalScore: String(before), warnings: 0, notes: null }).where(eq(s.evaluations.id, ev.id));
+      await hr.syncApprovedEvaluations(db, "2030-11");
+      const [row] = await db.select().from(s.evaluations).where(eq(s.evaluations.id, ev.id));
+      expect([Number(row.finalScore), row.warnings]).toEqual([before - 2, 1]);
+      expect(row.notes).toContain("أُعيد احتسابها");
+      // مرة ثانية لا تغيّر شيئاً
+      await hr.syncApprovedEvaluations(db, "2030-11");
+      const [again] = await db.select().from(s.evaluations).where(eq(s.evaluations.id, ev.id));
+      expect(Number(again.finalScore)).toBe(before - 2);
+    });
+
     it("مراجعة بلاغ العطل واعتماده بوقتين وملاحظتين", async () => {
       const v = await createVehicle(db, { plate: "ع ط ل 4545", chassis: "CH-4545", odometer: 1 });
       const small = await createBreakdownRequest(db, { vehicleId: v.id, reportDate: "2030-10-01", description: "تسريب زيت", estimatedCost: 300 });

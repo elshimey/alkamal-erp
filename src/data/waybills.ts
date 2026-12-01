@@ -56,7 +56,8 @@ export const WAYBILL_FLOW = ["draft", "in_transit", "delivered", "approved"] as 
 export type WaybillFlowStatus = (typeof WAYBILL_FLOW)[number];
 
 // «بانتظار الفوترة» = معتمدة لم تدخل أي فاتورة، و«مدمجة» = معتمدة داخل مسودة فاتورة لم تصدر بعد
-export const WAYBILL_TABS = ["draft", "in_transit", "delivered", "approved", "pending_invoice", "merged", "invoiced", "rejected"] as const;
+// «unbilled» ليس تبويباً: مرشح رابط «رحلات منفذة لم تُفوتر» في الرئيسية (مُسلَّمة أو معتمدة، ومنها ما في مسودة فاتورة)
+export const WAYBILL_TABS = ["draft", "in_transit", "delivered", "approved", "pending_invoice", "merged", "invoiced", "rejected", "unbilled"] as const;
 
 export const WAYBILL_SORTS = {
   date_desc: "الأحدث أولاً",

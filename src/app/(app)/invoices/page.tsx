@@ -296,7 +296,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 }
                 amount={fmt(st.total)}
                 currency={i.currencyCode}
-                next={i.status === "draft" ? (canIssue ? "أصدرها" : null) : due > 0.005 ? `باقي ${fmt(due)}` : null}
+                next={i.status === "draft" ? (!(st.total > 0) ? "صفرية: سعّرها" : canIssue ? "أصدرها" : null) : due > 0.005 ? `باقي ${fmt(due)}` : null}
                 kids={kids.map((r) => ({
                   key: r.w.id,
                   href: `/waybills?open=${r.w.id}`,
@@ -325,7 +325,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               }
               amount={fmt(st.total)}
               currency={i.currencyCode}
-              next={i.status === "draft" ? (canIssue ? "أصدرها" : null) : due > 0.005 ? `باقي ${fmt(due)}` : null}
+              next={i.status === "draft" ? (!(st.total > 0) ? "صفرية: سعّرها" : canIssue ? "أصدرها" : null) : due > 0.005 ? `باقي ${fmt(due)}` : null}
               active={i.id === openId}
             />
           );
@@ -492,6 +492,9 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     </DeskDrawer>
   );
   const rowNext = (i: (typeof invoices)[number]["i"], st: ReturnType<typeof state>): { item?: MenuItem; label?: string; go?: boolean; note?: string } => {
+    // الفاتورة الصفرية لا تُصدر: الخطوة التالية تسعيرها لا إصدارها (ملاحظة العميل التجريبي 22)
+    if (i.status === "draft" && !(st.total > 0))
+      return canUpdate ? { item: { label: "سعّرها", href: withParam(listUrl({ open: String(i.id) }), "edit", String(i.id)) }, go: true } : { note: "صفرية: تحتاج سعراً" };
     if (i.status === "draft")
       return canIssue
         ? { item: { label: "أصدرها", action: issue.bind(null, i.id), confirm: { title: `اعتماد وإصدار ${i.number}`, text: "تأخذ الفاتورة رقمها الرسمي ويُرحّل قيد الإيراد والضريبة.", submit: "إصدار" } }, go: true }

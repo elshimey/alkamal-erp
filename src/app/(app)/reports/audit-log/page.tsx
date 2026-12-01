@@ -5,7 +5,7 @@ import { requirePermission } from "@/lib/auth";
 import { todayRiyadh } from "@/lib/dates";
 import { auditTrail } from "@/lib/reports";
 import { TABLES } from "@/lib/export";
-import { fieldLabel } from "@/lib/records";
+import { auditFieldLabel } from "@/lib/records";
 import { WAYBILL_STATUS } from "@/data/waybills";
 import { INVOICE_STATUS, NOTE_STATUS, RECEIPT_STATUS } from "@/data/sales";
 import { CUSTODY_STATUS, EVALUATION_STATUS, HR_ACTION_STATUS, LEAVE_STATUS } from "@/data/hr";
@@ -18,10 +18,26 @@ import { PO_STATUS, PR_STATUS } from "@/lib/purchasing";
 import { C, param, PeriodFilter, periodFrom, ReportHeader, RTable, type ReportParams } from "../report-ui";
 
 const ACTION = { create: "إنشاء", update: "تعديل", delete: "حذف" } as Record<string, string>;
-const TABLE = new Map(TABLES);
+// جداول لا تُصدَّر لكنها تظهر في السجل؛ لا اسم إنجليزي في السجل (ملاحظة العميل التجريبي 15)
+const TABLE = new Map<string, string>([
+  ...TABLES,
+  ["purchase_requests", "طلبات الشراء"], ["purchase_request_lines", "أصناف طلبات الشراء"], ["purchase_orders", "أوامر الشراء"],
+  ["purchase_order_lines", "بنود أوامر الشراء"], ["quotations", "عروض الأسعار"], ["quotation_lines", "بنود عروض الأسعار"],
+  ["bank_reconciliation_items", "بنود التسوية البنكية"], ["fuel_card_statements", "كشوف بطاقات الوقود"], ["maintenance_types", "أنواع الصيانة"],
+  ["client_ops", "العمليات المحمية من التكرار"], ["daily_jobs", "المهام اليومية"], ["deletion_log", "سجل الحذف"],
+]);
 const LIMIT = 1000;
 
-const show = (v: unknown) => (v == null || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v).slice(0, 60) : String(v).slice(0, 60));
+const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+// الوقت والتاريخ بصيغة الواجهة (يوم/شهر/سنة، توقيت الرياض) بدل «2026-12-01T08:28:35.815+00:00»
+const when = (v: string) => {
+  if (ISO_DATE.test(v)) return v.replace(ISO_DATE, "$3/$2/$1");
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleString("en-GB", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" });
+};
+const show = (v: unknown) =>
+  v == null || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v).slice(0, 60) : typeof v === "string" && (ISO_TS.test(v) || ISO_DATE.test(v)) ? when(v) : String(v).slice(0, 60);
 
 // السجل للمدقق: الحالة باسمها العربي والمستخدم باسمه بدل «pending_approval» و«1» (ملاحظة العميل التجريبي 15، 2026-12-01)
 const STATUS_MAPS: Record<string, Record<string, { label: string }>> = {
@@ -71,7 +87,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
             <span className="font-medium text-gray-700">النوع</span>
             <select name="entity" defaultValue={entity ?? ""} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
               <option value="">الكل</option>
-              {TABLES.filter(([t]) => t !== "audit_log").map(([t, label]) => (
+              {[...TABLE].filter(([t]) => t !== "audit_log" && t !== "client_ops" && t !== "daily_jobs").map(([t, label]) => (
                 <option key={t} value={t}>
                   {label}
                 </option>
@@ -100,7 +116,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
               <C className="text-xs text-gray-600">
                 {changes.slice(0, 6).map(([k, [before, after]]) => (
                   <div key={k}>
-                    {fieldLabel(k)}: <span className="text-gray-400 line-through">{readable(r.entity, k, before, userNames)}</span> ← {readable(r.entity, k, after, userNames)}
+                    {auditFieldLabel(k)}: <span className="text-gray-400 line-through">{readable(r.entity, k, before, userNames)}</span> ← {readable(r.entity, k, after, userNames)}
                   </div>
                 ))}
                 {changes.length > 6 && <div>و{changes.length - 6} خانات أخرى</div>}

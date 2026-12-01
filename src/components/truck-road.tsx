@@ -4,7 +4,8 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Truck } from "./icons";
 
-const OFFICIAL = /^\/(journal|reports|accounts|periods|bank-reconciliation|reconciliation|print|go)(\/|$)/;
+// التسلية في الرئيسية والمساعدة فقط؛ شاشات العمل والمستندات والتقارير بلا شاحنة (ملاحظة العميل التجريبي 40)
+const PLAYGROUND = /^\/(help(\/.*)?)?$/;
 
 const KEY = "truck-road";
 const MAX_SPEED = 950; // بكسل في الثانية
@@ -134,7 +135,7 @@ export function TruckRoad() {
 
   if (hidden === null) return null;
   // لا تسلية في الصفحات الرسمية: القيود والتقارير والإقفال (ملاحظة العميل التجريبي 40)
-  if (OFFICIAL.test(path)) return null;
+  if (!PLAYGROUND.test(path)) return null;
   if (hidden) {
     return (
       <button

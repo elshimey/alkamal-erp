@@ -862,7 +862,7 @@ export async function issueInvoice(db: Db, invoiceId: number, userId?: number) {
     const inv = await lockInvoice(tx, invoiceId);
     if (inv.status !== "draft") throw new Error(`الفاتورة ${inv.number} مُصدرة مسبقاً`);
     const lines = await tx.select().from(s.salesInvoiceLines).where(eq(s.salesInvoiceLines.invoiceId, invoiceId)).orderBy(asc(s.salesInvoiceLines.lineNo));
-    if (!lines.length || !(num(inv.total) > 0)) throw new Error("الفاتورة فارغة أو مبلغها صفر");
+    if (!lines.length || !(num(inv.total) > 0)) throw new Error(`الفاتورة ${inv.number} صفرية أو فارغة: سعّر الشحنة أو أنشئ عقداً قبل الإصدار`);
     // شحنة بسعر صفر لا تُفوتر (كما يتخطاها قيد الاستحقاق)؛ يُدخل سعرها أو تُزال من الفاتورة (ملاحظة العميل التجريبي 22)
     const zero = lines.filter((l) => (l.kind === "waybill" || l.trip) && !(num(l.amount) > 0));
     if (zero.length) throw new Error(`سطر نقل بسعر صفر: ${zero.map((l) => l.description).join("، ")}. أدخل السعر أو أزل السطر قبل الإصدار`);

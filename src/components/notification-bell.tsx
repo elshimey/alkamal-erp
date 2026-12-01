@@ -14,6 +14,10 @@ type State = Awaited<ReturnType<typeof bellState>>;
 const TILE = { red: "bg-red-50 text-red-600", amber: "bg-amber-50 text-amber-700", blue: "bg-sky-50 text-sky-700" } as const;
 
 /** جرس التنبيهات أعلى الصفحة: عدد غير المقروء، وقائمة مختصرة تفتح كل تنبيه، و«تعليم الكل كمقروء». */
+/** عدد الجرس = غير المقروء في التبويبين؛ و«يحتاج متابعة» في الرئيسية = تنبيهات التشغيل فقط (ملاحظة العميل التجريبي 27). */
+const bellTitle = (unread: number, ops: number, docs: number) =>
+  `${unread} غير مقروء: التشغيل ${ops} · الوثائق ${docs}. الرئيسية تعرض تنبيهات التشغيل التي تحتاج متابعة فقط`;
+
 export function NotificationBell() {
   const [state, setState] = useState<State | null>(null);
   const [open, setOpen] = useState(false);
@@ -203,6 +207,7 @@ export function NotificationBell() {
           setOpen((o) => !o);
         }}
         aria-label={unread ? `التنبيهات: ${unread} غير مقروء` : "التنبيهات"}
+        title={unread ? bellTitle(unread, state?.unreadOps ?? 0, state?.unreadDocs ?? 0) : "التنبيهات"}
         aria-expanded={open}
         className="relative flex size-9 items-center justify-center rounded-full text-gray-600 transition hover:bg-gray-100 hover:text-brand-700"
       >

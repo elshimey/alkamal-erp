@@ -993,6 +993,7 @@ function waybillWhere(f: WaybillFilter, opts: { tab: boolean }) {
   if (opts.tab && f.tab) {
     if (f.tab === "pending_invoice") where.push(eq(s.waybills.status, "approved"), sql`not ${invoicedLine}`);
     else if (f.tab === "merged") where.push(eq(s.waybills.status, "approved"), invoicedLine);
+    else if (f.tab === "unbilled") where.push(inArray(s.waybills.status, ["delivered", "approved"]));
     else where.push(eq(s.waybills.status, f.tab));
   }
   return where.length ? and(...where) : undefined;

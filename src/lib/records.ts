@@ -822,3 +822,46 @@ export const TABLE_NAME: Record<RecordKind, string> = {
   drivers: "drivers",
   products: "products",
 };
+
+/**
+ * أسماء خانات سجل التدقيق بالعربي حتى لما لا يعرض في نماذج البيانات الأساسية (ملاحظة العميل التجريبي 15، إعادة التحقق):
+ * الاسم الكامل أولاً، ثم التركيب من كلماته: «X_at» وقت X، و«X_by» X بواسطة، و«X_id» و«X_date» تاريخ X.
+ */
+const AUDIT_FIELDS: Record<string, string> = {
+  created_at: "وقت الإنشاء", updated_at: "وقت التعديل", created_by: "أنشأه", updated_by: "عدّله",
+  reviewed_at: "وقت المراجعة", reviewed_by: "راجعه", rejected_by: "رفضه", rejected_at: "وقت الرفض", posted_by: "رحّله",
+  payroll_run_id: "المسير", legacy_number: "الرقم القديم", entry_id: "القيد", waybill_id: "الشحنة", invoice_id: "الفاتورة",
+  source_type: "نوع المصدر", source_id: "المستند المصدر", source_invoice_id: "الفاتورة المصدر", excluded_employee_ids: "موظفون مستبعدون",
+  final_score: "الدرجة النهائية", base_score: "الدرجة قبل الخصم", deduction: "الخصم", scores: "درجات المعايير",
+  amount: "المبلغ", subtotal: "قبل الضريبة", vat_amount: "مبلغ الضريبة", currency_code: "العملة", exchange_rate: "سعر الصرف",
+  paid_amount: "المسدد", due_date: "تاريخ الاستحقاق", description: "البيان", reason: "السبب", kind: "النوع",
+};
+const AUDIT_WORDS: Record<string, string> = {
+  account: "الحساب", action: "الإجراء", advance: "السلفة", amount: "المبلغ", approval: "الاعتماد", approved: "الاعتماد", bank: "البنك",
+  branch: "الفرع", carrier: "الناقل", category: "الفئة", center: "المركز", code: "الرمز", commission: "العمولة", company: "الشركة",
+  completed: "الإكمال", contract: "العقد", cost: "التكلفة", currency: "العملة", custody: "العهدة", customer: "العميل", date: "التاريخ",
+  days: "الأيام", delivery: "التسليم", description: "الوصف", diesel: "الديزل", discount: "الخصم", distance: "المسافة", document: "الوثيقة",
+  driver: "السائق", due: "الاستحقاق", employee: "الموظف", end: "النهاية", entry: "القيد", expense: "المصروف", expiry: "الانتهاء",
+  from: "من", fuel: "الوقود", handover: "المحضر", hire: "التعيين", interval: "الفترة", invoice: "الفاتورة", issued: "الإصدار",
+  item: "الصنف", km: "كم", kind: "النوع", last: "آخر", leave: "الإجازة", line: "السطر", location: "الموقع", maintenance: "الصيانة",
+  method: "الطريقة", month: "الشهر", name: "الاسم", note: "الملاحظة", notes: "الملاحظات", number: "الرقم", odometer: "العداد",
+  order: "الأمر", paid: "المسدد", payable: "الذمة", payment: "الدفع", payroll: "المسير", period: "الفترة", plan: "الخطة",
+  plate: "اللوحة", points: "النقاط", posted: "الترحيل", price: "السعر", product: "الصنف", qty: "الكمية", quantity: "الكمية",
+  rate: "السعر", reason: "السبب", receipt: "سند القبض", reference: "المرجع", rejection: "الرفض", request: "الطلب", requested: "الطلب",
+  review: "المراجعة", reviewed: "المراجعة", route: "المسار", run: "المسير", score: "الدرجة", start: "البداية", status: "الحالة",
+  supplier: "المورد", tax: "الضريبة", title: "المسمى", to: "إلى", total: "الإجمالي", trailer: "المقطورة", trip: "الرحلة", type: "النوع",
+  unit: "الوحدة", user: "المستخدم", vat: "الضريبة", vehicle: "المركبة", violation: "المخالفة", violations: "المخالفات",
+  warehouse: "المستودع", warning: "الإنذار", warnings: "الإنذارات", waybill: "الشحنة", weight: "الوزن", workshop: "الورشة", year: "السنة",
+};
+export function auditFieldLabel(k: string) {
+  if (FIELD_LABELS[k]) return FIELD_LABELS[k];
+  if (AUDIT_FIELDS[k]) return AUDIT_FIELDS[k];
+  const parts = k.split("_");
+  const last = parts.at(-1);
+  const words = (ws: string[]) => (ws.every((w) => AUDIT_WORDS[w]) ? ws.map((w) => AUDIT_WORDS[w]).join(" ") : null);
+  if (last === "at" && parts.length > 1) return (w => w && `وقت ${w}`)(words(parts.slice(0, -1))) ?? k;
+  if (last === "by" && parts.length > 1) return (w => w && `${w} بواسطة`)(words(parts.slice(0, -1))) ?? k;
+  if (last === "id" && parts.length > 1) return words(parts.slice(0, -1)) ?? k;
+  if (last === "ids" && parts.length > 1) return words(parts.slice(0, -1)) ?? k;
+  return words(parts) ?? k;
+}

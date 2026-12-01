@@ -854,6 +854,14 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
               ) : null
             }
           />
+          {lp.status === "unbilled" && (
+            <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+              الشحنات المنفذة التي لم تصدر فاتورتها: مُسلَّمة تنتظر الاعتماد، ومعتمدة بانتظار الفوترة، وفي مسودة فاتورة لم تُصدر ({listTotal.n}).{" "}
+              <Link href={listUrl({ status: undefined, open: undefined, page: undefined })} className="font-medium underline">
+                عرض الكل
+              </Link>
+            </p>
+          )}
 
           <DocToolbar
             base={BASE}
