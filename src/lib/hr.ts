@@ -3,7 +3,8 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { addSubAccountTx } from "@/lib/accounts";
-import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { createJournalEntryTx, deleteEntryTx, negMode, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
 import { createAdvance, payAdvance } from "@/lib/payroll";
 import { monthRange } from "@/data/payroll";
 import { annualEntitlement, computeEvaluation, inclusiveDays } from "@/data/hr";
@@ -543,6 +544,16 @@ export async function createLeave(db: Db | Tx, input: LeaveInput) {
     )
     .limit(1);
   if (clash) throw new Error(`تتداخل مع الإجازة ${clash.number}`);
+  // الطلب الذي يتجاوز الرصيد يُسأل عنه من النافذة قبل الحفظ (ملاحظة العميل التجريبي، الجولة 5)، والاعتماد يمنعه
+  // بعد ذلك إلا بـ«اعتماد رغم تجاوز الرصيد». الشيت والاستيراد لا يسألان (كتحذير الرصيد السالب)
+  if ((await negMode()) === "ask") {
+    const year = Number(input.fromDate.slice(0, 4));
+    const quota = await entitlementFor(db, input.employeeId, type, year);
+    if (quota != null) {
+      const left = Math.max(0, quota - (await usedDays(db, input.employeeId, type.id, year)));
+      if (days > left) throw new Error(`${NEG_CONFIRM}رصيد ${type.nameAr} المتبقي ${left} يوم من ${quota}، والطلب ${days} يوم.\nهل تريد تسجيله رغم ذلك؟ (اعتماده يحتاج «اعتماد رغم تجاوز الرصيد»، أو اختر إجازة بدون راتب)`);
+    }
+  }
   const number = await nextDocumentNumber(db, "leave", "LV", Number(input.fromDate.slice(0, 4)));
   const [row] = await db
     .insert(s.leaveRequests)
@@ -580,6 +591,31 @@ async function lockLeave(tx: Tx, id: number) {
   const [l] = await tx.select().from(s.leaveRequests).where(eq(s.leaveRequests.id, id)).for("update");
   if (!l) throw new Error("طلب الإجازة غير موجود");
   return l;
+}
+
+/** المتبقي من رصيد نوع كل طلب منتظر (null = نوع بلا حد)، لتظهر الطلبات التي تتجاوزه في القائمة. */
+export async function pendingLeaveRemaining(db: Db, ids: number[]) {
+  const out = new Map<number, number | null>();
+  if (!ids.length) return out;
+  const rows = await db
+    .select({
+      id: s.leaveRequests.id,
+      year: sql<number>`extract(year from ${s.leaveRequests.fromDate})::int`,
+      hireDate: s.employees.hireDate,
+      isAnnual: s.leaveTypes.isAnnual,
+      yearlyDays: s.leaveTypes.yearlyDays,
+      used: sql<number>`(select coalesce(sum(o.days), 0)::int from leave_requests o where o.employee_id = ${s.leaveRequests.employeeId} and o.type_id = ${s.leaveRequests.typeId}
+        and o.status = 'approved' and extract(year from o.from_date) = extract(year from ${s.leaveRequests.fromDate}))`,
+    })
+    .from(s.leaveRequests)
+    .innerJoin(s.employees, eq(s.employees.id, s.leaveRequests.employeeId))
+    .innerJoin(s.leaveTypes, eq(s.leaveTypes.id, s.leaveRequests.typeId))
+    .where(inArray(s.leaveRequests.id, ids));
+  for (const r of rows) {
+    const quota = r.isAnnual ? annualEntitlement(r.hireDate ?? null, `${r.year}-12-31`) : r.yearlyDays;
+    out.set(r.id, quota == null ? null : Math.max(0, quota - Number(r.used)));
+  }
+  return out;
 }
 
 /** الاعتماد يتحقق من الرصيد، وتمنع الإجازة المعتمدة إسناد رحلة للسائق في أيامها. */

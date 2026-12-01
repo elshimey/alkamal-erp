@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
@@ -57,11 +58,13 @@ export async function reopenYearAction(year: number, _: FormState): Promise<Form
 export async function postAccrualAction(month: string, _: FormState): Promise<FormState> {
   const user = await requirePermission("fiscal_periods", "approve");
   try {
-    const { entry, reversal, count } = await postRevenueAccrual(db, month, user.id);
-    return done(`رُحّل استحقاق ${count} رحلة بالقيد ${entry.number}، وعكسه ${reversal.number}`);
+    await postRevenueAccrual(db, month, user.id);
+    done("");
   } catch (err) {
     return { error: errorMessage(err) };
   }
+  // تبقى الصفحة على الشهر الذي رُحّل (لا تنتقل للشهر التالي فيظن المستخدم أن القيد له)
+  redirect(`/periods?accrual=${month}`);
 }
 
 export async function undoAccrualAction(month: string, _: FormState): Promise<FormState> {

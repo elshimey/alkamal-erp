@@ -1,5 +1,6 @@
 "use server";
 
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
@@ -382,7 +383,10 @@ async function forEmployees(fd: FormData, noun: string, fn: (tx: Tx, employeeId:
       }
     });
   } catch (err) {
-    return { error: `${errorMessage(err)}. لم يُحفظ شيء؛ صحّح ثم احفظ من جديد` };
+    const msg = errorMessage(err);
+    // سؤال التأكيد (تجاوز الرصيد) يعود للنافذة كما هو لتسأل ثم تعيد الإرسال
+    if (msg.includes(NEG_CONFIRM)) return { error: NEG_CONFIRM + msg.split(NEG_CONFIRM).join("") };
+    return { error: `${msg}. لم يُحفظ شيء؛ صحّح ثم احفظ من جديد` };
   }
   refresh();
   return { ok: list.length === 1 ? `حُفظ ${noun} لـ ${names.get(list[0])}` : `حُفظ ${noun} لـ ${list.length} موظفين`, id: list[0], label: noun };

@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { employeeOptions } from "@/lib/lookups";
-import { leaveBalances, listLeaves, listLeaveTypes, type LeaveFilter } from "@/lib/hr";
+import { leaveBalances, listLeaves, listLeaveTypes, pendingLeaveRemaining, type LeaveFilter } from "@/lib/hr";
 import { todayRiyadh } from "@/lib/dates";
 import { listHref, parseDocFilter, type DocListParams } from "@/lib/doc-filters";
 import { LEAVE_STATUS } from "@/data/hr";
@@ -41,6 +41,8 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
   const canApprove = can(user.perms, "leaves", "approve");
   const canCancel = can(user.perms, "leaves", "revert");
   const pending = list.filter((x) => x.l.status === "pending");
+  // الطلب المنتظر الذي يتجاوز رصيد نوعه يظهر بالأحمر، وخيار «اعتماد رغم تجاوز الرصيد» له وحده
+  const remaining = await pendingLeaveRemaining(db, pending.map((x) => x.l.id));
   const canCreate = can(user.perms, "leaves", "create");
   const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
 
@@ -160,7 +162,12 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                 </Td>
                 <Td className="ltr-nums whitespace-nowrap">{fmtDate(l.fromDate)}</Td>
                 <Td className="ltr-nums whitespace-nowrap">{fmtDate(l.toDate)}</Td>
-                <Td className="ltr-nums font-semibold">{l.days}</Td>
+                <Td className="ltr-nums font-semibold">
+                  {l.days}
+                  {l.status === "pending" && remaining.get(l.id) != null && l.days > remaining.get(l.id)! && (
+                    <div className="whitespace-nowrap text-[11px] font-normal text-red-600">يتجاوز الرصيد: المتبقي {remaining.get(l.id)}</div>
+                  )}
+                </Td>
                 <Td>
                   {l.reason}
                   {l.rejectReason && <div className="text-xs text-red-600">سبب الرفض: {l.rejectReason}</div>}
@@ -173,10 +180,12 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
                     {l.status === "pending" && canApprove && (
                       <>
                         <ActionForm action={leaveStep.bind(null, l.id, "approve")} resetOnSuccess={false} className="flex items-center gap-1.5">
-                          <label className="flex items-center gap-1 text-[11px] text-gray-500" title="اعتماد ولو تجاوز الرصيد">
-                            <input type="checkbox" name="override" className="size-3.5" />
-                            تجاوز الرصيد
-                          </label>
+                          {remaining.get(l.id) != null && l.days > remaining.get(l.id)! && (
+                            <label className="flex items-center gap-1 text-[11px] text-red-700" title="الرصيد لا يكفي؛ ضع العلامة لتعتمدها رغم ذلك">
+                              <input type="checkbox" name="override" className="size-3.5" />
+                              اعتماد رغم تجاوز الرصيد
+                            </label>
+                          )}
                           <SubmitButton>اعتماد</SubmitButton>
                         </ActionForm>
                         <ActionForm action={rejectLeaveAction.bind(null, l.id)} className="flex items-center gap-1.5">

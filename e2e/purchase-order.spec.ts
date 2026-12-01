@@ -48,4 +48,15 @@ test("طلب معتمد ← أمر شراء ← اعتماده ← فاتورة 
   const [pi] = await sql`select id, status, total::float as total from purchase_invoices where supplier_invoice_no = 'SUP-PO-E2E'`;
   expect(pi).toMatchObject({ status: "draft", total: 1150 });
   expect((await sql`select status, purchase_invoice_id from purchase_orders where id = ${po.id}`)[0]).toMatchObject({ status: "invoiced", purchase_invoice_id: pi.id });
+
+  // تعديل المسودة بنافذتها (ملاحظة العميل التجريبي، الجولة 5): الرقم والربط بالأمر يبقيان
+  await page.goto(`/purchases?edit=${pi.id}`);
+  const ed = page.getByRole("dialog");
+  await expect(ed).toContainText("تعديل فاتورة المورد");
+  await expect(ed.locator("input[name=supplierInvoiceNo]")).toHaveValue("SUP-PO-E2E");
+  await ed.locator("input[name=supplierInvoiceNo]").fill("SUP-PO-E2E-B");
+  await ed.getByRole("button", { name: "حفظ", exact: true }).click();
+  await expect.poll(async () => (await sql`select supplier_invoice_no from purchase_invoices where id = ${pi.id}`)[0].supplier_invoice_no).toBe("SUP-PO-E2E-B");
+  expect((await sql`select count(*)::int as n from purchase_invoices where supplier_invoice_no like 'SUP-PO-E2E%'`)[0].n).toBe(1);
+  expect((await sql`select purchase_invoice_id from purchase_orders where id = ${po.id}`)[0].purchase_invoice_id).toBe(pi.id);
 });

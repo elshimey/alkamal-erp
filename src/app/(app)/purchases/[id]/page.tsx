@@ -44,6 +44,11 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
           <Badge tone={PURCHASE_STATUS[i.status].tone}>{PURCHASE_STATUS[i.status].label}</Badge>
           {!draft && <Badge tone={pay.tone}>{pay.label}</Badge>}
           {row.entry && <span className="ltr-nums text-xs text-gray-500">القيد {row.entry}</span>}
+          {draft && can(user.perms, "purchase_invoices", "update") && (
+            <Link href={`/purchases?edit=${id}`} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
+              تعديل
+            </Link>
+          )}
           {draft && can(user.perms, "purchase_invoices", "approve") && (
             <ActionForm action={post.bind(null, id)} resetOnSuccess={false}>
               <SubmitButton>ترحيل القيد</SubmitButton>
@@ -97,8 +102,8 @@ export default async function PurchasePage({ params }: { params: Promise<{ id: s
         )}
         {draft && can(user.perms, "purchase_invoices", "delete") && (
           <Card title="حذف المسودة">
-            <ActionForm action={remove.bind(null, id)} className="flex gap-2">
-              <Input name="reason" placeholder="سبب الحذف" className="flex-1" />
+            <ActionForm action={remove.bind(null, id)} className="flex gap-2" confirm={{ text: `حذف المسودة ${i.number}؟ إن كانت من أمر شراء يعود الأمر «معتمداً» لتُدخل فاتورته من جديد.`, yes: "نعم، احذف" }}>
+              <Input name="reason" required placeholder="سبب الحذف" className="flex-1" />
               <SubmitButton variant="secondary">حذف</SubmitButton>
             </ActionForm>
           </Card>
