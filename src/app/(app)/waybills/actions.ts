@@ -1,5 +1,6 @@
 "use server";
 
+import { parseVatRate, vatOn } from "@/lib/vat-rate";
 import { localPath } from "@/lib/safe-path";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -238,7 +239,7 @@ export async function saveFuel(id: number, rows: SheetRow[]) {
       partyId: optId(r.partyId),
       liters: cell.number(r.liters, "اللترات"),
       amount,
-      vatAmount: cell.number(r.vat, "الضريبة") ?? 0,
+      vatAmount: vatOn(amount, parseVatRate(r.vat)),
       currencyCode: r.currency === "KWD" ? "KWD" : "SAR",
       exchangeRate: cell.number(r.rate, "سعر الصرف"),
       odometer: cell.number(r.odometer, "العداد"),

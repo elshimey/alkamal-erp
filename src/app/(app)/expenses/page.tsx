@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VAT_RATE_OPTIONS, rateOf } from "@/lib/vat-rate";
 import { EdgeCell } from "@/components/desk-list";
 import { and, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -168,14 +169,20 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                             </label>
                           )}
                           <div className="grid grid-cols-2 gap-3">
-                            <Field label="الضريبة ضمن المبلغ">
-                              <Input name="vat" inputMode="decimal" dir="ltr" defaultValue={Number(e.vatAmount) ? String(e.vatAmount) : ""} placeholder="0" />
+                            <Field label="نوع الضريبة">
+                              <Select name="taxRate" defaultValue={Number(e.vatAmount) ? "15" : "0"}>
+                                {VAT_RATE_OPTIONS.map((o) => (
+                                  <option key={o.value} value={o.value}>
+                                    {o.label}
+                                  </option>
+                                ))}
+                              </Select>
                             </Field>
                             <Field label="المورد (اختياري)">
                               <Input name="vendor" defaultValue={e.vendorName ?? ""} />
                             </Field>
                           </div>
-                          <p className="text-xs text-gray-500">الضريبة تُفصل من المبلغ الإجمالي لاسترداد ضريبة المدخلات (15% من المبلغ قبلها = الإجمالي × 15 ÷ 115).</p>
+                          <p className="text-xs text-gray-500">الضريبة تُحسب وحدها من نوعها وتُفصل من المبلغ الإجمالي لاسترداد ضريبة المدخلات (الإجمالي × 15 ÷ 115).</p>
                           <SubmitButton>اعتماد وترحيل القيد</SubmitButton>
                         </ActionForm>
                       </DialogButton>
@@ -238,7 +245,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                 { key: "billTo", label: "على العميل؟", type: "select", options: [{ value: "customer", label: "نعم، يُفوتر" }], width: "7rem", placeholder: "لا" },
                 { key: "description", label: "البيان", width: "10rem" },
                 { key: "amount", label: "المبلغ قبل الضريبة", type: "number", required: true, width: "6rem" },
-                { key: "vat", label: "الضريبة", type: "number", width: "5rem", placeholder: "0" },
+                { key: "vat", label: "نوع الضريبة", type: "select", options: VAT_RATE_OPTIONS, width: "7rem", placeholder: "حسب النوع" },
                 { key: "vendor", label: "المحل", width: "8rem" },
                 { key: "reference", label: "رقم الإيصال", ltr: true, width: "7rem" },
               ]}
@@ -323,7 +330,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             { key: "cashAccountId", label: "دُفع من (الشركة)", type: "select", editable: true, options: sheetCash, create: "account", width: "11rem" },
             { key: "partyId", label: "المستفيد (لم يُدفع)", type: "select", editable: true, options: payees, create: "supplier", width: "10rem" },
             { key: "amount", label: "المبلغ قبل الضريبة", type: "number", editable: true, width: "7rem" },
-            { key: "vat", label: "الضريبة", type: "number", editable: true, width: "5.5rem" },
+            { key: "vat", label: "نوع الضريبة", type: "select", editable: true, options: VAT_RATE_OPTIONS, width: "7rem" },
             { key: "vendor", label: "المحل", editable: true, width: "8rem" },
             { key: "reference", label: "رقم الإيصال", ltr: true, editable: true, width: "7rem" },
           ]}
@@ -343,7 +350,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
               cashAccountId: e.cashAccountId ? String(e.cashAccountId) : "",
               partyId: e.partyId ? String(e.partyId) : "",
               amount: e.amount,
-              vat: e.vatAmount,
+              vat: rateOf(Number(e.amount), Number(e.vatAmount)),
               vendor: e.vendorName,
               reference: e.reference,
             },

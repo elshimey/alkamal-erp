@@ -1,5 +1,6 @@
 "use server";
 
+import { parseVatRate } from "@/lib/vat-rate";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -431,14 +432,13 @@ export async function approveDriverRequest(id: number, _: FormState, fd: FormDat
   try {
     const payer = String(fd.get("payer") ?? "");
     if (payer !== "custody" && payer !== "cash" && payer !== "supplier") throw new Error("اختر من دفع");
-    const vat = String(fd.get("vat") ?? "").replace(/,/g, "").trim();
     const entry = await approveDriverMaintenance(db, id, {
       payer,
       ...kindOf(fd.get("type")),
       cashAccountId: optNum(fd.get("cashAccountId")),
       supplierId: optNum(fd.get("supplierId")),
       supplierInvoiceNo: String(fd.get("supplierInvoiceNo") ?? "").trim() || null,
-      vatAmount: vat ? Number(vat) : 0,
+      vatRate: parseVatRate(String(fd.get("taxRate") ?? ""), 0),
       userId: user.id,
     });
     refreshDriverRequests();

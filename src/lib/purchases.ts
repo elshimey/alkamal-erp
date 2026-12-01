@@ -572,6 +572,8 @@ export interface ExpenseReview {
   cashAccountId?: number | null;
   accountId?: number | null;
   vatAmount?: number;
+  /** نسبة الضريبة المختارة (15 أو 0): تُفصل من إجمالي إيصال السائق، ولا تُكتب مبلغاً. */
+  vatRate?: number;
   vendorName?: string | null;
   userId?: number;
 }
@@ -585,7 +587,7 @@ export async function approveExpenseWith(db: Db | Tx, id: number, r: ExpenseRevi
     const e = await lockExpense(tx, id);
     if (e.status !== "pending") throw new Error(`المصروف ${e.number} ليس بانتظار الاعتماد`);
     const total = round2(num(e.amount) + num(e.vatAmount));
-    const vat = round2(r.vatAmount ?? num(e.vatAmount));
+    const vat = r.vatRate !== undefined ? round2((total * r.vatRate) / (100 + r.vatRate)) : round2(r.vatAmount ?? num(e.vatAmount));
     if (vat < 0 || vat > round2((total * 15) / 115) + 0.01) throw new Error("الضريبة أكبر من 15% من المبلغ قبلها");
     const account = await expenseAccount(tx, r.accountId ?? e.accountId);
     if (account.requiresCostCenter && !e.costCenterId) throw new Error(`الحساب ${account.nameAr} يتطلب المركبة`);

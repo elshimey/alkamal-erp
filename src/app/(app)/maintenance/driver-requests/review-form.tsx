@@ -1,10 +1,11 @@
 "use client";
 
+import { VAT_RATE_OPTIONS } from "@/lib/vat-rate";
 import { useState } from "react";
 import type { QuickOption } from "@/lib/quick-add-types";
 import { ActionForm, SubmitButton, type FormState } from "@/components/action-form";
 import { FormCombo } from "@/components/form-combo";
-import { Field, Input } from "@/components/ui";
+import { Field, Input, Select } from "@/components/ui";
 import { AccountField } from "@/components/account-field";
 
 const radio = "flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm has-[:checked]:border-brand-600 has-[:checked]:bg-brand-50";
@@ -69,8 +70,14 @@ export function ReviewForm({
           </Field>
         </div>
       )}
-      <Field label="الضريبة في الفاتورة (إن وُجدت)">
-        <Input name="vat" type="number" min={0} step="0.01" dir="ltr" placeholder="0" className="w-40" />
+      <Field label="نوع الضريبة في الفاتورة" hint="تُحسب وحدها وتُفصل من مبلغ الطلب">
+        <Select name="taxRate" defaultValue="0" className="w-48">
+          {VAT_RATE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </Select>
       </Field>
       <SubmitButton>اعتماد وترحيل القيد</SubmitButton>
     </ActionForm>
