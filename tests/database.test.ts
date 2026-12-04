@@ -4054,6 +4054,10 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(docs[0].href).toBe(`/invoices/${inv.id}`);
       const invs = await SL.sourceDocs(db, { title: "فواتير", from, to, doc: "inv", partyId: cust.id, mode: "net", sign: 1 });
       expect(invs.reduce((a, d) => a + d.amount, 0)).toBe(800);
+      // خانات الإقرار من الفواتير والإشعارات معاً (كان نوع الإشعار يوقف الاستعلام: سجل أخطاء شركة 101، 2026-12-03)
+      const vatIn = await SL.sourceDocs(db, { title: "مبيعات", from, to, doc: "vat_sales", tax: "standard", dir: "in", partyId: cust.id, mode: "net", sign: 1 });
+      expect(vatIn.filter((d) => d.href === `/invoices/${inv.id}`).map((d) => d.amount)).toEqual([800]);
+      await SL.sourceDocs(db, { title: "مبيعات", from, to, doc: "vat_sales", tax: "zero", dir: "out", mode: "net", sign: 1 });
 
       // الرابط يُقرأ كما كُتب، والقيم الغريبة تُهمل
       const href = SL.sourceHref({ title: "إيراد م", from, to, codes: ["4", "=5101"], costCenterId: 0, partyId: 0, driverId: 0, fleet: "d", touch: ["1101"], side: "c", noClose: true, mode: "bal", sign: -1, expected: 12.5 });

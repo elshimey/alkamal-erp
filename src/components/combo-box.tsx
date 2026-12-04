@@ -341,6 +341,7 @@ export function ComboBox({
             ref={listRef}
             id={listId}
             role="listbox"
+            data-popover
             dir="rtl"
             onMouseDown={(e) => e.preventDefault()}
             // داخل <label> النقر على خيار لا يعيد فتح القائمة عبر الخانة

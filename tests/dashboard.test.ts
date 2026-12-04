@@ -8,6 +8,12 @@ describe("فترات اللوحة الرئيسية", () => {
   it("لا تتجاوز المقارنة نهاية الشهر السابق القصير", () => {
     expect(periodRange("month", "2026-03-31")).toMatchObject({ prevFrom: "2026-02-01", prevTo: "2026-02-28" });
   });
+  it("الشهر الماضي كاملاً ويقارن بالشهر الذي قبله (يوم 1 ديسمبر يعرض نوفمبر)", () => {
+    expect(periodRange("last_month", "2026-12-01")).toEqual({ from: "2026-11-01", to: "2026-11-30", prevFrom: "2026-10-01", prevTo: "2026-10-31" });
+    expect(periodRange("last_month", "2026-01-15")).toEqual({ from: "2025-12-01", to: "2025-12-31", prevFrom: "2025-11-01", prevTo: "2025-11-30" });
+    expect(periodRange("last_month", "2026-03-31")).toMatchObject({ from: "2026-02-01", to: "2026-02-28" });
+    expect(resolvePeriod({ p: "last_month" }, "2026-12-01")).toMatchObject({ key: "last_month", label: "الشهر الماضي", from: "2026-11-01" });
+  });
   it("الربع والسنة", () => {
     expect(periodRange("quarter", "2026-11-05")).toEqual({ from: "2026-10-01", to: "2026-11-05", prevFrom: "2026-07-01", prevTo: "2026-08-05" });
     expect(periodRange("year", "2026-10-17")).toMatchObject({ from: "2026-01-01", prevFrom: "2025-01-01", prevTo: "2025-10-17" });

@@ -836,6 +836,60 @@ const AUDIT_FIELDS: Record<string, string> = {
   amount: "المبلغ", subtotal: "قبل الضريبة", vat_amount: "مبلغ الضريبة", currency_code: "العملة", exchange_rate: "سعر الصرف",
   paid_amount: "المسدد", due_date: "تاريخ الاستحقاق", description: "البيان", reason: "السبب", kind: "النوع",
 };
+// بقية خانات الجداول كلها (إعادة فحص المختبر 5، 2026-12-04: ظهر في السجل الحي «behavior» و«closed_at» و«consignee»...)؛
+// اختبار tests/audit-labels.test.ts يمنع أي خانة جديدة بلا اسم عربي.
+const AUDIT_FIELDS_MORE: Record<string, string> = {
+  absence_days: "أيام الغياب", absence_deduction: "خصم الغياب", accumulated_account_id: "حساب مجمع الإهلاك", acquisition_date: "تاريخ الاقتناء",
+  acquisition_entry_id: "قيد الاقتناء", active: "نشط", additions: "الإضافات", advance_cap_domestic: "سقف مقدم العمولة (داخلي)",
+  advance_cap_international: "سقف مقدم العمولة (دولي)", advance_close_day: "يوم إغلاق طلب المقدم", advance_deduction: "خصم السلفة",
+  advance_open_day: "يوم فتح طلب المقدم", alert_days: "أيام التنبيه", app: "التطبيق", applied_amount: "المبلغ المطبق", asset_class_id: "فئة الأصل",
+  asset_id: "الأصل", assignment_id: "الإسناد", at: "الوقت", auth: "مفتاح التحقق", auto_send: "إرسال تلقائي", base: "الأساس", base_amount: "المبلغ الأساسي",
+  basic: "الراتب الأساسي", behavior: "يتصرف مثل", bill_to: "على من", bill_to_customer: "على العميل", birth_date: "تاريخ الميلاد", blocking: "حاجبة",
+  body: "النص", breakdown_request_id: "طلب العطل", carried_commissions: "عمولات أشهر سابقة", carrier_driver_mobile: "جوال سائق الناقل",
+  cash_account_id: "حساب الدفع", certificate: "الشهادة", certificate_expires_at: "انتهاء الشهادة", changes: "التغييرات", charge_to: "على من",
+  charge_type_id: "نوع المصروف", class_id: "يتصرف مثل", cleared_xml: "ملف الفاتورة المعتمد", close_date: "تاريخ الإغلاق", close_entry_id: "قيد الإغلاق",
+  close_notes: "ملاحظات الإغلاق", closed_assignment_id: "الإسناد المغلق", closed_at: "وقت الإغلاق", closed_by: "أغلقه", closing_balance: "الرصيد الختامي",
+  collector: "المحصّل", commissions: "العمولات", company_rep: "مندوب الشركة", compliance_request_id: "رقم طلب الامتثال", compliance_secret: "سر الامتثال",
+  compliance_token: "رمز الامتثال", condition: "الحالة العامة", consignee: "المستلم", consignee_city: "مدينة المستلم", consignee_notes: "ملاحظات المستلم",
+  consignee_phone: "جوال المستلم", container_number: "رقم الحاوية", counted_qty: "الكمية المعدودة", country_code: "الدولة", credit: "دائن",
+  credit_base: "دائن بالريال", csr: "طلب الشهادة", customs_declaration: "البيان الجمركي", data: "البيانات", day: "اليوم", debit: "مدين",
+  debit_account_id: "الحساب المدين", debit_base: "مدين بالريال", decided_at: "وقت القرار", decided_by: "قرره", decimals: "المنازل العشرية",
+  deductions: "الخصومات", deliver_only: "على مرحلة التسليم", delivery_address: "عنوان التسليم", depreciation_start: "بداية الإهلاك", details: "التفاصيل",
+  dimensions: "الأبعاد", discount_percent: "نسبة الخصم", disposal_date: "تاريخ الاستبعاد", doc_date: "تاريخ المستند", doc_id: "المستند", doc_type: "نوع المستند",
+  draft_number: "رقم المسودة", driver_accepted_at: "وقت استلام السائق", effective_date: "تاريخ السريان", egs_serial: "رقم جهاز الفوترة",
+  empty_return: "عودة فارغة", endpoint: "عنوان الإشعار", entity: "النوع", entity_id: "رقم السجل", environment: "البيئة", eosb_accrual: "مخصص نهاية الخدمة",
+  errors: "الأخطاء", establishment_no: "رقم المنشأة", estimated_cost: "التكلفة التقديرية", estimated_price: "السعر التقديري", execution: "التنفيذ",
+  exemption_code: "رمز الإعفاء", exemption_reason: "سبب الإعفاء", expected_date: "التاريخ المتوقع", expected_delivery_date: "تاريخ التسليم المتوقع",
+  expires_at: "وقت الانتهاء", fee: "الرسوم", fiscal_period_id: "الفترة", freight_instructions: "تعليمات الشحن", freight_payer: "دافع أجرة النقل",
+  from_basic: "من الأساسي", fuel_level: "مستوى الوقود", gosi_employee: "التأمينات (حصة الموظف)", gosi_employer: "التأمينات (حصة الشركة)",
+  group_key: "المجموعة", hidden_from_customer: "مخفية عن العميل", housing: "بدل السكن", href: "الرابط", http_status: "رد الخادم", icv: "عداد الفاتورة",
+  id: "الرقم", incentives: "الحوافز", installment: "القسط", installment_id: "القسط", invoice_hash: "بصمة الفاتورة", is_annual: "سنوية", is_base: "أساسية",
+  is_opening: "افتتاحي", is_postable: "يقبل القيود", is_system: "من النظام", job: "المهمة", journal_line_id: "سطر القيد", key: "المفتاح", label: "الاسم",
+  last_done_date: "تاريخ آخر تنفيذ", last_done_km: "عداد آخر تنفيذ", last_hash: "آخر بصمة", last_icv: "آخر عداد", last_login_at: "آخر دخول",
+  late_minutes: "دقائق التأخير", latitude: "خط العرض", level: "المستوى", line_no: "رقم السطر", list: "القائمة", liters: "اللترات", locale: "اللغة",
+  logisti_number: "رقم بيان", logisti_status: "حالة بيان", logo: "الشعار", longitude: "خط الطول", mime: "نوع الملف", move_date: "تاريخ الحركة",
+  needed_by: "مطلوب قبل", negotiable: "قابل للتفاوض", net: "الصافي", next_number: "الرقم التالي", normal_balance: "طبيعة الرصيد",
+  offset_account_id: "الحساب المقابل", onboarded_at: "وقت الربط", op_id: "رقم العملية", opening_depreciation: "الإهلاك السابق", options: "الخيارات",
+  other_allowances: "بدلات أخرى", override_reason: "سبب التجاوز", owner_kind: "نوع المالك", ownership_class_id: "الملكية", p256dh: "مفتاح الإشعار",
+  package_unit: "وحدة التعبئة", parent_id: "الحساب الأب", party_id: "الجهة", payer: "الدافع", payoff_date: "تاريخ السداد المبكر",
+  payoff_entry_id: "قيد السداد المبكر", payoff_payment_id: "سند السداد المبكر", penalties: "الجزاءات", phone: "الجوال", pickup_date: "تاريخ التحميل",
+  plate_type_class_id: "نوع اللوحة", position: "الترتيب", prefix: "البادئة", previous_hash: "البصمة السابقة", principal: "أصل القسط", priority: "الأولوية",
+  private_key: "المفتاح الخاص", promotion_months: "أشهر الترقية", promotion_score: "درجة الترقية", provider: "الجهة المنفذة", provider_id: "المزود",
+  purchase_invoice_id: "فاتورة المورد", qr: "رمز الاستجابة", quotation_id: "عرض السعر", quote_date: "تاريخ العرض", read_at: "وقت القراءة",
+  received_amount: "المبلغ المستلم", reconciliation_id: "التسوية", reject_reason: "سبب الرفض", repaid_amount: "المسدد", report_date: "تاريخ البلاغ",
+  reported_payer: "الدافع كما أبلغ السائق", required: "مطلوبة", result: "النتيجة", return_waybill_id: "شحنة العودة", returned_amount: "المبلغ المعاد",
+  revenue_account_id: "حساب الإيراد", role: "الدور", role_id: "الدور", sales_invoice_id: "فاتورة المبيعات", sales_rep_commission: "عمولة المندوب",
+  sales_rep_id: "مندوب المبيعات", salvage_value: "قيمة الخردة", sandbox_test: "تجربة", scope: "النطاق", secret: "السر", sent_at: "وقت الإرسال",
+  sent_to_driver_at: "وقت الإرسال للسائق", seq: "التسلسل", serial_no: "الرقم التسلسلي", shipper: "المرسل", shipper_address: "عنوان المرسل",
+  shipper_city: "مدينة المرسل", shipper_notes: "ملاحظات المرسل", shipper_phone: "جوال المرسل", shipping_type: "نوع الشحن", side: "الجهة",
+  sig: "التوقيع", size: "الحجم", snapshot: "نسخة البيانات", sort: "الترتيب", sort_order: "الترتيب", source: "المصدر", source_expense_id: "المصروف المصدر",
+  stage: "المرحلة", statement_balance: "رصيد الكشف", statement_date: "تاريخ الكشف", statement_id: "الكشف", station: "المحطة", status_class_id: "الحالة",
+  submitted_by: "رفعه", supplier_invoice_no: "رقم فاتورة المورد (خارجي)", system_qty: "الكمية في النظام", terms: "الشروط", text: "النص",
+  to_basic: "إلى الأساسي", token: "الرمز", transfer_date: "تاريخ التحويل", transport_license_no: "رقم رخصة النقل", txn_date: "تاريخ الحركة",
+  type_class_id: "النوع", useful_life_months: "العمر الإنتاجي بالأشهر", user_agent: "المتصفح", uuid: "المعرّف", valid_until: "صالح حتى", value: "القيمة",
+  vendor_name: "اسم المورد", violations_as_warnings: "المخالفة تُحسب إنذاراً", void_reason: "سبب الإلغاء", website: "الموقع الإلكتروني",
+  weight_tons: "الوزن بالطن", xml: "ملف الفاتورة", yearly_days: "الأيام في السنة", zatca_response: "رد هيئة الزكاة", zatca_status: "حالة هيئة الزكاة",
+};
 const AUDIT_WORDS: Record<string, string> = {
   account: "الحساب", action: "الإجراء", advance: "السلفة", amount: "المبلغ", approval: "الاعتماد", approved: "الاعتماد", bank: "البنك",
   branch: "الفرع", carrier: "الناقل", category: "الفئة", center: "المركز", code: "الرمز", commission: "العمولة", company: "الشركة",
@@ -856,6 +910,7 @@ const AUDIT_WORDS: Record<string, string> = {
 export function auditFieldLabel(k: string) {
   if (FIELD_LABELS[k]) return FIELD_LABELS[k];
   if (AUDIT_FIELDS[k]) return AUDIT_FIELDS[k];
+  if (AUDIT_FIELDS_MORE[k]) return AUDIT_FIELDS_MORE[k];
   const parts = k.split("_");
   const last = parts.at(-1);
   const words = (ws: string[]) => (ws.every((w) => AUDIT_WORDS[w]) ? ws.map((w) => AUDIT_WORDS[w]).join(" ") : null);

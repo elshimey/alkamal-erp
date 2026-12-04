@@ -146,7 +146,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
           ["التاريخ", <span key="d" className="ltr-nums">{fmtDate(openDoc.o.orderDate)}</span>],
           ["المركبة", openDoc.plate ?? "—"],
           ["الجهة", openDoc.supplier ?? MAINTENANCE_PROVIDERS.internal],
-          ["فاتورة الورشة", openDoc.o.supplierInvoiceNo ? <span key="n" className="ltr-nums">{openDoc.o.supplierInvoiceNo}</span> : "—"],
+          ["فاتورة الورشة (رقم خارجي)", openDoc.o.supplierInvoiceNo ? <span key="n" className="ltr-nums">{openDoc.o.supplierInvoiceNo}</span> : "—"],
         ]}
       />
       <SheetMoney lines={[["قبل الضريبة", fmt(openDoc.o.subtotal)], ["الضريبة", fmt(openDoc.o.vatTotal)]]} total={["الإجمالي", `${fmt(openDoc.o.total)} SAR`]} />
@@ -250,7 +250,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
             { key: "plate", label: "المركبة", width: "8rem" },
             { key: "type", label: "النوع", width: "10rem" },
             { key: "provider", label: "الجهة", width: "11rem" },
-            { key: "supplierInvoiceNo", label: "فاتورة الورشة", editable: true, ltr: true, width: "8rem" },
+            { key: "supplierInvoiceNo", label: "فاتورة الورشة (خارجي)", editable: true, ltr: true, width: "8rem" },
             { key: "odometer", label: "العداد", editable: true, ltr: true, width: "6rem" },
             { key: "lines", label: "البنود", ltr: true, width: "4rem" },
             { key: "subtotal", label: "قبل الضريبة", type: "number", width: "7rem" },

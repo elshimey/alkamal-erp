@@ -335,6 +335,7 @@ function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anc
       dir="rtl"
       role="dialog"
       aria-label="التقويم"
+      data-popover
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => e.stopPropagation()}
       style={{ position: pos.fixed ? "fixed" : "absolute", top: pos.top, left: pos.left, width: 272 }}

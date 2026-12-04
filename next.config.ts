@@ -19,6 +19,9 @@ const nextConfig: NextConfig = {
       { source: "/installments", destination: "/payments/installments", permanent: false },
       { source: "/contacts", destination: "/parties", permanent: false },
       { source: "/bills", destination: "/purchases", permanent: false },
+      // أوامر الصيانة في /maintenance نفسها (ملاحظة المختبر 4، 2026-12-04)؛ ?open=3 يمر مع التحويل
+      { source: "/maintenance/orders", destination: "/maintenance", permanent: false },
+      { source: "/maintenance/orders/:id(\\d+)", destination: "/maintenance/:id", permanent: false },
     ];
   },
   // ترويسات حماية: لا يُعرض الموقع داخل مواقع أخرى (يُسمح بالموقع نفسه لنوافذ الإضافة المضمّنة في المستندات)، ولا تتسرب روابط المشاركة لمواقع خارجية
