@@ -351,7 +351,13 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       }
       footer={
         <>
-          {openDoc.i.status === "draft" && canIssue && (
+          {/* المسودة الصفرية لا تُصدر: زرها «سعّرها» كما في صف القائمة (ملاحظة المختبر 2026-12-04) */}
+          {openDoc.i.status === "draft" && !(openState.total > 0) && canUpdate && (
+            <Link href={withParam(listUrl({ open: String(openDoc.i.id) }), "edit", String(openDoc.i.id))} className={`col-span-2 ${sheetPrimary}`}>
+              سعّرها
+            </Link>
+          )}
+          {openDoc.i.status === "draft" && openState.total > 0 && canIssue && (
             <ActionForm action={issue.bind(null, openDoc.i.id)} resetOnSuccess={false} className="col-span-2">
               <SubmitButton pendingLabel="جارٍ الإصدار…" className={`w-full ${sheetPrimary}`}>
                 اعتماد وإصدار
@@ -426,7 +432,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       }
       footer={
         <>
-          {openDoc.i.status === "draft" && canIssue && (
+          {openDoc.i.status === "draft" && !(openState.total > 0) && canUpdate && (
+            <Link href={withParam(listUrl({ open: String(openDoc.i.id) }), "edit", String(openDoc.i.id))} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+              سعّرها
+            </Link>
+          )}
+          {openDoc.i.status === "draft" && openState.total > 0 && canIssue && (
             <ActionForm action={issue.bind(null, openDoc.i.id)} resetOnSuccess={false}>
               <SubmitButton pendingLabel="جارٍ الإصدار…">اعتماد وإصدار</SubmitButton>
             </ActionForm>

@@ -15,12 +15,13 @@ import { fmt } from "@/lib/format";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
 import { AdvancePanel, HrAddBar } from "../../hr/panels";
-import { EdgeCell, NumDateCell } from "@/components/desk-list";
+import { CountedStatusTabs, EdgeCell, NumDateCell } from "@/components/desk-list";
+import { statusCounts } from "@/lib/status-counts";
 import Link from "next/link";
 
 const BASE = "/payroll/advances";
 
-export default async function AdvancesPage({ searchParams }: { searchParams: Promise<{ new?: string; view?: string; employee?: string }> }) {
+export default async function AdvancesPage({ searchParams }: { searchParams: Promise<{ new?: string; view?: string; employee?: string; status?: string }> }) {
   const user = await requirePermission("payroll", "view");
   const sp = await searchParams;
   const employeeId = Number(sp.employee) || 0;
@@ -39,6 +40,17 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
       .limit(300),
   ]);
   const [cashOpts, tree] = await Promise.all([toAccountOptions(cashes), payFromTree()]);
+  // تبويبات الحالة بعددها مثل شاشة الموظفين (طلب أحمد 2026-12-04)؛ المتبقي يبقى لكل السلف
+  const status = sp.status && sp.status in ADVANCE_STATUS ? sp.status : undefined;
+  const counts = await statusCounts(db, s.employeeAdvances, s.employeeAdvances.status, employeeId ? eq(s.employeeAdvances.employeeId, employeeId) : undefined);
+  const shown = status ? list.filter((x) => x.a.status === status) : list;
+  const tabHref = (k?: string) => {
+    const q = new URLSearchParams();
+    if (employeeId) q.set("employee", String(employeeId));
+    if (k) q.set("status", k);
+    const qs = q.toString();
+    return qs ? `${BASE}?${qs}` : BASE;
+  };
   const outstanding = list.filter((x) => x.a.status === "paid").reduce((t, x) => t + Number(x.a.amount) - Number(x.a.repaidAmount), 0);
 
   return (
@@ -80,9 +92,10 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
           />
         </Card>
       )}
+      <CountedStatusTabs label="حالة السلف" statuses={Object.fromEntries(Object.entries(ADVANCE_STATUS).map(([k, v]) => [k, v.label]))} counts={counts} active={status} attn={["pending"]} hrefFor={tabHref} />
       <Table head={["الرقم", "الموظف", "المبلغ", "القسط", "المسدد", "المتبقي", "الحالة", "", ""]}>
-        {list.length === 0 && <EmptyRow cols={9}>لا توجد سلف</EmptyRow>}
-        {list.map(({ a, name, cash }) => (
+        {shown.length === 0 && <EmptyRow cols={9}>{status ? "لا توجد سلف بهذه الحالة" : "لا توجد سلف"}</EmptyRow>}
+        {shown.map(({ a, name, cash }) => (
           <tr key={a.id}>
             <NumDateCell number={a.number} date={a.advanceDate} />
             <Td className="font-medium">

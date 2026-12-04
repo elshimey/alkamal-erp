@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { fmtDate } from "@/lib/format";
 import { db } from "@/db";
+import { statusCounts } from "@/lib/status-counts";
+import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { employeeOptions } from "@/lib/lookups";
@@ -16,7 +18,7 @@ import { DocToolbar } from "@/components/doc-toolbar";
 import { bulkLeaves, leaveStep, rejectLeaveAction, saveLeaveRows } from "../actions";
 import { EntryPanel, HrTabs, Kpis } from "../ui";
 import { HrAddBar, LeavePanel } from "../panels";
-import { EdgeCell, NumDateCell } from "@/components/desk-list";
+import { EdgeCell, NumDateCell, CountedStatusTabs } from "@/components/desk-list";
 
 const BASE = "/hr/leaves";
 const BULK_FORM = "bulk-leaves";
@@ -28,6 +30,8 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
   const today = todayRiyadh();
   const year = Number(sp.year) || Number(today.slice(0, 4));
   const df = parseDocFilter(sp, Object.keys(STATUSES), today);
+  // تبويبات الحالة بعددها مثل شاشة الموظفين (طلب أحمد 2026-12-04)
+  const counts = await statusCounts(db, s.leaveRequests, s.leaveRequests.status);
   const filter: LeaveFilter = { q: df.q, from: df.from, to: df.to, status: df.status, typeId: Number(sp.type) || undefined, employeeId: Number(sp.employee) || undefined };
   const balancesTab = sp.tab === "balances";
   const [employees, types, list, pendingAll, current, balances] = await Promise.all([
@@ -120,7 +124,8 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
             </EntryPanel>
           )}
 
-          <DocToolbar base={BASE} params={sp} statuses={STATUSES} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="طلب" exportName="الإجازات" count={list.length} placeholder="ابحث بالرقم أو الموظف أو السبب" />
+          <CountedStatusTabs label="حالة الإجازة" statuses={STATUSES} counts={counts} active={df.status} attn={["pending"]} hrefFor={(k) => listHref(BASE, sp, { status: k, page: undefined, open: undefined })} />
+          <DocToolbar base={BASE} params={sp} statuses={{}} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="طلب" exportName="الإجازات" count={list.length} placeholder="ابحث بالرقم أو الموظف أو السبب" />
           <form className="mb-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
             {(["q", "period", "status"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
             <Select name="type" defaultValue={filter.typeId ?? ""} className="w-40">

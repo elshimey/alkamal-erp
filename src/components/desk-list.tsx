@@ -190,3 +190,34 @@ export function BulkBar({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/**
+ * تبويبات الحالة بعددها لقائمة تُصفّى بـ ?status= (الكل + كل حالة)، والأصفر لما ينتظر إجراءً.
+ * نفس شكل شاشة الموظفين؛ أي قائمة حالات جديدة تأخذها بدل قائمة الاختيار.
+ */
+export function CountedStatusTabs({
+  label,
+  statuses,
+  counts,
+  active,
+  hrefFor,
+  attn = [],
+}: {
+  label: string;
+  statuses: Record<string, string>;
+  counts: Record<string, number>;
+  active?: string;
+  hrefFor: (status: string | undefined) => string;
+  attn?: string[];
+}) {
+  const total = Object.values(counts).reduce((t, n) => t + n, 0);
+  return (
+    <StatusTabs
+      label={label}
+      tabs={[
+        { key: "", label: "الكل", count: total, href: hrefFor(undefined), active: !active },
+        ...Object.entries(statuses).map(([k, v]) => ({ key: k, label: v, count: counts[k] ?? 0, attn: attn.includes(k), href: hrefFor(k), active: active === k })),
+      ]}
+    />
+  );
+}

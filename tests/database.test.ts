@@ -46,8 +46,8 @@ import {
   updateDraftInvoice,
 } from "@/lib/invoices";
 import { parseDocFilter } from "@/lib/doc-filters";
-import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
-import { addMaintenanceLines, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
+import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
+import { addMaintenanceLines, linkOrderPurchaseInvoice, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
 import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
 import { computePayrollLine } from "@/data/payroll";
@@ -70,6 +70,7 @@ import { countEntries, createManualEntry, deleteManualEntry, listEntries, postMa
 import { cashAccountFor, createCashAccount, listCashAccounts, normalizeIban } from "@/lib/banks";
 import { withConfirmMode } from "@/lib/ledger";
 import { NEG_CONFIRM } from "@/lib/neg-confirm";
+import { statusCounts } from "@/lib/status-counts";
 import { accountPickOptions } from "@/lib/account-options";
 import { exportAllData } from "@/lib/export";
 import { createTransfer, deleteTransfer } from "@/lib/transfers";
@@ -998,7 +999,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect([Number(row.subtotal), Number(row.vatTotal), Number(row.total)]).toEqual([460, 54, 514]);
 
       const entry = await approveMaintenanceOrder(db, o.id);
-      const jl = await linesOf(entry.id);
+      const jl = await linesOf(entry!.id);
       expect(jl.filter((l) => l.code === "5107").reduce((a, l) => a + l.debit, 0)).toBe(460);
       expect(jl.filter((l) => l.code === "5107").every((l) => l.cc === vehicle.costCenterId)).toBe(true);
       expect(jl.filter((l) => l.code === "1108").reduce((a, l) => a + l.debit, 0)).toBe(54);
@@ -1024,10 +1025,102 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await addMaintenanceLines(db, o.id, [{ kind: "part", description: "إطار", quantity: 2, unitPrice: 900 }]);
       await expect(approveMaintenanceOrder(db, o.id)).rejects.toThrow("الصندوق");
       const entry = await approveMaintenanceOrder(db, o.id, { cashAccountId: acc["110101"] });
-      const jl = await linesOf(entry.id);
+      const jl = await linesOf(entry!.id);
       expect(jl.find((l) => l.code === "5108")).toMatchObject({ debit: 1800, cc: vehicle.costCenterId });
       expect(jl.filter((l) => l.code === "110101").reduce((a, l) => a + l.credit, 0)).toBe(2070);
       await completeMaintenanceOrder(db, o.id, { completedDate: `${YEAR}-09-14` });
+    });
+
+    it("أمر صيانة لجهة مسجلة ناقلاً يُقيد دين ورشة على 2104 لا 2102، وحساب البطاقة المختار يبقى أولاً (ملاحظة المختبر 2026-12-04)", async () => {
+      const carrierShop = (await createParty(db, { nameAr: "ناقل يصلح أيضاً", roles: ["carrier"] })).id;
+      const o = await createMaintenanceOrder(db, { vehicleId: vehicle.id, orderDate: `${YEAR}-09-15`, type: "mechanical", provider: "external", supplierId: carrierShop, supplierInvoiceNo: "C-1" });
+      await addMaintenanceLines(db, o.id, [{ kind: "labor", description: "أجرة", unitPrice: 200, vatRate: 0 }]);
+      const jl = await linesOf((await approveMaintenanceOrder(db, o.id))!.id);
+      expect(jl.filter((l) => l.code === "2104").reduce((a, l) => a + l.credit, 0)).toBe(200);
+      expect(jl.some((l) => l.code === "2102")).toBe(false);
+      await revertMaintenanceOrder(db, o.id);
+      // الجهة نفسها في سند صرف أو فاتورة مورد تبقى على حسب دورها
+      const [c] = await db.select({ code: s.accounts.code }).from(s.accounts).where(eq(s.accounts.id, await payableAccountFor(db, carrierShop)));
+      expect(c.code).toBe("2102");
+      await db.update(s.parties).set({ payableCode: "2101" }).where(eq(s.parties.id, carrierShop));
+      const jl2 = await linesOf((await approveMaintenanceOrder(db, o.id))!.id);
+      expect(jl2.filter((l) => l.code === "2101").reduce((a, l) => a + l.credit, 0)).toBe(200);
+      await revertMaintenanceOrder(db, o.id);
+    });
+
+    it("سند صرف لمورد بأكثر من المستحق يسأل قبل الحفظ بالفرق، وبالموافقة يُحفظ (ملاحظة المختبر 2026-12-04)", async () => {
+      const sup = (await createParty(db, { nameAr: "مورد اختبار الزيادة", roles: ["supplier"] })).id;
+      const [maint] = await db.select().from(s.accounts).where(eq(s.accounts.code, "5107"));
+      await createPurchaseInvoice(db, { supplierId: sup, supplierInvoiceNo: "OV-1", invoiceDate: `${YEAR}-09-15`, lines: [{ accountId: maint.id, vehicleId: vehicle.id, description: "قطعة", amount: 300 }], post: true });
+      await createJournalEntry(db, { entryDate: `${YEAR}-09-15`, description: "تمويل الصندوق للاختبار", post: true, lines: [{ accountId: acc["110101"], debit: 2000 }, { accountId: acc["3101"], credit: 2000 }] });
+      expect(await supplierOwedSar(db, sup)).toBe(300);
+      const pay = (amount: number) => createPayment(db, { paymentDate: `${YEAR}-09-16`, kind: "supplier", partyId: sup, amount, method: "transfer", cashAccountId: acc["110101"], post: true });
+      const err = await withConfirmMode("ask", () => pay(450)).catch((e: Error) => e.message);
+      expect(err).toContain(NEG_CONFIRM);
+      expect(err).toContain("المستحق للمورد «مورد اختبار الزيادة» الآن 300.00");
+      expect(err).toContain("الفرق 150.00");
+      expect(err).toContain("-150.00");
+      expect(await supplierOwedSar(db, sup)).toBe(300);
+      // ما لا يزيد على المستحق لا يسأل، والموافقة تحفظ الزيادة دفعة مقدمة
+      await withConfirmMode("ask", () => pay(100));
+      await withConfirmMode("yes", () => pay(350));
+      expect(await supplierOwedSar(db, sup)).toBe(-150);
+      // المسودة ثم الترحيل من القائمة يسألان أيضاً
+      const draft = await createPayment(db, { paymentDate: `${YEAR}-09-16`, kind: "supplier", partyId: sup, amount: 10, method: "cash", cashAccountId: acc["110101"] });
+      await expect(withConfirmMode("ask", () => postPayment(db, draft.id))).rejects.toThrow(NEG_CONFIRM);
+      await withConfirmMode("yes", () => postPayment(db, draft.id));
+    });
+
+    it("بطاقة الموارد البشرية تعكس رصيد العهد في الدفتر ومنه عهدة الرحلة من سندات الصرف (ملاحظة المختبر 2026-12-04)", async () => {
+      const before = (await hr.hrDashboard(db, `${YEAR}-09-30`)).custody;
+      await createPayment(db, { paymentDate: `${YEAR}-09-17`, kind: "custody", driverId: driver.id, amount: 250, method: "cash", cashAccountId: acc["110101"], post: true });
+      const after = (await hr.hrDashboard(db, `${YEAR}-09-30`)).custody;
+      const r2 = (x: number) => Math.round(x * 100) / 100;
+      expect(r2(after.ledger - before.ledger)).toBe(250);
+      expect(r2(after.ledgerDrivers - before.ledgerDrivers)).toBe(250);
+      expect(after.open).toBe(before.open);
+      const [{ total }] = (await db.execute(sql`select coalesce(sum(l.debit_base - l.credit_base), 0)::float8 as total from journal_lines l join journal_entries e on e.id = l.entry_id and e.status = 'posted' join accounts a on a.id = l.account_id where a.code like '1105%'`)) as unknown as { total: number }[];
+      expect(after.ledger).toBe(r2(Number(total)));
+    });
+
+    it("أمر صيانة مربوط بفاتورة مورد مرحّلة لا يقيد ديناً ثانياً للورشة (قرار أحمد 2026-12-04)", async () => {
+      const shop = (await createParty(db, { nameAr: "ورشة بفاتورة مسجلة", roles: ["workshop"] })).id;
+      const other = (await createParty(db, { nameAr: "مورد آخر للربط", roles: ["supplier"] })).id;
+      const [maint] = await db.select().from(s.accounts).where(eq(s.accounts.code, "5107"));
+      const pi = await createPurchaseInvoice(db, { supplierId: shop, supplierInvoiceNo: "WS-77", invoiceDate: `${YEAR}-09-18`, lines: [{ accountId: maint.id, vehicleId: vehicle.id, description: "إصلاح", amount: 500 }], post: true });
+      const otherPi = await createPurchaseInvoice(db, { supplierId: other, supplierInvoiceNo: "OT-1", invoiceDate: `${YEAR}-09-18`, lines: [{ accountId: maint.id, vehicleId: vehicle.id, description: "قطعة", amount: 50 }], post: true });
+      const draftPi = await createPurchaseInvoice(db, { supplierId: shop, supplierInvoiceNo: "WS-78", invoiceDate: `${YEAR}-09-18`, lines: [{ accountId: maint.id, vehicleId: vehicle.id, description: "مسودة", amount: 10 }] });
+      const owedBefore = await supplierOwedSar(db, shop);
+      const base = { vehicleId: vehicle.id, orderDate: `${YEAR}-09-18`, type: "mechanical" as const, provider: "external" as const, supplierId: shop };
+      await expect(createMaintenanceOrder(db, { ...base, purchaseInvoiceId: otherPi.id })).rejects.toThrow("لمورد آخر");
+      await expect(createMaintenanceOrder(db, { ...base, purchaseInvoiceId: draftPi.id })).rejects.toThrow("غير مرحّلة");
+      const o = await createMaintenanceOrder(db, { ...base, purchaseInvoiceId: pi.id, supplierInvoiceNo: "WS-77" });
+      await expect(createMaintenanceOrder(db, { ...base, purchaseInvoiceId: pi.id })).rejects.toThrow("مربوطة مسبقاً");
+      await addMaintenanceLines(db, o.id, [{ kind: "labor", description: "أجرة الإصلاح", unitPrice: 500, vatRate: 0 }]);
+      expect(await approveMaintenanceOrder(db, o.id)).toBeNull();
+      const [row] = await db.select().from(s.maintenanceOrders).where(eq(s.maintenanceOrders.id, o.id));
+      expect(row.status).toBe("approved");
+      expect(row.journalEntryId).toBeNull();
+      expect(row.supplierInvoiceNo).toBeNull();
+      // ذمة الورشة = الفاتورة وحدها، لا 1,000
+      expect(await supplierOwedSar(db, shop)).toBe(owedBefore);
+      // الفاتورة تحمل تكلفة الأمر: لا تُرجع حتى يُرجع الأمر
+      await expect(revertPurchaseInvoice(db, pi.id)).rejects.toThrow("أرجع الأمر لمسودة");
+      await revertMaintenanceOrder(db, o.id);
+      await revertPurchaseInvoice(db, pi.id);
+      await expect(approveMaintenanceOrder(db, o.id)).rejects.toThrow("غير مرحّلة");
+      await expect(deletePurchaseInvoice(db, pi.id, { reason: "اختبار" })).rejects.toThrow("افصلها من الأمر");
+      // فك الربط يعيد الأمر لقيده العادي على 2104
+      await linkOrderPurchaseInvoice(db, o.id, null);
+      const jl = await linesOf((await approveMaintenanceOrder(db, o.id))!.id);
+      expect(jl.filter((l) => l.code === "2104").reduce((a, l) => a + l.credit, 0)).toBe(500);
+      await revertMaintenanceOrder(db, o.id);
+    });
+
+    it("عدد كل حالة لتبويبات قوائم الموارد البشرية (ملاحظة المختبر 2026-12-04)", async () => {
+      const counts = await statusCounts(db, s.employeeAdvances, s.employeeAdvances.status);
+      const rows = await db.select({ st: s.employeeAdvances.status }).from(s.employeeAdvances);
+      for (const k of ["pending", "paid", "settled"]) expect(counts[k] ?? 0).toBe(rows.filter((r) => r.st === k).length);
     });
     it("المسير: الأساسي والبدلات على المركبة أو الإدارة، والتأمينات ونهاية الخدمة والسلف، والعمولات تُصرف ولا تُقيد مرتين", async () => {
       const staff = await createEmployee(db, { nameAr: "محاسب الرواتب", hireDate: "2020-01-01", basicSalary: 8000, housingAllowance: 2000, allowances: 500, isSaudi: true, iban: "SA03 8000 0000 6080 1016 7519" });
@@ -2042,7 +2135,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await expect(createMaintenanceOrder(db, { vehicleId: v.id, orderDate: `${YEAR}-12-10`, type: "tires", typeClassId: classId, provider: "internal" })).rejects.toThrow("غير موجود");
       await addMaintenanceLines(db, o.id, [{ kind: "part", description: "كمبروسر", unitPrice: 1000, vatRate: 15 }]);
       const entry = await approveMaintenanceOrder(db, o.id);
-      const lines = await db.select({ code: s.accounts.code, debit: s.journalLines.debit, credit: s.journalLines.credit }).from(s.journalLines).innerJoin(s.accounts, eq(s.accounts.id, s.journalLines.accountId)).where(eq(s.journalLines.entryId, entry.id));
+      const lines = await db.select({ code: s.accounts.code, debit: s.journalLines.debit, credit: s.journalLines.credit }).from(s.journalLines).innerJoin(s.accounts, eq(s.accounts.id, s.journalLines.accountId)).where(eq(s.journalLines.entryId, entry!.id));
       expect(lines.find((l) => Number(l.credit) > 0)?.code.startsWith("21")).toBe(true);
       expect(lines.some((l) => l.code === "5107" && Number(l.debit) === 1000)).toBe(true);
       expect((await orderDoc(db, o.id))?.typeLabel).toBe("تبريد");
@@ -2591,7 +2684,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await expect(addMaintenanceLines(db, o.id, [{ kind: "part", productId: oil, warehouseId: wh1, description: "", quantity: 50, unitPrice: 0 }])).rejects.toThrow("رصيد");
       await addMaintenanceLines(db, o.id, [{ kind: "part", productId: oil, warehouseId: wh1, description: "", quantity: 5, unitPrice: 0 }]);
       const e = await approveMaintenanceOrder(db, o.id);
-      const jl = await linesOf(e.id);
+      const jl = await linesOf(e!.id);
       expect(jl).toHaveLength(2);
       expect(jl.find((l) => l.accountId === acc["5107"])).toMatchObject({ debit: "550.000", costCenterId: vehicleCc });
       expect(Number(jl.find((l) => l.accountId === acc["1110"])!.credit)).toBe(550);
@@ -4459,8 +4552,9 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       // رُفض كاملاً: لا سند ولا قيد
       const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(s.payments).where(eq(s.payments.partyId, sup.id));
       expect(n).toBe(0);
-      // ما يبقى موجباً لا يُسأل عنه، و«نعم، احفظ» لا تتجاوز منع الصندوق
-      await withConfirmMode("ask", () => pay(60));
+      // الصندوق يبقى موجباً فلا يُمنع، لكن المورد لا مستحق له فيُسأل عن الزيادة (2026-12-04)، و«نعم، احفظ» لا تتجاوز منع الصندوق
+      await expect(withConfirmMode("ask", () => pay(60))).rejects.toThrow("زيادة على المستحق");
+      await withConfirmMode("yes", () => pay(60));
       await expect(withConfirmMode("yes", () => pay(90))).rejects.not.toThrow(NEG_CONFIRM);
       await pay(100); // الشيتات والاستيراد دون وضع: كما كانت
       const opts = await accountPickOptions(db, [{ id: box.id, code: box.code, nameAr: box.nameAr }]);

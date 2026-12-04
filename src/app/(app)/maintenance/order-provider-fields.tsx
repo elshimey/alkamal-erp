@@ -13,7 +13,7 @@ const radio = "flex items-center gap-2 rounded-lg border border-gray-300 bg-whit
  * الجهة: ورشة خارجية (تصبح دائنة بقيمة الأمر) أو ورشة داخلية (الميكانيكي موظف).
  * القطع المشتراة للورشة الداخلية من الصندوق أو ديناً على مورد آجل؛ وقطع المستودع تُصرف في البنود.
  */
-export function OrderProviderFields({ suppliers, cashes, moreCashes }: { suppliers: QuickOption[]; cashes: QuickOption[]; moreCashes?: QuickOption[] }) {
+export function OrderProviderFields({ suppliers, cashes, moreCashes, invoices = [] }: { suppliers: QuickOption[]; cashes: QuickOption[]; moreCashes?: QuickOption[]; invoices?: QuickOption[] }) {
   const [provider, setProvider] = useState<"external" | "internal">("external");
   const [partsFrom, setPartsFrom] = useState<"cash" | "supplier">("cash");
   const pick = (set: (v: string) => void) => (e: React.FormEvent<HTMLSpanElement>) => set((e.target as HTMLInputElement).value);
@@ -24,6 +24,9 @@ export function OrderProviderFields({ suppliers, cashes, moreCashes }: { supplie
       </PanelField>
       <PanelField label="رقم فاتورة المورد (رقم خارجي)" hint="الرقم المكتوب على ورقة الورشة. الأمر نفسه هو فاتورتها في الحسابات (تُقيد الورشة دائنة عند اعتماده)، فلا تُدخلها مرة أخرى في فواتير الموردين؛ ولا يتكرر الرقم لنفس الورشة.">
         <Input name="supplierInvoiceNo" dir="ltr" className="w-full" />
+      </PanelField>
+      <PanelField label="أو اربطه بفاتورة مورد مسجلة" hint="إن سُجلت فاتورة الورشة في «فواتير الموردين» ورُحّلت: اخترها هنا، فتبقى الذمة والتكلفة في الفاتورة ولا يقيد الأمر ديناً ثانياً (قطع المستودع وحدها تُقيد عند الاعتماد). الفاتورة لنفس الورشة.">
+        <FormCombo name="purchaseInvoiceId" options={invoices} placeholder="ابحث برقم الفاتورة أو المورد…" />
       </PanelField>
     </>
   );

@@ -147,6 +147,7 @@ export default async function MaintenancePage({ searchParams }: { searchParams: 
           ["المركبة", openDoc.plate ?? "—"],
           ["الجهة", openDoc.supplier ?? MAINTENANCE_PROVIDERS.internal],
           ["فاتورة الورشة (رقم خارجي)", openDoc.o.supplierInvoiceNo ? <span key="n" className="ltr-nums">{openDoc.o.supplierInvoiceNo}</span> : "—"],
+          ...(openDoc.linkedInvoice ? [["فاتورة المورد المربوطة", <Link key="pi" href={`/go/${openDoc.linkedInvoice}`} className="ltr-nums text-brand-700 underline">{openDoc.linkedInvoice}</Link>] as [string, React.ReactNode]] : []),
         ]}
       />
       <SheetMoney lines={[["قبل الضريبة", fmt(openDoc.o.subtotal)], ["الضريبة", fmt(openDoc.o.vatTotal)]]} total={["الإجمالي", `${fmt(openDoc.o.total)} SAR`]} />

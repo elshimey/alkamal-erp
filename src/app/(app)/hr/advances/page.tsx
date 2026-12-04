@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { db } from "@/db";
+import { CountedStatusTabs } from "@/components/desk-list";
+import { statusCounts } from "@/lib/status-counts";
+import * as s from "@/db/schema";
+import { listHref } from "@/lib/doc-filters";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { cashAccounts } from "@/lib/invoices";
@@ -29,6 +33,8 @@ export default async function AdvanceRequestsPage({ searchParams }: { searchPara
   const sp = await searchParams;
   const today = todayRiyadh();
   const df = parseDocFilter(sp, Object.keys(STATUSES), today);
+  // تبويبات الحالة بعددها مثل شاشة الموظفين (طلب أحمد 2026-12-04)
+  const counts = await statusCounts(db, s.commissionAdvanceRequests, s.commissionAdvanceRequests.status);
   const [settings, cashes, list, month] = await Promise.all([
     getHrSettings(db),
     cashAccounts(db),
@@ -74,7 +80,8 @@ export default async function AdvanceRequestsPage({ searchParams }: { searchPara
         ]}
       />
 
-      <DocToolbar base={BASE} params={sp} statuses={STATUSES} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="طلب" exportName="طلبات-مقدم-العمولة" count={list.length} placeholder="ابحث بالرقم أو السائق" />
+      <CountedStatusTabs label="حالة الطلب" statuses={STATUSES} counts={counts} active={df.status} attn={["pending"]} hrefFor={(k) => listHref(BASE, sp, { status: k, page: undefined, open: undefined })} />
+      <DocToolbar base={BASE} params={sp} statuses={{}} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="طلب" exportName="طلبات-مقدم-العمولة" count={list.length} placeholder="ابحث بالرقم أو السائق" />
 
       {canApprove && pending.length > 0 && (
         <ActionForm id={BULK_FORM} action={bulkAdvances} className="mb-3 flex flex-wrap items-end gap-3 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
