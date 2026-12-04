@@ -11,6 +11,9 @@ export function DropdownDismiss() {
     const openOnes = () => [...document.querySelectorAll<HTMLDetailsElement>("details[data-dropdown][open]")];
     const onPointer = (e: PointerEvent) => {
       const t = e.target as Node;
+      // التقويم وقائمة الاختيار تُرسمان في جسم الصفحة (خارج القائمة المنسدلة) فالنقر فيهما ليس «خارجها»:
+      // كانت «فترة مخصصة» في الرئيسية تنطوي بعد اختيار كل تاريخ (ملاحظة المختبر 11، 2026-12-04)
+      if ((t as Element).closest?.("[data-popover]")) return;
       for (const d of openOnes()) if (!d.contains(t)) d.open = false;
     };
     const onClick = (e: MouseEvent) => {

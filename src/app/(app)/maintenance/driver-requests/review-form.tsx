@@ -65,7 +65,7 @@ export function ReviewForm({
           <Field label="الورشة / المورد">
             <FormCombo name="supplierId" options={suppliers} create="workshop" required placeholder="ابحث عن الورشة…" />
           </Field>
-          <Field label="رقم فاتورة الورشة">
+          <Field label="رقم فاتورة الورشة (رقم خارجي)" hint="الرقم المكتوب على ورقة الورشة؛ أمر الصيانة المنشأ هو فاتورتها في الحسابات، فلا تُدخل في فواتير الموردين">
             <Input name="supplierInvoiceNo" dir="ltr" />
           </Field>
         </div>

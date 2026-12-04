@@ -5,6 +5,7 @@ import { requirePermission } from "@/lib/auth";
 import { todayRiyadh } from "@/lib/dates";
 import { auditTrail } from "@/lib/reports";
 import { TABLES } from "@/lib/export";
+import { AUDIT_EXTRA_TABLES } from "@/data/audit-tables";
 import { auditFieldLabel } from "@/lib/records";
 import { WAYBILL_STATUS } from "@/data/waybills";
 import { INVOICE_STATUS, NOTE_STATUS, RECEIPT_STATUS } from "@/data/sales";
@@ -19,13 +20,9 @@ import { C, param, PeriodFilter, periodFrom, ReportHeader, RTable, type ReportPa
 
 const ACTION = { create: "إنشاء", update: "تعديل", delete: "حذف" } as Record<string, string>;
 // جداول لا تُصدَّر لكنها تظهر في السجل؛ لا اسم إنجليزي في السجل (ملاحظة العميل التجريبي 15)
-const TABLE = new Map<string, string>([
-  ...TABLES,
-  ["purchase_requests", "طلبات الشراء"], ["purchase_request_lines", "أصناف طلبات الشراء"], ["purchase_orders", "أوامر الشراء"],
-  ["purchase_order_lines", "بنود أوامر الشراء"], ["quotations", "عروض الأسعار"], ["quotation_lines", "بنود عروض الأسعار"],
-  ["bank_reconciliation_items", "بنود التسوية البنكية"], ["fuel_card_statements", "كشوف بطاقات الوقود"], ["maintenance_types", "أنواع الصيانة"],
-  ["client_ops", "العمليات المحمية من التكرار"], ["daily_jobs", "المهام اليومية"], ["deletion_log", "سجل الحذف"],
-]);
+const TABLE = new Map<string, string>([...TABLES, ...AUDIT_EXTRA_TABLES]);
+// جداول تشغيل داخلية لا تُعرض في قائمة «النوع» (تبقى مسماة بالعربي إن ظهرت في السجل)
+const INTERNAL = new Set(["audit_log", "client_ops", "daily_jobs", "sessions", "user_alert_reads", "push_subscriptions", "installment_alert_sends", "document_alert_sends", "driver_notifications", "office_notifications", "number_sequences"]);
 const LIMIT = 1000;
 
 const ISO_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -87,7 +84,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
             <span className="font-medium text-gray-700">النوع</span>
             <select name="entity" defaultValue={entity ?? ""} className="rounded-lg border border-gray-300 px-3 py-2 text-sm">
               <option value="">الكل</option>
-              {[...TABLE].filter(([t]) => t !== "audit_log" && t !== "client_ops" && t !== "daily_jobs").map(([t, label]) => (
+              {[...TABLE].filter(([t]) => !INTERNAL.has(t)).map(([t, label]) => (
                 <option key={t} value={t}>
                   {label}
                 </option>

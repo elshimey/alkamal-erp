@@ -11,10 +11,12 @@ const INSTALLMENT_REMAINING_SQL = sql.raw(
 // مؤشرات اللوحة الرئيسية. الأرقام المالية من القيود المرحّلة فقط (بالريال)،
 // وأرقام التشغيل من الشحنات نفسها.
 
-export type PeriodKey = "week" | "month" | "quarter" | "year" | "custom";
+export type PeriodKey = "week" | "month" | "last_month" | "quarter" | "year" | "custom";
 export const PERIODS: Record<Exclude<PeriodKey, "custom">, string> = {
   week: "هذا الأسبوع",
   month: "هذا الشهر",
+  // أول الشهر وقت مراجعة الشهر المنقضي (ملاحظة المختبر 10، 2026-12-04)، كرقاقة «الشهر الماضي» في القوائم
+  last_month: "الشهر الماضي",
   quarter: "هذا الربع",
   year: "هذه السنة",
 };
@@ -38,6 +40,10 @@ export function periodRange(key: Exclude<PeriodKey, "custom">, today: string) {
       prevFrom: iso(new Date(from.getTime() - 7 * DAY)),
       prevTo: iso(new Date(t.getTime() - 7 * DAY)),
     };
+  }
+  if (key === "last_month") {
+    // الشهر الماضي كاملاً، ويُقارن بالشهر الذي قبله كاملاً
+    return { from: iso(utc(y, mi - 1)), to: iso(utc(y, mi, 0)), prevFrom: iso(utc(y, mi - 2)), prevTo: iso(utc(y, mi - 1, 0)) };
   }
   const startMonth = key === "month" ? mi : key === "quarter" ? mi - (mi % 3) : 0;
   const span = key === "month" ? 1 : key === "quarter" ? 3 : 12;
@@ -75,7 +81,7 @@ export function resolvePeriod(sp: { p?: string; from?: string; to?: string }, to
       prevTo: iso(prevTo),
     };
   }
-  const key = sp.p === "week" || sp.p === "quarter" || sp.p === "year" ? sp.p : "month";
+  const key = sp.p === "week" || sp.p === "last_month" || sp.p === "quarter" || sp.p === "year" ? sp.p : "month";
   return {
     key: key as PeriodKey,
     label: PERIODS[key],

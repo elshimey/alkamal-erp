@@ -296,12 +296,12 @@ export async function sourceDocs(db: Db, f: SourceFilter): Promise<SourceDocRow[
     const r = await rows<{ id: number; kind: string; number: string; date: string; party: string; amount: string }>(
       db,
       sql`select * from (
-            select si.id, 'inv' as kind, si.number, to_char(si.invoice_date, 'YYYY-MM-DD') as date, p.name_ar as party, sum(l.amount * si.exchange_rate) as amount, ${beh} as b
+            select si.id, 'inv'::text as kind, si.number, to_char(si.invoice_date, 'YYYY-MM-DD') as date, p.name_ar as party, sum(l.amount * si.exchange_rate) as amount, ${beh} as b
             from sales_invoice_lines l join sales_invoices si on si.id = l.invoice_id join parties p on p.id = si.customer_id left join tax_codes t on t.id = l.tax_code_id
             where si.status <> 'draft' and si.invoice_date between ${from} and ${f.to}
             group by si.id, si.number, si.invoice_date, p.name_ar, 7
             union all
-            select nt.id, nt.kind, nt.number, to_char(nt.note_date, 'YYYY-MM-DD'), p.name_ar, sum((case when nt.kind = 'sales_credit' then -1 else 1 end) * l.amount * nt.exchange_rate), ${beh}
+            select nt.id, nt.kind::text, nt.number, to_char(nt.note_date, 'YYYY-MM-DD'), p.name_ar, sum((case when nt.kind = 'sales_credit' then -1 else 1 end) * l.amount * nt.exchange_rate), ${beh}
             from adjustment_note_lines l join adjustment_notes nt on nt.id = l.note_id join parties p on p.id = nt.party_id left join tax_codes t on t.id = l.tax_code_id
             where nt.status = 'posted' and nt.kind in ('sales_credit', 'sales_debit') and nt.note_date between ${from} and ${f.to}
             group by nt.id, nt.kind, nt.number, nt.note_date, p.name_ar, 7
