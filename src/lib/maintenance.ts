@@ -133,6 +133,8 @@ export interface OrderInput {
   provider: "internal" | "external";
   supplierId?: number | null;
   supplierInvoiceNo?: string | null;
+  /** فاتورة مورد مرحّلة لنفس الورشة: تحمل الذمة، فلا يقيد الأمر ذمة ثانية */
+  purchaseInvoiceId?: number | null;
   cashAccountId?: number | null;
   odometer?: number | null;
   breakdownRequestId?: number | null;
@@ -148,9 +150,12 @@ export async function createMaintenanceOrder(db: Db | Tx, input: OrderInput) {
     if (!vehicle) throw new Error("المركبة غير موجودة");
     if (input.provider === "external" && !input.supplierId) throw new Error("اختر الورشة الخارجية أو المورد");
     // الورشة الداخلية قد تشتري القطع من مورد آجل بدل الصندوق
-    if (input.supplierId) await payableAccountFor(tx, input.supplierId);
+    if (input.supplierId) await payableAccountFor(tx, input.supplierId, "workshop");
     await checkCustomValue(tx, "maintenance_kind", input.type, input.typeClassId ?? null);
-    const invoiceNo = input.supplierInvoiceNo?.trim() || null;
+    const linkedId = input.purchaseInvoiceId ?? null;
+    if (linkedId) await checkLinkedPurchaseInvoice(tx, linkedId, input.supplierId ?? null);
+    // رقم الورشة الخارجي يبقى في الفاتورة المربوطة نفسها
+    const invoiceNo = linkedId ? null : input.supplierInvoiceNo?.trim() || null;
     if (invoiceNo && input.supplierId) await checkWorkshopInvoiceNo(tx, input.supplierId, invoiceNo);
     if (input.breakdownRequestId) {
       const r = await lockRequest(tx, input.breakdownRequestId);
@@ -175,6 +180,7 @@ export async function createMaintenanceOrder(db: Db | Tx, input: OrderInput) {
         provider: input.provider,
         supplierId: input.supplierId ?? null,
         supplierInvoiceNo: input.supplierId ? invoiceNo : null,
+        purchaseInvoiceId: linkedId,
         cashAccountId: input.supplierId ? null : (input.cashAccountId ?? null),
         odometer: input.odometer ?? null,
         breakdownRequestId: input.breakdownRequestId ?? null,
@@ -283,16 +289,18 @@ export async function approveMaintenanceOrder(db: Db | Tx, orderId: number, opts
     const o = await lockOrder(tx, orderId);
     if (o.status !== "draft") throw new Error(`الأمر ${o.number} معتمد مسبقاً`);
     const lines = await tx.select().from(s.maintenanceLines).where(eq(s.maintenanceLines.orderId, orderId)).orderBy(asc(s.maintenanceLines.lineNo));
-    if (!lines.length) throw new Error("أضف بنداً واحداً على الأقل (قطعة غيار أو شغل يد)");
+    // الأمر المربوط بفاتورة مورد: الفاتورة قيدت الذمة والتكلفة، فلا تُقيد بنوده المشتراة مرة ثانية
+    if (o.purchaseInvoiceId) await checkLinkedPurchaseInvoice(tx, o.purchaseInvoiceId, o.supplierId, o.id);
+    if (!lines.length && !o.purchaseInvoiceId) throw new Error("أضف بنداً واحداً على الأقل (قطعة غيار أو شغل يد)");
     const [vehicle] = await tx.select().from(s.vehicles).where(eq(s.vehicles.id, o.vehicleId));
     const stockLines = lines.filter((l) => l.warehouseId);
-    const bought = lines.filter((l) => !l.warehouseId);
+    const bought = o.purchaseInvoiceId ? [] : lines.filter((l) => !l.warehouseId);
     let creditAccountId = 0;
     const cashAccountId = opts.cashAccountId ?? o.cashAccountId;
     if (!bought.length) {
       // كل البنود من المستودع: لا ذمة ولا صندوق
     } else if (o.supplierId) {
-      creditAccountId = await payableAccountFor(tx, o.supplierId);
+      creditAccountId = await payableAccountFor(tx, o.supplierId, "workshop");
     } else {
       const cash = await cashAccountFor(tx, cashAccountId, "اختر الصندوق أو البنك الذي اشتُريت منه القطع");
       creditAccountId = cash.id;
@@ -316,18 +324,21 @@ export async function approveMaintenanceOrder(db: Db | Tx, orderId: number, opts
           tax?.id ?? null,
         )
       : [];
-    if (!issued.length && !purchased.length) throw new Error("قيمة الأمر صفر");
-    const entry = await createJournalEntryTx(tx, {
-      entryDate: o.orderDate,
-      description: `أمر صيانة ${o.number} – ${vehicle.plate}`,
-      source: { type: "maintenance_order", id: o.id },
-      post: true,
-      userId: opts.userId,
-      lines: [...purchased, ...issued],
-    });
+    if (!issued.length && !purchased.length && !o.purchaseInvoiceId) throw new Error("قيمة الأمر صفر");
+    // المربوط بفاتورة دون قطع من المستودع: لا قيد على الأمر (التكلفة في الفاتورة)
+    const entry = issued.length || purchased.length
+      ? await createJournalEntryTx(tx, {
+        entryDate: o.orderDate,
+        description: `أمر صيانة ${o.number} – ${vehicle.plate}`,
+        source: { type: "maintenance_order", id: o.id },
+        post: true,
+        userId: opts.userId,
+        lines: [...purchased, ...issued],
+      })
+      : null;
     await tx
       .update(s.maintenanceOrders)
-      .set({ status: "approved", journalEntryId: entry.id, approvedBy: opts.userId ?? null, cashAccountId: o.supplierId ? null : cashAccountId })
+      .set({ status: "approved", journalEntryId: entry?.id ?? null, approvedBy: opts.userId ?? null, cashAccountId: o.supplierId ? null : cashAccountId })
       .where(eq(s.maintenanceOrders.id, orderId));
     if (vehicle.status === "active") await tx.update(s.vehicles).set({ status: "maintenance", updatedAt: new Date() }).where(eq(s.vehicles.id, vehicle.id));
     return entry;
@@ -586,6 +597,7 @@ export async function orderDoc(db: Db | Tx, id: number) {
       plan: s.maintenancePlans.title,
       entry: s.journalEntries.number,
       typeLabel: s.lookupValues.label,
+      linkedInvoice: s.purchaseInvoices.number,
     })
     .from(s.maintenanceOrders)
     .innerJoin(s.vehicles, eq(s.vehicles.id, s.maintenanceOrders.vehicleId))
@@ -595,6 +607,7 @@ export async function orderDoc(db: Db | Tx, id: number) {
     .leftJoin(s.maintenancePlans, eq(s.maintenancePlans.id, s.maintenanceOrders.planId))
     .leftJoin(s.journalEntries, eq(s.journalEntries.id, s.maintenanceOrders.journalEntryId))
     .leftJoin(s.lookupValues, eq(s.lookupValues.id, s.maintenanceOrders.typeClassId))
+    .leftJoin(s.purchaseInvoices, eq(s.purchaseInvoices.id, s.maintenanceOrders.purchaseInvoiceId))
     .where(eq(s.maintenanceOrders.id, id));
   if (!row) return null;
   const lines = await db
@@ -622,6 +635,52 @@ export async function checkWorkshopInvoiceNo(tx: Db | Tx, supplierId: number, in
     .from(s.maintenanceOrders)
     .where(and(eq(s.maintenanceOrders.supplierId, supplierId), eq(s.maintenanceOrders.supplierInvoiceNo, invoiceNo), exceptOrderId ? ne(s.maintenanceOrders.id, exceptOrderId) : undefined));
   if (order) throw new Error(`فاتورة الورشة ${invoiceNo} مسجلة مسبقاً على أمر الصيانة ${order.number}`);
+}
+
+/**
+ * فاتورة المورد التي يُربط بها أمر الصيانة (قرار أحمد 2026-12-04: «الربط يلغي دين الأمر»):
+ * مرحّلة، ولنفس ورشة الأمر، وغير مربوطة بأمر آخر. الفاتورة تحمل الذمة والتكلفة والرقم الخارجي.
+ */
+export async function checkLinkedPurchaseInvoice(tx: Db | Tx, invoiceId: number, supplierId: number | null, exceptOrderId?: number) {
+  const [inv] = await tx.select().from(s.purchaseInvoices).where(eq(s.purchaseInvoices.id, invoiceId));
+  if (!inv) throw new Error("فاتورة المورد غير موجودة");
+  if (!supplierId) throw new Error("اختر الورشة أو المورد قبل ربط فاتورته");
+  if (inv.supplierId !== supplierId) throw new Error(`فاتورة المورد ${inv.number} لمورد آخر غير ورشة الأمر`);
+  if (inv.status !== "posted") throw new Error(`فاتورة المورد ${inv.number} غير مرحّلة؛ رحّلها أولاً من «فواتير الموردين»`);
+  const [other] = await tx
+    .select({ number: s.maintenanceOrders.number })
+    .from(s.maintenanceOrders)
+    .where(and(eq(s.maintenanceOrders.purchaseInvoiceId, invoiceId), exceptOrderId ? ne(s.maintenanceOrders.id, exceptOrderId) : undefined));
+  if (other) throw new Error(`فاتورة المورد ${inv.number} مربوطة مسبقاً بأمر الصيانة ${other.number}`);
+  return inv;
+}
+
+/** فواتير الموردين المرحّلة التي يمكن ربطها بأمر صيانة (غير مربوطة بأمر آخر). */
+export async function linkablePurchaseInvoices(db: Db | Tx, includeId?: number | null) {
+  const rows = await db
+    .select({ id: s.purchaseInvoices.id, number: s.purchaseInvoices.number, supplierInvoiceNo: s.purchaseInvoices.supplierInvoiceNo, total: s.purchaseInvoices.total, supplier: s.parties.nameAr, linked: s.maintenanceOrders.id })
+    .from(s.purchaseInvoices)
+    .innerJoin(s.parties, eq(s.parties.id, s.purchaseInvoices.supplierId))
+    .leftJoin(s.maintenanceOrders, eq(s.maintenanceOrders.purchaseInvoiceId, s.purchaseInvoices.id))
+    .where(eq(s.purchaseInvoices.status, "posted"))
+    .orderBy(desc(s.purchaseInvoices.invoiceDate), desc(s.purchaseInvoices.id))
+    .limit(500);
+  return rows
+    .filter((r) => !r.linked || r.id === includeId)
+    .map((r) => ({ value: String(r.id), label: `${r.number} · ${r.supplier}${r.supplierInvoiceNo ? ` · ${r.supplierInvoiceNo}` : ""} · ${Number(r.total).toFixed(2)}` }));
+}
+
+/** ربط مسودة أمر صيانة بفاتورة مورد مرحّلة أو فكّه (null). */
+export async function linkOrderPurchaseInvoice(db: Db | Tx, orderId: number, invoiceId: number | null) {
+  return db.transaction(async (tx) => {
+    const o = await lockOrder(tx, orderId);
+    if (o.status !== "draft") throw new Error(`الأمر ${o.number} معتمد؛ أرجعه لمسودة لتغيير فاتورة المورد`);
+    if (invoiceId) await checkLinkedPurchaseInvoice(tx, invoiceId, o.supplierId, o.id);
+    await tx
+      .update(s.maintenanceOrders)
+      .set({ purchaseInvoiceId: invoiceId, ...(invoiceId ? { supplierInvoiceNo: null } : {}) })
+      .where(eq(s.maintenanceOrders.id, orderId));
+  });
 }
 
 /** تعديل بيانات رأس المسودة من الشيت. */
@@ -824,6 +883,7 @@ export async function approveDriverMaintenance(db: Db, expenseId: number, a: Dri
     await tx.update(s.maintenanceLines).set({ vatAmount: String(vat) }).where(eq(s.maintenanceLines.orderId, o.id));
     await recomputeTotals(tx, o.id);
     const entry = await approveMaintenanceOrder(tx, o.id, { userId: a.userId });
+    if (!entry) throw new Error("قيمة الطلب صفر");
     await completeMaintenanceOrder(tx, o.id, { completedDate: e.expenseDate });
     await tx
       .update(s.expenses)

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { db } from "@/db";
+import { statusCounts } from "@/lib/status-counts";
+import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { employeeOptions } from "@/lib/lookups";
@@ -22,7 +24,7 @@ import { EntryPanel, fmt, HrTabs, Kpis, YES_NO } from "../ui";
 import { custodyAccountBalances } from "@/lib/purchases";
 import { CustodyBalances } from "./custody-balances";
 import { CustodyPanel, HrAddBar } from "../panels";
-import { EdgeCell } from "@/components/desk-list";
+import { EdgeCell, CountedStatusTabs } from "@/components/desk-list";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
 import { fmtDate } from "@/lib/format";
@@ -40,6 +42,8 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const today = todayRiyadh();
   const df = parseDocFilter(sp, Object.keys(STATUSES), today);
+  // تبويبات الحالة بعددها مثل شاشة الموظفين (طلب أحمد 2026-12-04)
+  const counts = await statusCounts(db, s.custodyDocs, s.custodyDocs.status);
   const filter: CustodyFilter = {
     q: df.q,
     from: df.from,
@@ -113,7 +117,8 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
         </EntryPanel>
       )}
 
-      <DocToolbar base={BASE} params={sp} statuses={STATUSES} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="عهدة" exportName="العهد" count={list.length} placeholder="ابحث بالرقم أو الموظف أو الوصف أو الرقم التسلسلي" />
+      <CountedStatusTabs label="حالة العهد" statuses={STATUSES} counts={counts} active={df.status} attn={["draft", "approved"]} hrefFor={(k) => listHref(BASE, sp, { status: k, page: undefined, open: undefined })} />
+      <DocToolbar base={BASE} params={sp} statuses={{}} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="عهدة" exportName="العهد" count={list.length} placeholder="ابحث بالرقم أو الموظف أو الوصف أو الرقم التسلسلي" />
       <form className="mb-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
         {(["q", "period", "status"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
         <Select name="kind" defaultValue={filter.kind ?? ""} className="w-32">

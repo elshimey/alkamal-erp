@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { db } from "@/db";
+import { statusCounts } from "@/lib/status-counts";
+import * as s from "@/db/schema";
 import { payrollScheduler } from "@/lib/payroll";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -16,7 +18,7 @@ import { DocToolbar } from "@/components/doc-toolbar";
 import { bulkHrActions, hrActionStep, saveHrActionRows } from "../actions";
 import { EntryPanel, fmt, HrTabs, Kpis } from "../ui";
 import { HrActionPanel, HrAddBar } from "../panels";
-import { EdgeCell, NumDateCell } from "@/components/desk-list";
+import { EdgeCell, NumDateCell, CountedStatusTabs } from "@/components/desk-list";
 
 const BASE = "/hr/discipline";
 const BULK_FORM = "bulk-hr-actions";
@@ -28,6 +30,8 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
   const sp = await searchParams;
   const today = todayRiyadh();
   const df = parseDocFilter(sp, Object.keys(STATUSES), today);
+  // تبويبات الحالة بعددها مثل شاشة الموظفين (طلب أحمد 2026-12-04)
+  const counts = await statusCounts(db, s.hrActions, s.hrActions.status);
   const filter: HrActionFilter = {
     q: df.q,
     from: df.from,
@@ -89,7 +93,8 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
         </EntryPanel>
       )}
 
-      <DocToolbar base={BASE} params={sp} statuses={STATUSES} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="مستند" exportName="الإنذارات-والجزاءات-والحوافز" count={list.length} placeholder="ابحث بالرقم أو الموظف أو السبب" />
+      <CountedStatusTabs label="حالة المستند" statuses={STATUSES} counts={counts} active={df.status} attn={["draft"]} hrefFor={(k) => listHref(BASE, sp, { status: k, page: undefined, open: undefined })} />
+      <DocToolbar base={BASE} params={sp} statuses={{}} allStatuses="كل الحالات" pay={false} views={false} sorts={{}} noun="مستند" exportName="الإنذارات-والجزاءات-والحوافز" count={list.length} placeholder="ابحث بالرقم أو الموظف أو السبب" />
       <form className="mb-4 flex flex-wrap items-center gap-2 text-sm print:hidden">
         {(["q", "period", "status"] as const).map((k) => sp[k] && <input key={k} type="hidden" name={k} value={sp[k]} />)}
         <Select name="kind" defaultValue={filter.kind ?? ""} className="w-32">

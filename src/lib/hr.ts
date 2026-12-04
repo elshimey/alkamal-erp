@@ -1114,7 +1114,7 @@ export async function rejectAdvanceRequest(db: Db, id: number, opts: { reason: s
 
 export async function hrDashboard(db: Db | Tx, today: string) {
   const { start, end } = monthRange(today.slice(0, 7));
-  const [[emp], [custody], [pend], [month], onLeave] = await Promise.all([
+  const [[emp], [custody], [pend], [month], onLeave, [ledger]] = await Promise.all([
     db
       .select({
         total: sql<number>`count(*)::int`,
@@ -1154,13 +1154,21 @@ export async function hrDashboard(db: Db | Tx, today: string) {
       .innerJoin(s.leaveTypes, eq(s.leaveTypes.id, s.leaveRequests.typeId))
       .where(and(eq(s.leaveRequests.status, "approved"), lte(s.leaveRequests.fromDate, today), gte(s.leaveRequests.toDate, today)))
       .orderBy(asc(s.leaveRequests.toDate)),
+    // رصيد العهد من الدفتر (1105): يشمل عهدة الرحلة المصروفة للسائق من «سندات الصرف» التي لا مستند عهدة لها
+    // (ملاحظة المختبر 2026-12-04: البطاقة كانت «0 عهدة مفتوحة» والدفتر فيه رصيد)
+    db.execute(sql`
+      select coalesce(sum(l.debit_base - l.credit_base), 0)::float8 as total,
+        coalesce(sum(l.debit_base - l.credit_base) filter (where exists (select 1 from drivers d where d.custody_account_id = a.id)), 0)::float8 as drivers
+      from journal_lines l
+      join accounts a on a.id = l.account_id and a.code like '1105%'
+      where exists (select 1 from journal_entries je where je.id = l.entry_id and je.status = 'posted')`) as unknown as Promise<{ total: number; drivers: number }[]>,
   ]);
   return {
     employees: emp.total,
     drivers: emp.drivers,
     staff: emp.total - emp.drivers,
     onLeave,
-    custody: { open: custody.n, cash: num(custody.cash), inKind: num(custody.inKind) },
+    custody: { open: custody.n, cash: num(custody.cash), inKind: num(custody.inKind), ledger: Math.round(Number(ledger?.total ?? 0) * 100) / 100, ledgerDrivers: Math.round(Number(ledger?.drivers ?? 0) * 100) / 100 },
     pending: pend,
     month: { warnings: month.warnings, incentives: num(month.incentives), penalties: num(month.penalties) },
   };

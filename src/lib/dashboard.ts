@@ -66,10 +66,11 @@ export function resolvePeriod(sp: { p?: string; from?: string; to?: string }, to
   const valid = (v?: string) => (v && ISO_DATE.test(v) && !Number.isNaN(Date.parse(v)) ? v : undefined);
   const f = valid(sp.from);
   const t = valid(sp.to);
-  if (sp.p === "custom" && (f || t)) {
-    let from = f ?? t!;
-    let to = t ?? today;
-    if (from > to) [from, to] = [to, from];
+  // «من» بعد «إلى» لا تُقلب بصمت (ملاحظة المختبر 2026-12-04): تُرفض الفترة ويُعرض الشهر الحالي مع تحذير
+  const reversed = sp.p === "custom" && !!f && !!t && f > t;
+  if (sp.p === "custom" && (f || t) && !reversed) {
+    const from = f ?? t!;
+    const to = t ?? today;
     const days = Math.round((Date.parse(to) - Date.parse(from)) / DAY) + 1;
     const prevTo = new Date(Date.parse(from) - DAY);
     return {
@@ -86,6 +87,7 @@ export function resolvePeriod(sp: { p?: string; from?: string; to?: string }, to
     key: key as PeriodKey,
     label: PERIODS[key],
     ...periodRange(key, today),
+    ...(reversed ? { warning: `الفترة المخصصة غير صحيحة: تاريخ «من» (${f}) بعد تاريخ «إلى» (${t}). يُعرض ${PERIODS[key]} بدلها.` } : {}),
   };
 }
 

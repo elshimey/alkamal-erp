@@ -16,6 +16,7 @@ import { WAYBILL_STATUS, type WaybillStatus } from "@/data/waybills";
 import { CountUp } from "@/components/count-up";
 import { Icon, Truck, type IconName } from "@/components/icons";
 import { DateInput } from "@/components/date-input";
+import { PeriodRangeForm } from "@/components/period-range-form";
 import { currentSchema } from "@/db/tenant";
 import { AccessRequests } from "./users/access-requests";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
@@ -183,6 +184,11 @@ export default async function Dashboard({
         </div>
       </section>
       {denied && <p className="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">ليست لديك صلاحية لفتح الصفحة المطلوبة.</p>}
+      {"warning" in period && period.warning && (
+        <p role="alert" className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {period.warning}
+        </p>
+      )}
       {setupDone < setup.length && (
         <Link
           href="/setup"
@@ -818,7 +824,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
           <Icon name="calendar" className="size-3.5" />
           {period.key === "custom" ? <span className="ltr-nums">{period.label}</span> : "فترة مخصصة"}
         </summary>
-        <form action="/" className="absolute start-0 z-20 mt-2 flex w-64 sm:start-auto sm:end-0 flex-col gap-3 rounded-xl bg-white p-4 text-sm text-gray-700 shadow-xl">
+        <PeriodRangeForm action="/" className="absolute start-0 z-20 mt-2 flex w-64 sm:start-auto sm:end-0 flex-col gap-3 rounded-xl bg-white p-4 text-sm text-gray-700 shadow-xl">
           <input type="hidden" name="p" value="custom" />
           {tab !== "overview" && <input type="hidden" name="tab" value={tab} />}
           <label className="flex flex-col gap-1">
@@ -830,7 +836,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
             <DateInput name="to" required defaultValue={period.to} className="rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none" />
           </label>
           <button className="rounded-lg bg-asphalt-900 py-2 font-semibold text-brand-500 transition hover:bg-asphalt-800">عرض الفترة</button>
-        </form>
+        </PeriodRangeForm>
       </details>
     </div>
   );

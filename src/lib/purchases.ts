@@ -3,12 +3,13 @@ import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { accountPickOptions } from "@/lib/account-options";
 import { receivePurchaseTx, removeMovesTx } from "@/lib/inventory";
-import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { createJournalEntryTx, deleteEntryTx, negMode, nextDocumentNumber, type LineInput } from "@/lib/ledger";
+import { NEG_CONFIRM } from "@/lib/neg-confirm";
 import { lineVat, round2 } from "@/lib/invoice-posting";
 import { rateOn } from "@/lib/waybills";
 import type { DocFilter } from "@/lib/doc-filters";
 import { docOrder, docWhere } from "@/lib/doc-query";
-import { PAYABLE_BY_ROLE, PURCHASE_ACCOUNTS, SUPPLIER_ROLES, isExpenseAccount } from "@/data/purchases";
+import { PAYABLE_BY_ROLE, PURCHASE_ACCOUNTS, SUPPLIER_ROLES, isExpenseAccount, type SupplierRole } from "@/data/purchases";
 import { notifyDriver } from "@/lib/driver-notify";
 import { isPayFromCode, payFromAccountFor } from "@/lib/banks";
 import { SALES_ACCOUNTS } from "@/data/sales";
@@ -34,9 +35,12 @@ const addDays = (iso: string, days: number) => {
 };
 
 /** حساب ذمة الجهة: المختار في بطاقتها، وإلا حسب دورها (مورد، ناقل، محطة، ورشة، مخلص). */
-export async function payableAccountFor(db: Db | Tx, partyId: number) {
+export async function payableAccountFor(db: Db | Tx, partyId: number, asRole?: SupplierRole) {
   const [p] = await db.select({ code: s.parties.payableCode }).from(s.parties).where(eq(s.parties.id, partyId));
   if (p?.code && PAYABLE_BY_ROLE.some((r) => r.code === p.code)) return accountIdByCode(db, p.code);
+  // المستند يحدد دور الجهة فيه: أمر الصيانة دين «ورشة» على 2104 ولو كانت الجهة مسجلة ناقلاً أو محطة
+  // (ملاحظة المختبر 2026-12-04: فاتورة الورشة ذهبت لـ 2102 الناقلين). حساب الذمة المختار في بطاقة الجهة يبقى أولاً.
+  if (asRole) return accountIdByCode(db, PAYABLE_BY_ROLE.find((r) => r.role === asRole)!.code);
   const roles = await db.select({ role: s.partyRoles.role }).from(s.partyRoles).where(eq(s.partyRoles.partyId, partyId));
   const hit = PAYABLE_BY_ROLE.find((p) => roles.some((r) => r.role === p.role));
   if (!hit) throw new Error("الجهة ليست مورداً ولا ناقلاً ولا محطة ولا ورشة ولا مخلصاً");
@@ -249,11 +253,26 @@ export async function postPurchaseInvoice(db: Db, id: number, userId?: number) {
   return db.transaction((tx) => postPurchaseInvoiceTx(tx, id, userId));
 }
 
+/**
+ * فاتورة المورد المربوطة بأمر صيانة تحمل تكلفته وذمته: لا تُرجع ما دام الأمر معتمداً أو مكتملاً
+ * (وإلا يبقى الأمر بلا تكلفة)، ولا تُحذف ما دام الأمر مربوطاً بها.
+ */
+async function assertNoLinkedOrder(tx: Tx, invoiceId: number, revert: boolean) {
+  const [o] = await tx
+    .select({ number: s.maintenanceOrders.number, status: s.maintenanceOrders.status })
+    .from(s.maintenanceOrders)
+    .where(eq(s.maintenanceOrders.purchaseInvoiceId, invoiceId));
+  if (!o) return;
+  if (!revert) throw new Error(`الفاتورة مربوطة بأمر الصيانة ${o.number}؛ افصلها من الأمر أولاً`);
+  if (o.status !== "draft") throw new Error(`الفاتورة تحمل تكلفة أمر الصيانة ${o.number}؛ أرجع الأمر لمسودة أولاً`);
+}
+
 export async function revertPurchaseInvoice(db: Db, id: number) {
   return db.transaction(async (tx) => {
     const inv = await lockPurchase(tx, id);
     if (inv.status !== "posted") throw new Error("الفاتورة ليست مرحّلة");
     if (num(inv.paidAmount) > 0) throw new Error("على الفاتورة سندات صرف مخصصة؛ أرجع السندات أولاً");
+    await assertNoLinkedOrder(tx, id, true);
     await removeMovesTx(tx, "purchase_invoice", id);
     await tx.update(s.purchaseInvoices).set({ status: "draft", journalEntryId: null, postedBy: null, updatedAt: new Date() }).where(eq(s.purchaseInvoices.id, id));
     if (inv.journalEntryId) await deleteEntryTx(tx, inv.journalEntryId);
@@ -265,6 +284,7 @@ export async function deletePurchaseInvoice(db: Db, id: number, opts: { reason: 
   return db.transaction(async (tx) => {
     const inv = await lockPurchase(tx, id);
     if (inv.status !== "draft") throw new Error("الحذف متاح للمسودة فقط");
+    await assertNoLinkedOrder(tx, id, false);
     const lines = await tx.select().from(s.purchaseInvoiceLines).where(eq(s.purchaseInvoiceLines.invoiceId, id));
     await tx.insert(s.deletionLog).values({ entity: "purchase_invoice", entityId: String(id), snapshot: { invoice: inv, lines }, reason: opts.reason.trim(), userId: opts.userId });
     await tx.delete(s.attachments).where(and(eq(s.attachments.entity, "purchase_invoices"), eq(s.attachments.entityId, id)));
@@ -781,15 +801,55 @@ async function paymentFields(tx: Tx, input: PaymentInput) {
   };
 }
 
+
+const fmtMoney = (n: number) => (n < 0 ? "-" : "") + Math.abs(n).toLocaleString("en", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** المستحق للمورد الآن بالريال: رصيده الدائن في ذمم الموردين 2101 إلى 2105 من القيود المرحّلة. */
+export async function supplierOwedSar(db: Db | Tx, partyId: number) {
+  const [r] = (await db.execute(sql`
+    select coalesce(sum(l.credit_base - l.debit_base), 0)::float8 as owed
+    from journal_lines l
+    join accounts a on a.id = l.account_id and a.code ~ '^210[1-5]'
+    where l.party_id = ${partyId} and exists (select 1 from journal_entries je where je.id = l.entry_id and je.status = 'posted')`)) as unknown as { owed: number }[];
+  return round2(Number(r?.owed ?? 0));
+}
+
+/**
+ * سند صرف لمورد بأكثر من المستحق له يسأل قبل الحفظ من النافذة (طلب أحمد 2026-12-04): الزيادة تصير رصيداً
+ * مديناً على المورد (دفعة مقدمة) فيصبح رصيده بالسالب. نفس آلية NEG_CONFIRM؛ الشيتات والاستيراد لا تسأل.
+ */
+async function confirmSupplierOverpay(tx: Tx, p: { kind: string; partyId: number | null; amount: number; exchangeRate: number }): Promise<() => Promise<void>> {
+  const none = async () => {};
+  if (p.kind !== "supplier" || !p.partyId) return none;
+  if ((await negMode()) !== "ask") return none;
+  // المستحق قبل السند؛ الفحص نفسه بعد القيد، فمنع الصندوق أو البنك السالب يظهر أولاً لأنه لا يُتجاوز
+  const owed = await supplierOwedSar(tx, p.partyId);
+  const partyId = p.partyId;
+  return async () => overpayCheck(tx, { ...p, partyId }, owed);
+}
+
+async function overpayCheck(tx: Tx, p: { partyId: number; amount: number; exchangeRate: number }, owed: number) {
+  const paid = round2(p.amount * (p.exchangeRate || 1));
+  if (paid <= owed + 0.005) return;
+  const [party] = await tx.select({ name: s.parties.nameAr }).from(s.parties).where(eq(s.parties.id, p.partyId));
+  const after = round2(owed - paid);
+  throw new Error(
+    `${NEG_CONFIRM}المستحق للمورد «${party?.name ?? ""}» الآن ${fmtMoney(owed)} ر.س، والسند ${fmtMoney(paid)} ر.س.\n` +
+      `الفرق ${fmtMoney(round2(paid - owed))} ر.س زيادة على المستحق، فيصبح رصيد المورد ${fmtMoney(after)} (مديناً عليه كدفعة مقدمة).\nهل تريد الحفظ رغم ذلك؟`,
+  );
+}
+
 export async function createPayment(db: Db, input: PaymentInput) {
   return db.transaction(async (tx) => {
     const fields = await paymentFields(tx, input);
+    const overpay = await confirmSupplierOverpay(tx, { kind: fields.kind, partyId: fields.partyId, amount: Number(fields.amount), exchangeRate: Number(fields.exchangeRate) });
     const number = await nextDocumentNumber(tx, "payment", "PV", Number(input.paymentDate.slice(0, 4)));
     const [p] = await tx
       .insert(s.payments)
       .values({ number, ...fields, createdBy: input.userId })
       .returning();
     if (input.post) await postPaymentTx(tx, p.id, { invoiceId: input.invoiceId, userId: input.userId });
+    await overpay();
     return p;
   });
 }
@@ -831,8 +891,10 @@ export async function updatePayment(db: Db, id: number, input: PaymentInput) {
     const wasPosted = p.status === "posted";
     if (wasPosted) await revertPaymentTx(tx, id);
     const fields = await paymentFields(tx, patch);
+    const overpay = await confirmSupplierOverpay(tx, { kind: fields.kind, partyId: fields.partyId, amount: Number(fields.amount), exchangeRate: Number(fields.exchangeRate) });
     await tx.update(s.payments).set(fields).where(eq(s.payments.id, id));
     if (wasPosted) await postPaymentTx(tx, id, { invoiceId: patch.invoiceId, userId: input.userId });
+    await overpay();
     const [row] = await tx.select().from(s.payments).where(eq(s.payments.id, id));
     return row;
   });
@@ -910,7 +972,13 @@ async function postPaymentTx(tx: Tx, id: number, opts: { invoiceId?: number | nu
 }
 
 export async function postPayment(db: Db, id: number, opts: { invoiceId?: number | null; userId?: number } = {}) {
-  return db.transaction((tx) => postPaymentTx(tx, id, opts));
+  return db.transaction(async (tx) => {
+    const [p] = await tx.select().from(s.payments).where(eq(s.payments.id, id));
+    const overpay = p && p.status !== "posted" ? await confirmSupplierOverpay(tx, { kind: p.kind, partyId: p.partyId, amount: num(p.amount), exchangeRate: num(p.exchangeRate) }) : async () => {};
+    const res = await postPaymentTx(tx, id, opts);
+    await overpay();
+    return res;
+  });
 }
 
 export async function revertPayment(db: Db, id: number) {

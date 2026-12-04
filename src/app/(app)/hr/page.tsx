@@ -50,7 +50,13 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
         items={[
           { label: "الموظفون على رأس العمل", value: d.employees, hint: `${d.drivers} سائق · ${d.staff} إداري`, href: "/employees" },
           { label: "في إجازة اليوم", value: d.onLeave.length, hint: d.onLeave.slice(0, 2).map((x) => x.name).join("، ") || "لا أحد", href: "/hr/leaves" },
-          { label: "عهد نقدية مفتوحة", value: fmt(d.custody.cash), hint: `${d.custody.open} عهدة مفتوحة، وعينية بقيمة ${fmt(d.custody.inKind)}`, strong: true, href: "/hr/custody" },
+          {
+            label: "أرصدة العهد في الدفتر (1105)",
+            value: fmt(d.custody.ledger),
+            hint: `منها عهد السائقين ${fmt(d.custody.ledgerDrivers)} · ${d.custody.open} مستند عهدة مفتوح · عينية ${fmt(d.custody.inKind)}`,
+            strong: true,
+            href: "/hr/custody",
+          },
           { label: "إنذارات هذا الشهر", value: d.month.warnings, hint: `جزاءات ${fmt(d.month.penalties)} · حوافز ${fmt(d.month.incentives)}`, href: "/hr/discipline" },
         ]}
       />

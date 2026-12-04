@@ -10,6 +10,7 @@ import { todayRiyadh } from "@/lib/dates";
 import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
 import { rejectExpense, revertExpense } from "@/lib/purchases";
 import {
+  linkOrderPurchaseInvoice,
   addMaintenanceLines,
   approveBreakdownRequest,
   approveDriverMaintenance,
@@ -131,6 +132,7 @@ export async function saveOrderPanelAction(data: FormData): Promise<PanelResult>
         // الورشة الداخلية: القطع المشتراة من الصندوق أو ديناً على مورد آجل
         supplierId: provider === "external" || onCredit ? optNum(get("supplierId")) : null,
         supplierInvoiceNo: provider === "external" || onCredit ? get("supplierInvoiceNo") || null : null,
+        purchaseInvoiceId: provider === "external" || onCredit ? optNum(get("purchaseInvoiceId")) : null,
         cashAccountId: provider === "internal" && !onCredit ? optNum(get("cashAccountId")) : null,
         odometer: optNum(get("odometer")),
         breakdownRequestId: optNum(get("breakdownRequestId")),
@@ -183,7 +185,7 @@ export async function approveOrder(id: number, _: FormState, fd: FormData): Prom
   try {
     const entry = await approveMaintenanceOrder(db, id, { cashAccountId: optNum(fd.get("cashAccountId")), userId: user.id });
     refresh(id);
-    return { ok: `اعتُمد الأمر ورُحّل القيد ${entry.number}` };
+    return { ok: entry ? `اعتُمد الأمر ورُحّل القيد ${entry.number}` : "اعتُمد الأمر دون قيد جديد: تكلفته في فاتورة المورد المربوطة" };
   } catch (err) {
     return { error: errorMessage(err) };
   }
@@ -206,6 +208,19 @@ export async function revertOrder(id: number): Promise<FormState> {
     await revertMaintenanceOrder(db, id);
     refresh(id);
     return { ok: "أُرجع الأمر لمسودة وأُلغي قيده" };
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
+/** ربط مسودة الأمر بفاتورة مورد مرحّلة لنفس الورشة أو فكّه (قرار أحمد 2026-12-04). */
+export async function linkOrderInvoice(id: number, _: FormState, fd: FormData): Promise<FormState> {
+  await requirePermission("maintenance", "update");
+  try {
+    const invoiceId = optNum(fd.get("purchaseInvoiceId"));
+    await linkOrderPurchaseInvoice(db, id, invoiceId);
+    refresh(id);
+    return { ok: invoiceId ? "رُبط الأمر بفاتورة المورد؛ لن يقيد ديناً ثانياً للورشة عند الاعتماد" : "فُك ربط فاتورة المورد" };
   } catch (err) {
     return { error: errorMessage(err) };
   }

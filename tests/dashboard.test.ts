@@ -24,7 +24,11 @@ describe("فترات اللوحة الرئيسية", () => {
   });
   it("الفترة المخصصة تقارن بنفس عدد الأيام قبلها، وتصحح الترتيب والقيم الخاطئة", () => {
     expect(resolvePeriod({ p: "custom", from: "2026-10-11", to: "2026-10-20" }, "2026-10-20")).toMatchObject({ key: "custom", from: "2026-10-11", to: "2026-10-20", prevFrom: "2026-10-01", prevTo: "2026-10-10" });
-    expect(resolvePeriod({ p: "custom", from: "2026-10-20", to: "2026-10-11" }, "2026-10-20")).toMatchObject({ from: "2026-10-11", to: "2026-10-20" });
+    // «من» بعد «إلى»: لا تُقلب بصمت، بل تُرفض بتحذير ويُعرض الشهر الحالي
+    const rev = resolvePeriod({ p: "custom", from: "2026-10-20", to: "2026-10-11" }, "2026-10-20");
+    expect(rev).toMatchObject({ key: "month", from: "2026-10-01", to: "2026-10-20" });
+    expect("warning" in rev && rev.warning).toContain("بعد تاريخ «إلى»");
+    expect("warning" in resolvePeriod({ p: "custom", from: "2026-10-11", to: "2026-10-20" }, "2026-10-20")).toBe(false);
     expect(resolvePeriod({ p: "custom", from: "bad" }, "2026-10-20")).toMatchObject({ key: "month", from: "2026-10-01" });
     expect(resolvePeriod({}, "2026-10-20")).toMatchObject({ key: "month", label: "هذا الشهر" });
   });

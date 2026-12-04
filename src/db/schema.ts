@@ -1567,6 +1567,8 @@ export const maintenanceOrders = pgTable(
     // الورشة الخارجية (دائنة)، أو مورد القطع الآجل للورشة الداخلية، أو الصندوق الذي تُشترى منه القطع نقداً
     supplierId: ref("supplier_id").references(() => parties.id),
     supplierInvoiceNo: varchar("supplier_invoice_no", { length: 60 }),
+    // فاتورة مورد مرحّلة لنفس الورشة: تحمل الذمة والتكلفة، فلا يقيد الأمر ذمة ثانية (الترحيل 0053)
+    purchaseInvoiceId: ref("purchase_invoice_id").references((): AnyPgColumn => purchaseInvoices.id),
     cashAccountId: ref("cash_account_id").references(() => accounts.id),
     odometer: integer("odometer"),
     breakdownRequestId: ref("breakdown_request_id").references(() => breakdownRequests.id),
@@ -1588,6 +1590,7 @@ export const maintenanceOrders = pgTable(
     index("maintenance_orders_vehicle_idx").on(t.vehicleId, t.orderDate),
     uniqueIndex("maintenance_orders_request_uq").on(t.breakdownRequestId).where(sql`${t.breakdownRequestId} is not null`),
     uniqueIndex("maintenance_orders_supplier_no_uq").on(t.supplierId, t.supplierInvoiceNo).where(sql`${t.supplierInvoiceNo} is not null`),
+    uniqueIndex("maintenance_orders_purchase_invoice_uq").on(t.purchaseInvoiceId).where(sql`${t.purchaseInvoiceId} is not null`),
     check(
       "maintenance_orders_provider_refs",
       sql`${t.provider} = 'internal' or ${t.supplierId} is not null`,

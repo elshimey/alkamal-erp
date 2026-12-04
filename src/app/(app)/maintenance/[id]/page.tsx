@@ -13,7 +13,9 @@ import { LINE_KINDS, MAINTENANCE_PROVIDERS, MAINTENANCE_STATUS, MAINTENANCE_TYPE
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
 import { Badge, Card, Field, Input, PageHeader, Table, Td } from "@/components/ui";
-import { approveOrder, completeOrder, deleteOrder, removeLine, revertOrder, saveLines } from "../actions";
+import { approveOrder, completeOrder, deleteOrder, linkOrderInvoice, removeLine, revertOrder, saveLines } from "../actions";
+import { linkablePurchaseInvoices } from "@/lib/maintenance";
+import { FormCombo } from "@/components/form-combo";
 import { fmt, fmtDate } from "@/lib/format";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
@@ -33,6 +35,7 @@ export default async function MaintenanceOrderPage({ params }: { params: Promise
       plan: s.maintenancePlans.title,
       entry: s.journalEntries.number,
       typeLabel: s.lookupValues.label,
+      linkedInvoice: s.purchaseInvoices.number,
     })
     .from(s.maintenanceOrders)
     .innerJoin(s.vehicles, eq(s.vehicles.id, s.maintenanceOrders.vehicleId))
@@ -42,6 +45,7 @@ export default async function MaintenanceOrderPage({ params }: { params: Promise
     .leftJoin(s.maintenancePlans, eq(s.maintenancePlans.id, s.maintenanceOrders.planId))
     .leftJoin(s.journalEntries, eq(s.journalEntries.id, s.maintenanceOrders.journalEntryId))
     .leftJoin(s.lookupValues, eq(s.lookupValues.id, s.maintenanceOrders.typeClassId))
+    .leftJoin(s.purchaseInvoices, eq(s.purchaseInvoices.id, s.maintenanceOrders.purchaseInvoiceId))
     .where(eq(s.maintenanceOrders.id, id));
   if (!row) notFound();
   const { o } = row;
@@ -53,6 +57,7 @@ export default async function MaintenanceOrderPage({ params }: { params: Promise
   ]);
   const draft = o.status === "draft";
   const canEdit = draft && can(user.perms, "maintenance", "update");
+  const invoiceOptions = canEdit && o.supplierId ? await linkablePurchaseInvoices(db, o.purchaseInvoiceId) : [];
 
   return (
     <>
@@ -124,10 +129,18 @@ export default async function MaintenanceOrderPage({ params }: { params: Promise
             <dt>الإجمالي</dt>
             <dd className="ltr-nums">{fmt(o.total)}</dd>
           </div>
+          {row.linkedInvoice ? (
+            <div className="mt-2 text-xs text-gray-500" data-linked-invoice>
+              الذمة والتكلفة في فاتورة المورد{" "}
+              <Link href={`/go/${row.linkedInvoice}`} className="ltr-nums text-brand-700 underline">{row.linkedInvoice}</Link>
+              ؛ لا يقيد الأمر ديناً ثانياً للورشة{lines.some((l) => l.warehouseId) ? "، والقطع المصروفة من المستودع وحدها تُقيد عند الاعتماد" : ""}.
+            </div>
+          ) : (
           <div className="mt-2 text-xs text-gray-500">
             مدين حساب <span className="ltr-nums">{maintenanceAccountCode(o.type)}</span> على مركز تكلفة {row.plate}، دائن {row.supplier ?? row.cash ?? "الصندوق عند الاعتماد"}
             {lines.some((l) => l.warehouseId) && "، والقطع المصروفة من المستودع دائن المخزون 1110"}
           </div>
+          )}
         </dl>
       </div>
 
@@ -149,6 +162,21 @@ export default async function MaintenanceOrderPage({ params }: { params: Promise
               ]}
             />
             <p className="mt-2 text-xs text-gray-500">لصرف قطعة من المخزون اختر الصنف والمستودع واترك السعر؛ تُحمّل بمتوسط تكلفتها ولا تدخل في ذمة الورشة.</p>
+          </Card>
+        )}
+        {canEdit && o.supplierId && (
+          <Card title="فاتورة الورشة من «فواتير الموردين»">
+            <ActionForm action={linkOrderInvoice.bind(null, id)} resetOnSuccess={false} className="flex flex-wrap items-end gap-3">
+              <Field label="فاتورة مورد مرحّلة لنفس الورشة">
+                <div className="w-80">
+                <FormCombo name="purchaseInvoiceId" options={invoiceOptions} defaultValue={o.purchaseInvoiceId ? String(o.purchaseInvoiceId) : ""} placeholder="بلا ربط" />
+                </div>
+              </Field>
+              <SubmitButton variant="secondary">{o.purchaseInvoiceId ? "حفظ الربط" : "ربط"}</SubmitButton>
+            </ActionForm>
+            <p className="mt-2 text-xs text-gray-500">
+              إن سُجلت فاتورة الورشة في فواتير الموردين ورُحّلت، اربطها هنا فتبقى الذمة والتكلفة فيها ولا يقيد الأمر ديناً ثانياً. اترك الخانة فارغة واحفظ لفك الربط.
+            </p>
           </Card>
         )}
         {draft && can(user.perms, "maintenance", "approve") && (

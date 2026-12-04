@@ -24,7 +24,7 @@
 ```
 src/db/schema.ts            كل الجداول (Drizzle)
 src/db/tenant.ts, index.ts  اتصال القاعدة وفصل الشركات
-drizzle/                    الترحيلات 0001..0052 و meta/_journal.json
+drizzle/                    الترحيلات 0001..0053 و meta/_journal.json
 src/lib/                    منطق كل وحدة (خادم فقط)، ملف لكل وحدة تقريباً
 src/app/(app)/<شاشة>/       شاشات المكتب: page.tsx (خادم) + actions.ts (إجراءات الخادم) + *-panel.tsx (نوافذ)
 src/app/driver/             تطبيق السائق (جلسة منفصلة، 4 لغات، يعمل دون إنترنت)
