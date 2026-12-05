@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { fmtDate } from "@/lib/format";
 import { Badge } from "./ui";
+import { EmptyArt } from "./empty-art";
 
 type Tone = "gray" | "blue" | "amber" | "green" | "red";
 
@@ -38,7 +39,7 @@ export function DocCards({ children, empty }: { children: ReactNode; empty?: Rea
   const has = Array.isArray(children) ? children.length > 0 : !!children;
   return (
     <div data-doc-cards className="flex flex-col gap-2.5 md:hidden">
-      {has ? children : <p className="rounded-2xl bg-white px-4 py-10 text-center text-sm text-gray-500 shadow-sm">{empty}</p>}
+      {has ? children : <div className="rounded-2xl bg-white px-4 py-8 text-center text-sm text-gray-500 shadow-sm"><EmptyArt />{empty}</div>}
     </div>
   );
 }

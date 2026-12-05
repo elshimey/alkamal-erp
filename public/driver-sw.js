@@ -15,7 +15,8 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  if (url.pathname.startsWith("/_next/static/")) {
+  // صور المنصة الثابتة (صورة فئة المركبة، الصفحة الفارغة) تُحفظ أيضاً فتظهر دون إنترنت
+  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/images/")) {
     e.respondWith(
       caches.match(req).then(
         (hit) =>

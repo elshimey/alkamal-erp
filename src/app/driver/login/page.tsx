@@ -7,12 +7,12 @@ import { DRIVER_DICT, DRIVER_LANG_COOKIE, DRIVER_LANGS, isRtl, LANG_NAMES, type 
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { PasswordInput } from "@/components/password-input";
 import { BrandMark } from "@/components/logo";
-import { Truck } from "@/components/icons";
+import { HOME_BANNER_DEFAULT as LOGIN_PHOTO } from "@/lib/photos";
 import { chooseLanguage, driverLogin } from "./actions";
 import { lastCompanyCode } from "../../login/company-code";
 import { ClearDriverPages } from "../offline";
 
-export const viewport = { themeColor: "#1b2126" };
+export const viewport = { themeColor: "#0b4a46" };
 
 // صفحة دخول السائق: بلغته (عربي، أردو، هندي، إنجليزي)، وتفتح من رابط التطبيق مباشرة
 export default async function DriverLoginPage() {
@@ -27,18 +27,17 @@ export default async function DriverLoginPage() {
   return (
     <main dir={isRtl(lang) ? "rtl" : "ltr"} lang={lang} className="flex min-h-screen flex-col bg-concrete">
       <ClearDriverPages />
-      <header className="relative overflow-hidden bg-asphalt-900 px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-16 text-white">
-        <div className="absolute -top-24 -end-24 size-72 rounded-full bg-brand-600/15 blur-3xl" />
+      {/* الهوية «الشكل ج»: صورة شاحنة على الطريق تحت تدرّج أخضر بدل الأسفلت */}
+      <header
+        className="relative overflow-hidden bg-brand-700 bg-cover bg-center px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-20 text-white"
+        style={{ backgroundImage: `linear-gradient(to top, rgba(10,60,56,0.94) 0%, rgba(10,60,56,0.6) 55%, rgba(10,60,56,0.2) 100%), url(${LOGIN_PHOTO})` }}
+      >
         <div className="relative mx-auto flex max-w-md items-center gap-3">
           <BrandMark logo={brand.logo} size={44} />
           <div className="min-w-0 leading-tight">
             <div className="truncate font-display text-lg font-semibold">{brand.known ? brand.name : t.appName}</div>
-            {brand.known && <div className="text-xs text-white/55">{t.appName}</div>}
+            {brand.known && <div className="text-xs text-white/70">{t.appName}</div>}
           </div>
-        </div>
-        <div className="road-line-h road-moving-h absolute inset-x-0 bottom-5 opacity-60" />
-        <div className="drive-across absolute bottom-3">
-          <Truck className="truck-bump w-20" spinning />
         </div>
       </header>
 
@@ -94,7 +93,7 @@ export default async function DriverLoginPage() {
                 <button
                   type="submit"
                   aria-pressed={l === lang}
-                  className={`w-full rounded-xl px-2 py-2.5 text-sm font-medium transition ${l === lang ? "bg-asphalt-900 text-brand-300 shadow" : "bg-white text-gray-700 ring-1 ring-black/10 hover:ring-brand-600/50"}`}
+                  className={`w-full rounded-xl px-2 py-2.5 text-sm font-medium transition ${l === lang ? "bg-brand-600 text-white shadow" : "bg-white text-gray-700 ring-1 ring-black/10 hover:ring-brand-600/50"}`}
                 >
                   {LANG_NAMES[l]}
                 </button>

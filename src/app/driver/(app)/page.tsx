@@ -8,18 +8,32 @@ import { todayRiyadh } from "@/lib/dates";
 import { Icon } from "@/components/icons";
 import { isRtl } from "@/data/driver-i18n";
 import { Pill, Section, STATUS_TONE } from "../driver-ui";
+import { eq } from "drizzle-orm";
+import * as s from "@/db/schema";
+import { vehicleCategoryPhoto } from "@/lib/photos";
+import { EmptyArt } from "@/components/empty-art";
 
 export default async function DriverHome() {
   const { driver, t, lang } = await getDriverContext();
   const arrow = isRtl(lang) ? "←" : "→";
   if (!driver) return null;
   const today = todayRiyadh();
-  const [open, past, docs, requests] = await Promise.all([
+  const [open, past, docs, requests, vType] = await Promise.all([
     driverTrips(db, driver.id, { open: true }),
     driverTrips(db, driver.id, { open: false, limit: 10 }),
     driverDocuments(db, driver, today).then((d) => [...d.mine, ...d.vehicle, ...d.trailerDocs]),
     driverTripRequests(db, driver.id),
+    // صورة فئة مركبته على بطاقة الرحلة (الهوية «الشكل ج»)
+    driver.vehicle
+      ? db
+          .select({ type: s.vehicleTypes.nameAr, kind: s.vehicles.assetKind, cls: s.vehicles.assetClassId })
+          .from(s.vehicles)
+          .leftJoin(s.vehicleTypes, eq(s.vehicleTypes.id, s.vehicles.vehicleTypeId))
+          .where(eq(s.vehicles.id, driver.vehicle.id))
+          .then((r) => r[0])
+      : Promise.resolve(undefined),
   ]);
+  const tripPhoto = vehicleCategoryPhoto(vType?.type, vType?.kind === "trailer" || !!vType?.cls);
   const time = (at: Date) => at.toLocaleString("en-GB", { timeZone: "Asia/Riyadh", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   const expired = docs.filter((d) => d.state === "expired").length;
   const soon = docs.filter((d) => d.state === "soon").length;
@@ -44,7 +58,7 @@ export default async function DriverHome() {
       </Link>
 
       {driver.vehicle && (
-        <Link href="/driver/trips/new" className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-asphalt-900 p-4 text-base font-semibold text-brand-300 shadow-sm transition active:scale-[0.99]">
+        <Link href="/driver/trips/new" className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-brand-600 p-4 text-base font-semibold text-white shadow-sm transition active:scale-[0.99]">
           <span aria-hidden>🚚</span>
           {t.req.start}
         </Link>
@@ -79,29 +93,38 @@ export default async function DriverHome() {
       )}
 
       <Section title={t.activeTrips}>
-        {open.length === 0 && <p className="py-3 text-center text-sm text-gray-500">{t.noTrips}</p>}
+        {open.length === 0 && (
+          <div className="py-3 text-center text-sm text-gray-500">
+            <EmptyArt />
+            {t.noTrips}
+          </div>
+        )}
         <ul className="space-y-3">
           {open.map((w, i) => {
             const fresh = !w.driverAcceptedAt && !w.lastStage;
             const done = [!!w.driverAcceptedAt || !!w.lastStage, !!w.lastStage || w.deliverOnly, w.lastStage === "delivery"];
             return (
               <li key={w.id} className="stagger animate-rise" style={{ "--i": i } as React.CSSProperties}>
-                <Link href={`/driver/trips/${w.id}`} className={`block rounded-xl border p-3 transition hover:border-brand-600 active:bg-gray-50 ${fresh ? "border-2 border-brand-600 bg-brand-50" : "border-gray-200"}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="ltr-nums text-xs text-gray-500">{w.number}</span>
-                    {fresh ? <Pill tone="amber">{t.flow.newTrip}</Pill> : <Pill tone={STATUS_TONE[w.status]}>{t.status[w.status]}</Pill>}
-                  </div>
-                  <div className="mt-1.5 font-semibold text-asphalt-900">
-                    <bdi>{w.from}</bdi> <span className="text-brand-600">{arrow}</span> <bdi>{w.to}</bdi>
-                  </div>
-                  <div className="text-sm text-gray-500">{w.customer}</div>
-                  <div className="mt-3 flex gap-1">
-                    {(["accept", "loading", "delivery"] as const).map((st, k) => (
-                      <div key={st} className="flex-1">
-                        <div className={`h-1.5 rounded-full ${done[k] ? "bg-brand-600" : "bg-gray-200"}`} />
-                        <div className={`mt-1 text-center text-[10px] ${done[k] ? "text-asphalt-900" : "text-gray-400"}`}>{t.flow.steps[st]}</div>
-                      </div>
-                    ))}
+                <Link href={`/driver/trips/${w.id}`} className={`block overflow-hidden rounded-2xl border transition hover:border-brand-600 active:bg-gray-50 ${fresh ? "border-2 border-brand-600 bg-brand-50" : "border-gray-200"}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={tripPhoto} alt="" aria-hidden loading="lazy" decoding="async" className="h-28 w-full object-cover" />
+                  <div className="p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="ltr-nums text-xs text-gray-500">{w.number}</span>
+                      {fresh ? <Pill tone="amber">{t.flow.newTrip}</Pill> : <Pill tone={STATUS_TONE[w.status]}>{t.status[w.status]}</Pill>}
+                    </div>
+                    <div className="mt-1.5 font-semibold text-asphalt-900">
+                      <bdi>{w.from}</bdi> <span className="text-brand-600">{arrow}</span> <bdi>{w.to}</bdi>
+                    </div>
+                    <div className="text-sm text-gray-500">{w.customer}</div>
+                    <div className="mt-3 flex gap-1">
+                      {(["accept", "loading", "delivery"] as const).map((st, k) => (
+                        <div key={st} className="flex-1">
+                          <div className={`h-1.5 rounded-full ${done[k] ? "bg-brand-600" : "bg-gray-200"}`} />
+                          <div className={`mt-1 text-center text-[10px] ${done[k] ? "text-asphalt-900" : "text-gray-400"}`}>{t.flow.steps[st]}</div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </Link>
               </li>

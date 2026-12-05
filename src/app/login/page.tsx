@@ -4,7 +4,8 @@ import { getCurrentUser, lastSurfaceIsDriver } from "@/lib/auth";
 import { PasswordInput } from "@/components/password-input";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Field, Input } from "@/components/ui";
-import { BrandMark, Logo } from "@/components/logo";
+import { BrandMark } from "@/components/logo";
+import { HOME_BANNER_DEFAULT as LOGIN_PHOTO } from "@/lib/photos";
 import { getBrand } from "@/lib/brand";
 import { Truck } from "@/components/icons";
 import { login } from "./actions";
@@ -21,41 +22,34 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const brand = await getBrand(true);
   const code = await lastCompanyCode();
   return (
-    <main className="flex min-h-screen bg-concrete">
-      {/* لوحة الهوية: الطريق والشاحنة */}
-      <section className="relative hidden flex-1 flex-col justify-between overflow-hidden bg-asphalt-900 p-12 text-white lg:flex">
-        <div className="absolute -top-32 -start-32 size-[28rem] rounded-full bg-brand-600/10 blur-3xl" />
+    <main className="flex min-h-screen flex-col bg-concrete lg:flex-row">
+      {/* لوحة الهوية «الشكل ج»: صورة شاحنة على الطريق تحت تدرّج أخضر (وعلى الجوال أعلى الشاشة) */}
+      <section
+        className="relative flex min-h-56 flex-col justify-end overflow-hidden bg-brand-700 bg-cover bg-center p-6 text-white lg:min-h-0 lg:flex-1 lg:p-12"
+        style={{ backgroundImage: `linear-gradient(to top, rgba(10,60,56,0.95) 0%, rgba(10,60,56,0.7) 40%, rgba(10,60,56,0.3) 100%), url(${LOGIN_PHOTO})` }}
+      >
         <div className="animate-rise relative flex items-center gap-4">
           <BrandMark logo={brand.logo} size={52} />
-          <div>
-            <div className="font-display text-2xl font-semibold">{brand.name}</div>
-            {brand.known && <div className="text-sm text-white/50">نظام إدارة النقل والحسابات</div>}
+          <div className="min-w-0">
+            <div className="font-display text-2xl font-semibold lg:text-3xl">{brand.name}</div>
+            {brand.known && <div className="text-sm text-white/70">نظام إدارة النقل والحسابات</div>}
           </div>
         </div>
-        <div className="animate-rise stagger relative max-w-md" style={{ "--i": 2 } as React.CSSProperties}>
+        <div className="animate-rise stagger relative mt-6 hidden max-w-md lg:block" style={{ "--i": 2 } as React.CSSProperties}>
           <h1 className="text-4xl leading-snug font-semibold">
             كل رحلة، وكل ريال،
             <br />
             <span className="text-brand-300">في مكان واحد.</span>
           </h1>
-          <p className="mt-4 leading-relaxed text-white/55">
+          <p className="mt-4 leading-relaxed text-white/75">
             الأسطول والسائقون والعقود والشحنات والحسابات في نظام واحد، يربط كل مركبة بتكاليفها وإيراداتها.
           </p>
-        </div>
-        <div className="relative -mx-12 -mb-12 h-24 bg-asphalt-800">
-          <div className="road-line-h road-moving-h absolute inset-x-0 bottom-8 opacity-80" />
-          <div className="drive-across absolute bottom-6">
-            <Truck className="truck-bump w-28" spinning />
-          </div>
         </div>
       </section>
 
       {/* نموذج الدخول */}
-      <section className="flex w-full items-center justify-center p-6 lg:max-w-xl">
+      <section className="flex w-full flex-1 items-center justify-center p-6 lg:max-w-xl lg:flex-none">
         <div className="animate-page-in w-full max-w-sm">
-          <div className="mb-8 lg:hidden">
-            <Logo name={brand.name} logo={brand.logo} />
-          </div>
           <h2 className="text-2xl font-semibold text-brand-900">تسجيل الدخول</h2>
           <p className="mt-1 mb-5 text-sm text-gray-500">أدخل رمز شركتك واسم الدخول وكلمة المرور، والبرنامج يعرف وحده هل أنت سائق أو موظف مكتب.</p>
           <Link

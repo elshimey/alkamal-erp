@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = { themeColor: "#1b2126", width: "device-width", initialScale: 1, viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#e9f0ee", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
 export default function DriverRootLayout({ children }: { children: React.ReactNode }) {
   return children;
