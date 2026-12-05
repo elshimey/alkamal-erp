@@ -13,6 +13,7 @@ import type { PanelResult } from "@/components/record-panel";
 import { eq } from "drizzle-orm";
 import * as s from "@/db/schema";
 import { saveOwnerDocumentFields } from "@/lib/documents";
+import { savePhotoFromForm } from "@/lib/photos";
 import { loadRecord, parseForm, RECORDS } from "@/lib/records";
 
 const LANGS = ["ar", "ur", "hi", "en"] as const;
@@ -169,6 +170,7 @@ export async function saveDriverAction(id: number | null, data: FormData): Promi
       const numbers = await saveOwnerDocumentFields(tx, { kind: "driver", id: driverId! }, data, user.id);
       const sync = Object.fromEntries(Object.entries(DOC_NUMBER_FIELDS).flatMap(([code, field]) => (numbers.has(code) ? [[field, numbers.get(code)]] : [])));
       if (Object.keys(sync).length) await tx.update(s.drivers).set(sync).where(eq(s.drivers.id, driverId!));
+      await savePhotoFromForm(tx, { entity: "drivers", entityId: driverId!, data, userId: user.id });
       if (login || password) await createDriverLogin(tx, { driverId: driverId!, login, password });
       return driverId!;
     });

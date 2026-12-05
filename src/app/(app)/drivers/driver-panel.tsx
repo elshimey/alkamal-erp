@@ -11,6 +11,8 @@ import { OwnerDocsFields } from "@/components/owner-docs-fields";
 import { PanelField, PanelSection } from "@/components/panel-ui";
 import { PanelLink, RecordPanel } from "@/components/record-panel";
 import { Input } from "@/components/ui";
+import { PhotoInput } from "@/components/photo-input";
+import { entityPhotos } from "@/lib/photos";
 import { saveDriverAction } from "./actions";
 
 const BASIC = ["nameAr", "mobile", "nationality", "appLanguage"];
@@ -23,9 +25,10 @@ export async function DriverPanel({ id, embed, initial, canLogin }: { id: number
   const def = RECORDS.drivers;
   const row = id ? await loadRecord("drivers", id) : null;
   if (id && !row) notFound();
-  const [docs, user] = await Promise.all([
+  const [docs, user, photos] = await Promise.all([
     ownerDocumentFields(db, "driver", id, todayRiyadh()),
     row?.userId ? db.select({ login: s.users.login }).from(s.users).where(eq(s.users.id, row.userId as number)).then((r) => r[0]) : null,
+    id ? entityPhotos(db, "drivers", [id]) : Promise.resolve(new Map<number, string>()),
   ]);
   const field = (key: string) => def.fields.find((x) => x.key === key)!;
   const value = (key: string) => (row ? row[key] : key === "nameAr" ? initial : key === "appLanguage" ? "ar" : key === "commissionClass" ? "domestic" : undefined);
@@ -53,6 +56,9 @@ export async function DriverPanel({ id, embed, initial, canLogin }: { id: number
           <Input name="birthDate" type="date" defaultValue={str(row?.birthDate)} className="w-full" />
         </PanelField>
         {id && <FieldInput f={field("status")} value={value("status")} row />}
+      </PanelSection>
+      <PanelSection title="صورة السائق" optional hint="تظهر في القوائم والتقارير، ودونها يظهر أول حرف من اسمه">
+        <PhotoInput current={id ? photos.get(id) : null} initials={str(row?.nameAr).trim()[0] ?? ""} maxSide={800} />
       </PanelSection>
       <PanelSection title="الوثائق" optional open hint="الإقامة والرخصة والبطاقة المهنية وغيرها">
         <OwnerDocsFields groups={[{ types: docs.map((d) => ({ ...d, knownNumber: KNOWN[d.code] ? str(row?.[KNOWN[d.code]]) || null : null })) }]} />

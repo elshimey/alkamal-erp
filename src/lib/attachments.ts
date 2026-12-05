@@ -15,6 +15,9 @@ export const ATTACHMENT_KINDS = {
   // فاتورة الطرف الأول في رحلة بدأها السائق: داخلية للمكتب لا يراها العميل (قرار أحمد 2026-11-18)
   first_party_invoice: "فاتورة الطرف الأول",
   supplier_invoice: "صورة فاتورة المورد",
+  // الهوية «الشكل ج» المرحلة 3 (قرار أحمد 2026-12-05): صورة المركبة أو السائق، وشريط الرئيسية للشركة
+  photo: "صورة",
+  banner: "صورة شريط الرئيسية",
   other: "صورة",
 } as const;
 export type AttachmentKind = keyof typeof ATTACHMENT_KINDS;

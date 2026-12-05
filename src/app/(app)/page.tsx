@@ -19,12 +19,11 @@ import { DateInput } from "@/components/date-input";
 import { PeriodRangeForm } from "@/components/period-range-form";
 import { currentSchema } from "@/db/tenant";
 import { AccessRequests } from "./users/access-requests";
+import { entityPhotos, HOME_BANNER_DEFAULT } from "@/lib/photos";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
 import { cashDrills, incomeFormulas, incomeStatementDrills, marginFormula, periodSource, type Src } from "@/lib/drill-formulas";
 
-// صورة شريط الرئيسية (Pexels، استخدام تجاري مجاني). الرفع الاختياري لصورة الشركة في المرحلة 3 من الهوية.
-const HOME_PHOTO = "/images/home-hero.webp";
 
 const money = (v: number) => Math.round(v).toLocaleString("en");
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
@@ -151,6 +150,8 @@ export default async function Dashboard({
   const incomeHref = `/reports/income?from=${period.from}&to=${period.to}`;
   const fx = cur && canReports ? incomeFormulas({ revenue: cur.revenue, cost: cur.directCost, admin: cur.admin }, { from: period.from, to: period.to, period: per, fmt: money, reportHref: incomeHref }) : null;
   const balHref = (title: string, codes: string[], sign: 1 | -1, expected: number) => (canReports ? sourceHref({ title, to: today, codes, mode: "bal", sign, expected }) : undefined);
+  // صورة الشركة المرفوعة من «بيانات المنشأة»، وإلا صورة البرنامج (Pexels، استخدام تجاري مجاني)
+  const homePhoto = (await entityPhotos(db, "company_profile", [1], "banner")).get(1) ?? HOME_BANNER_DEFAULT;
   const monthEnd = (ym: string) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5)), 0)).toISOString().slice(0, 10);
 
   return (
@@ -159,7 +160,7 @@ export default async function Dashboard({
       {/* لوحة القيادة: طريق تعبره شاحنة */}
       <section
         className="relative z-10 mb-4 rounded-2xl bg-brand-700 bg-cover bg-center px-5 pt-6 pb-16 text-white shadow-lg [print-color-adjust:exact] sm:px-7 sm:pt-7"
-        style={{ backgroundImage: `linear-gradient(to left, rgba(10,60,56,0.94) 0%, rgba(10,60,56,0.8) 45%, rgba(10,60,56,0.25) 85%), url(${HOME_PHOTO})` }}
+        style={{ backgroundImage: `linear-gradient(to left, rgba(10,60,56,0.94) 0%, rgba(10,60,56,0.8) 45%, rgba(10,60,56,0.25) 85%), url(${homePhoto})` }}
       >
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>

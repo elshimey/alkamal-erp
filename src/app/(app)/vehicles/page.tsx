@@ -13,6 +13,8 @@ import { EdgeCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
 import { ListActions } from "@/components/list-actions";
 import { DocCards, Plate, sheetBtn, sheetPrimary } from "@/components/doc-card";
 import { Facts, RecordCardFace, TapCard } from "@/components/list-card";
+import { entityPhotos, vehicleCategoryPhoto } from "@/lib/photos";
+import { VehiclePhoto } from "@/components/vehicle-photo";
 import { VehiclePanel } from "./vehicle-panel";
 
 const STATUS = {
@@ -45,6 +47,8 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
     customLabels(db),
   ]);
   const custom = (id: number | null) => (id ? labels.get(id) : undefined);
+  const photos = await entityPhotos(db, "vehicles", allRows.map(({ v }) => v.id));
+  const photoOf = (v: (typeof allRows)[number]["v"], typeName: string | null) => photos.get(v.id) ?? vehicleCategoryPhoto(typeName, v.assetKind === "trailer" || !!v.assetClassId);
   const isTrailer = (v: (typeof allRows)[number]["v"]) => v.assetKind === "trailer" || !!v.assetClassId;
   const byKind = allRows.filter(({ v }) => !sp.kind || (sp.kind === "trailer") === isTrailer(v));
   const rows = byKind.filter(({ v }) => !sp.status || v.status === sp.status);
@@ -105,8 +109,8 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
               key={v.id}
               tone={status.tone}
               label={`المركبة ${v.plate}`}
-              face={<RecordCardFace avatar={trailer ? "▭" : "🚛"} name={v.plate} sub={sub} status={status} facts={facts} />}
-              header={<RecordCardFace avatar={trailer ? "▭" : "🚛"} name={v.plate} sub={sub} status={status} />}
+              face={<RecordCardFace avatar={<VehiclePhoto src={photoOf(v, typeName)} />} name={v.plate} sub={sub} status={status} facts={facts} />}
+              header={<RecordCardFace avatar={<VehiclePhoto src={photoOf(v, typeName)} />} name={v.plate} sub={sub} status={status} />}
               details={<Facts items={[...facts, ["حساب الأصل", accCode ? `${accCode} ${accName}` : "غير مربوطة"], ["مركز التكلفة", ccCode]]} />}
               footer={
                 <>
@@ -126,13 +130,16 @@ export default async function VehiclesPage({ searchParams }: { searchParams: Pro
       </DocCards>
       {(
       <div className="max-md:hidden">
-      <Table head={["اللوحة", "الفئة والطراز", "العداد", "الملكية", "الحالة", "حساب الأصل", "", ""]}>
-        {rows.length === 0 && <EmptyRow cols={8}>{allRows.length ? "لا توجد مركبات بهذه الشروط" : "لا توجد مركبات بعد"}</EmptyRow>}
+      <Table head={["", "اللوحة", "الفئة والطراز", "العداد", "الملكية", "الحالة", "حساب الأصل", "", ""]}>
+        {rows.length === 0 && <EmptyRow cols={9}>{allRows.length ? "لا توجد مركبات بهذه الشروط" : "لا توجد مركبات بعد"}</EmptyRow>}
         {rows.map(({ v, typeName, ccCode, accCode, accName }) => {
           const trailer = isTrailer(v);
           const edit = `/vehicles?edit=${v.id}`;
           const row = (
             <>
+              <Td className="w-20 py-2 pe-0">
+                <VehiclePhoto src={photoOf(v, typeName)} size="row" />
+              </Td>
               <Td className="whitespace-nowrap">
                 {canEdit ? (
                   <Link href={edit} scroll={false} prefetch={false} className="hover:opacity-80">

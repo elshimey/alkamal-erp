@@ -7,7 +7,7 @@ import { isDriverOnly } from "@/lib/driver-app";
 import { driverCanSeeDocument } from "@/lib/driver-docs";
 import { can, type Entity } from "@/lib/permissions";
 
-const ENTITY_PERM: Record<string, Entity> = { waybills: "waybills", expenses: "expenses", fleet_documents: "fleet_documents", document_submissions: "fleet_documents", traffic_violations: "violations", breakdown_requests: "maintenance", driver_trip_requests: "waybills", purchase_invoices: "purchase_invoices" };
+const ENTITY_PERM: Record<string, Entity> = { waybills: "waybills", expenses: "expenses", fleet_documents: "fleet_documents", document_submissions: "fleet_documents", traffic_violations: "violations", breakdown_requests: "maintenance", driver_trip_requests: "waybills", purchase_invoices: "purchase_invoices", vehicles: "vehicles", drivers: "drivers" };
 
 /** عرض صورة مرفقة: للمكتب حسب الصلاحية، وللسائق صور رحلاته ومصروفاته ووثائقه ووثائق مركبته ومقطورته فقط. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +23,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     else allowed = file.createdBy === user.id;
   } else {
     const perm = ENTITY_PERM[file.entity];
-    allowed = perm ? can(user.perms, perm, "view") : user.perms.isAdmin;
+    // شريط الرئيسية يراه كل مستخدمي المكتب؛ صورة المركبة أو السائق تظهر في التقارير لمن يراها أيضاً
+    if (file.entity === "company_profile" && file.kind === "banner") allowed = true;
+    else if (file.kind === "photo" && (file.entity === "vehicles" || file.entity === "drivers")) allowed = can(user.perms, perm!, "view") || can(user.perms, "financial_reports", "view");
+    else allowed = perm ? can(user.perms, perm, "view") : user.perms.isAdmin;
   }
   if (!allowed) return new Response("Forbidden", { status: 403 });
   // ?download=1: «تنزيل» يحفظ الملف في الجوال بدل فتحه

@@ -6,11 +6,14 @@ import { getCompany, invoiceReadiness } from "@/lib/company";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Card, Field, Input, PageHeader } from "@/components/ui";
 import { LogoInput } from "./logo-input";
+import { PhotoInput } from "@/components/photo-input";
+import { entityPhotos, HOME_BANNER_DEFAULT } from "@/lib/photos";
 import { saveCompanyAction } from "./actions";
 
 export default async function CompanyPage() {
   const user = await requirePermission("settings", "view");
   const c = await getCompany(db);
+  const banner = (await entityPhotos(db, "company_profile", [1], "banner")).get(1) ?? null;
   const ready = invoiceReadiness(c);
   const edit = can(user.perms, "settings", "update");
   const v = (x: string | null) => x ?? "";
@@ -57,6 +60,9 @@ export default async function CompanyPage() {
           <Card title="الهوية">
             <div className="flex flex-col gap-4">
               <LogoInput initial={c.logo} />
+              <Field label="صورة شريط الرئيسية" hint="صورة أسطولكم أعلى لوحة القيادة لكل المستخدمين، ودونها صورة البرنامج. الأفضل صورة عريضة">
+                <PhotoInput name="banner" current={banner} fallback={HOME_BANNER_DEFAULT} wide maxSide={1600} />
+              </Field>
               <Field label="اسم المنشأة بالعربي *">
                 <Input name="nameAr" defaultValue={c.nameAr} required />
               </Field>

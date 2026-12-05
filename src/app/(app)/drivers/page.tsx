@@ -3,6 +3,7 @@ import { AddModeBar, ListActions } from "@/components/list-actions";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
+import { entityPhotos } from "@/lib/photos";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -52,6 +53,12 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
     .leftJoin(s.users, eq(s.users.id, s.drivers.userId))
     .orderBy(asc(s.employees.nameAr));
   const rows = allRows.filter(({ d }) => !sp.status || d.status === sp.status);
+  const photos = await entityPhotos(db, "drivers", allRows.map(({ d }) => d.id));
+  const avatar = (id: number, name: string) => {
+    const src = photos.get(id);
+    // eslint-disable-next-line @next/next/no-img-element -- صورة السائق المرفوعة
+    return src ? <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" /> : name.slice(0, 1);
+  };
 
   return (
     <>
@@ -143,8 +150,8 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
               key={d.id}
               tone={STATUS[d.status].tone}
               label={`السائق ${name}`}
-              face={<RecordCardFace avatar={name.slice(0, 1)} name={name} sub={[d.mobile, d.nationality].filter(Boolean).join(" · ")} status={STATUS[d.status]} facts={facts} />}
-              header={<RecordCardFace avatar={name.slice(0, 1)} name={name} sub={[d.mobile, d.nationality].filter(Boolean).join(" · ")} status={STATUS[d.status]} />}
+              face={<RecordCardFace avatar={avatar(d.id, name)} name={name} sub={[d.mobile, d.nationality].filter(Boolean).join(" · ")} status={STATUS[d.status]} facts={facts} />}
+              header={<RecordCardFace avatar={avatar(d.id, name)} name={name} sub={[d.mobile, d.nationality].filter(Boolean).join(" · ")} status={STATUS[d.status]} />}
               details={<Facts items={[...facts, ["حساب العهدة", <span key="c" className="ltr-nums">{custodyCode}</span>]]} />}
               footer={
                 <>
@@ -171,6 +178,9 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
         {rows.map(({ d, name, custodyCode, plate, login }) => (
           <ClickRow key={d.id} href={canEdit ? `/drivers?edit=${d.id}` : `/drivers/${d.id}`} className="transition hover:bg-brand-50/40">
             <Td>
+              <span className="flex items-center gap-2.5">
+              <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-brand-50 font-display text-sm font-semibold text-brand-700 print:hidden">{avatar(d.id, name)}</span>
+              <span className="min-w-0">
               <Link href={canEdit ? `/drivers?edit=${d.id}` : `/drivers/${d.id}`} scroll={false} prefetch={false} className="font-medium text-brand-700 hover:underline">
                 {name}
               </Link>
@@ -178,6 +188,8 @@ export default async function DriversPage({ searchParams }: { searchParams: Prom
                 <span className="ltr-nums">{d.mobile ?? "—"}</span>
                 {d.nationality && ` · ${d.nationality}`}
               </Sub>
+              </span>
+              </span>
             </Td>
             <Td>
               {LANG[d.appLanguage]}
