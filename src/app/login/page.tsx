@@ -36,7 +36,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           <h1 className="text-4xl leading-snug font-semibold">
             كل رحلة، وكل ريال،
             <br />
-            <span className="text-brand-500">في مكان واحد.</span>
+            <span className="text-brand-300">في مكان واحد.</span>
           </h1>
           <p className="mt-4 leading-relaxed text-white/55">
             الأسطول والسائقون والعقود والشحنات والحسابات في نظام واحد، يربط كل مركبة بتكاليفها وإيراداتها.
@@ -64,7 +64,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           >
             <Truck className="w-11 shrink-0" />
             <span className="min-w-0 flex-1 leading-tight">
-              <span className="block font-display font-semibold text-brand-500">أنا سائق</span>
+              <span className="block font-display font-semibold text-brand-300">أنا سائق</span>
               <span className="text-xs text-white/70">صفحة السائق بلغتك: العربية، اردو، हिन्दी، English</span>
             </span>
             <span aria-hidden className="text-lg text-white/60">‹</span>
@@ -75,7 +75,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
                 <Truck className="w-12" spinning />
               </span>
               <span>
-                <span className="block font-display font-semibold text-brand-500">{farewell.title} 👋</span>
+                <span className="block font-display font-semibold text-brand-300">{farewell.title} 👋</span>
                 <span className="text-sm text-white/75">{farewell.text}</span>
               </span>
             </div>

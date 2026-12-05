@@ -166,7 +166,7 @@ export function TruckRoad() {
         <div className="road-line-h absolute inset-x-0 top-1/2 -translate-y-1/2 opacity-50" />
         <span
           dir="rtl"
-          className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-asphalt-900 px-3 py-0.5 text-[11px] whitespace-nowrap ring-1 ${driving ? "text-brand-500 ring-brand-600/40" : "text-white/45 ring-white/10"}`}
+          className={`pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-asphalt-900 px-3 py-0.5 text-[11px] whitespace-nowrap ring-1 ${driving ? "text-brand-300 ring-brand-600/40" : "text-white/45 ring-white/10"}`}
         >
           {driving ? "الأسهم للقيادة · المسافة للفرامل · Esc للخروج" : "اضغط على الطريق لتقود الشاحنة"}
         </span>

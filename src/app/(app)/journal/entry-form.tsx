@@ -105,7 +105,7 @@ export function EntryForm({ accounts, centers, parties, initial, entryId, canPos
 
   return (
     <div className="mx-auto max-w-6xl">
-      <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f7f7f5)]/95 px-1 py-3 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f5f7f7)]/95 px-1 py-3 backdrop-blur">
         <h1 className="font-display text-2xl font-semibold text-brand-900">{entryId ? "تعديل قيد يومية" : "قيد يومية جديد"}</h1>
         <div className="ms-auto flex items-center gap-2">
           <button type="button" onClick={() => router.back()} className="rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-gray-100">
@@ -115,7 +115,7 @@ export function EntryForm({ accounts, centers, parties, initial, entryId, canPos
             حفظ مسودة
           </button>
           {canPost && (
-            <button type="button" disabled={!ok || saving} onClick={() => submit(true)} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-50">
+            <button type="button" disabled={!ok || saving} onClick={() => submit(true)} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-50">
               {saving ? <Truck className="w-7" spinning /> : <Icon name="check" className="size-4" />}
               حفظ وترحيل
             </button>

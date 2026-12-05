@@ -130,7 +130,7 @@ export default async function AssignmentsPage({ searchParams }: { searchParams: 
   );
 
   const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
-  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500";
   const docHeader = openDoc && (
     <>
       <span className="ltr-nums font-display text-lg font-semibold text-brand-900">{openDoc.h.number}</span>

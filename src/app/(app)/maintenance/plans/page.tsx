@@ -113,7 +113,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
   const dueText = (p: P) => [p.due && fmtDate(p.due), p.dueKm != null && `عند ${km(p.dueKm)}`].filter(Boolean).join(" · ");
   const orderHref = (p: P) => `/maintenance?new=1&vehicle=${p.vehicleId}&plan=${p.id}&type=${encodeURIComponent(joinCustom(p.type, p.typeClassId))}`;
   const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
-  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500";
   const planHeader = openPlan && (
     <>
       <div className="flex flex-wrap items-center gap-2">

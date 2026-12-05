@@ -65,7 +65,7 @@ export function DocsView({
                 setTab(k);
                 setShowUpload(false);
               }}
-              className={`relative rounded-xl border py-3 text-[15px] font-semibold transition ${tab === k ? "border-asphalt-900 bg-asphalt-900 text-brand-500" : "border-gray-300 bg-white text-gray-700"}`}
+              className={`relative rounded-xl border py-3 text-[15px] font-semibold transition ${tab === k ? "border-asphalt-900 bg-asphalt-900 text-brand-300" : "border-gray-300 bg-white text-gray-700"}`}
             >
               {l}
               {d && <span aria-hidden className={`absolute end-2 top-1.5 size-2.5 rounded-full ring-2 ring-white ${d}`} />}
@@ -90,7 +90,7 @@ export function DocsView({
           {g.rows.map((r) => {
             const body = (
               <>
-                <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${r.fileId == null ? "bg-gray-100 text-gray-400" : r.isPdf ? "bg-red-700 text-white" : "bg-gradient-to-br from-[#e8e1cf] to-[#b9ad92]"}`}>
+                <span className={`flex size-10 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold ${r.fileId == null ? "bg-gray-100 text-gray-400" : r.isPdf ? "bg-red-700 text-white" : "bg-gradient-to-br from-[#dbe5e2] to-[#98aba6]"}`}>
                   {r.fileId == null ? "—" : r.isPdf ? "PDF" : ""}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -165,7 +165,7 @@ export function DocsView({
           </div>
           {!open.isPdf && <p className="mb-2 text-center text-xs text-white/55">{t.zoomHint}</p>}
           <div className="px-4 pb-4">
-            <a href={`/driver/files/${open.fileId}?download=1`} download className="block w-full rounded-xl bg-brand-600 py-3 text-center text-base font-semibold text-asphalt-900">
+            <a href={`/driver/files/${open.fileId}?download=1`} download className="block w-full rounded-xl bg-brand-600 py-3 text-center text-base font-semibold text-white">
               {t.download}
             </a>
           </div>

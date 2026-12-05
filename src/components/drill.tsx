@@ -103,7 +103,7 @@ export function FormulaDrill({ formula, children, className = "", card = false }
               </button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
-              <div className="rounded-xl bg-[#f6f3ea] px-3">
+              <div className="rounded-xl bg-[#f1f5f4] px-3">
                 {cur.rows.map((r, i) => {
                   const body = (
                     <>
@@ -145,9 +145,9 @@ export function FormulaDrill({ formula, children, className = "", card = false }
               </div>
               <p className="mt-3 text-xs leading-relaxed text-gray-500">انقر أي سطر لتفتح القيود التي حُسب منها. السطر المحسوب يفتح معادلته هو.</p>
             </div>
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-100 bg-[#faf9f5] px-5 py-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-100 bg-[#f7faf9] px-5 py-3">
               {cur.allHref && (
-                <Link href={cur.allHref} prefetch={false} onClick={() => setStack([])} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-asphalt-900 hover:bg-brand-600">
+                <Link href={cur.allHref} prefetch={false} onClick={() => setStack([])} className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-600">
                   كل القيود معاً
                 </Link>
               )}

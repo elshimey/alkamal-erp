@@ -58,7 +58,7 @@ export default async function NotesPage({ params, searchParams }: { params: Prom
   const canPost = can(user.perms, cfg.entity, "approve");
   const empty = f.q || f.status || f.from ? "لا توجد إشعارات بهذه الشروط" : "لا توجد إشعارات بعد";
   const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
-  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+  const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500";
   const docHeader = openDoc && (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -111,7 +111,7 @@ export default async function NotesPage({ params, searchParams }: { params: Prom
         {canCreate && (
           <div className="flex flex-wrap gap-2">
             {cfg.kinds.map((k, i) => (
-              <Link key={k} href={`${base}/new?kind=${k}`} className={i === 0 ? "rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500" : btn}>
+              <Link key={k} href={`${base}/new?kind=${k}`} className={i === 0 ? "rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500" : btn}>
                 + {NOTE_KINDS[k].label}
               </Link>
             ))}

@@ -88,7 +88,7 @@ export default async function SettingsPage() {
                 const warn = i.href === "/settings/company" && ready.missing.length > 0;
                 const body = (
                   <>
-                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${i.href ? "bg-brand-50 text-brand-700 group-hover:bg-brand-600 group-hover:text-brand-900" : "bg-gray-100 text-gray-400"} transition-colors`}>
+                    <span className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${i.href ? "bg-brand-50 text-brand-700 group-hover:bg-brand-600 group-hover:text-white" : "bg-gray-100 text-gray-400"} transition-colors`}>
                       <Icon name={i.icon} className="size-5" />
                     </span>
                     <span className="min-w-0">

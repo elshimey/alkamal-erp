@@ -16,7 +16,7 @@ export function NewReceiptMenu() {
   }, [open]);
   return (
     <div ref={ref} className="relative flex">
-      <Link href="/receipts/new" className="rounded-s-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500">
+      <Link href="/receipts/new" className="rounded-s-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">
         تسجيل دفعة فواتير
       </Link>
       <button
@@ -24,7 +24,7 @@ export function NewReceiptMenu() {
         aria-label="أنواع أخرى"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="rounded-e-lg border-s border-brand-900/15 bg-brand-600 px-2 text-brand-900 shadow-sm transition hover:bg-brand-500"
+        className="rounded-e-lg border-s border-brand-900/15 bg-brand-600 px-2 text-white shadow-sm transition hover:bg-brand-500"
       >
         <svg viewBox="0 0 24 24" className={`size-4 transition ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth={2}>
           <path d="m6 9 6 6 6-6" />

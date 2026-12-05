@@ -17,7 +17,7 @@ export function TabBar({ tabs }: { tabs: { href: string; label: string; icon: Ic
             <li key={tab.href}>
               <Link
                 href={tab.href}
-                className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition ${on ? "text-brand-500" : "text-white/55 hover:text-white"}`}
+                className={`flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition ${on ? "text-brand-300" : "text-white/55 hover:text-white"}`}
               >
                 <span className={`flex h-7 w-12 items-center justify-center rounded-full transition ${on ? "bg-brand-600/20" : ""}`}>
                   <Icon name={tab.icon} className="size-5" />

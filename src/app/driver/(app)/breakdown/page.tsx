@@ -47,7 +47,7 @@ export default async function DriverBreakdown() {
                   <label key={p} className="cursor-pointer">
                     <input type="radio" name="priority" value={p} defaultChecked={p === "normal"} className="peer sr-only" />
                     <span
-                      className={`block rounded-xl border border-gray-300 py-2.5 text-center text-sm font-medium ${p === "urgent" ? "peer-checked:border-red-600 peer-checked:bg-red-600 peer-checked:text-white" : "peer-checked:border-asphalt-900 peer-checked:bg-asphalt-900 peer-checked:text-brand-500"}`}
+                      className={`block rounded-xl border border-gray-300 py-2.5 text-center text-sm font-medium ${p === "urgent" ? "peer-checked:border-red-600 peer-checked:bg-red-600 peer-checked:text-white" : "peer-checked:border-asphalt-900 peer-checked:bg-asphalt-900 peer-checked:text-brand-300"}`}
                     >
                       {t.priorities[p]}
                     </span>

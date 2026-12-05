@@ -6,7 +6,7 @@ export type Tone = "gray" | "blue" | "amber" | "green" | "red";
 export const STRIPE: Record<Tone, string> = {
   gray: "before:bg-st-neutral-dot",
   blue: "before:bg-st-info-dot",
-  amber: "before:bg-st-warn-dot",
+  amber: "before:bg-asphalt-700",
   green: "before:bg-st-ok-dot",
   red: "before:bg-st-bad-dot",
 };

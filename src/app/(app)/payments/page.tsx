@@ -366,7 +366,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           footer={
             <>
               {editable(openRow.p) && (
-                <Link href={href({ edit: String(openRow.p.id), open: undefined })} scroll={false} className={`${drawerBtn} !border-brand-600 !bg-brand-500 font-semibold !text-brand-900`}>
+                <Link href={href({ edit: String(openRow.p.id), open: undefined })} scroll={false} className={`${drawerBtn} !border-brand-600 !bg-brand-500 font-semibold !text-white`}>
                   تعديل
                 </Link>
               )}

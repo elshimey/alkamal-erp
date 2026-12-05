@@ -285,7 +285,7 @@ function Tab({ href, active, label, count }: { href: string; active: boolean; la
   return (
     <Link
       href={href}
-      className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 transition ${active ? "bg-asphalt-900 font-semibold text-brand-500" : "bg-white text-gray-600 shadow-sm hover:bg-brand-50"}`}
+      className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 transition ${active ? "bg-asphalt-900 font-semibold text-brand-300" : "bg-white text-gray-600 shadow-sm hover:bg-brand-50"}`}
     >
       {label}
       {!!count && <span className="ltr-nums rounded-full bg-red-100 px-1.5 text-xs text-red-700">{count}</span>}

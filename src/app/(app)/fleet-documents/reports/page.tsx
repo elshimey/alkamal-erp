@@ -60,7 +60,7 @@ export default async function DocumentReportsPage({ searchParams }: { searchPara
           <Link
             key={r}
             href={`?r=${r}${kind ? `&kind=${kind}` : ""}`}
-            className={`rounded-full px-3.5 py-1.5 transition ${report === r ? "bg-asphalt-900 font-semibold text-brand-500" : "bg-white text-gray-600 shadow-sm hover:bg-brand-50"}`}
+            className={`rounded-full px-3.5 py-1.5 transition ${report === r ? "bg-asphalt-900 font-semibold text-brand-300" : "bg-white text-gray-600 shadow-sm hover:bg-brand-50"}`}
           >
             {REPORTS[r]}
           </Link>
@@ -92,7 +92,7 @@ export default async function DocumentReportsPage({ searchParams }: { searchPara
             </label>
           </>
         )}
-        <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-500">عرض</button>
+        <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-500">عرض</button>
         {report === "expiring" &&
           [7, 30, 60, 90].map((d) => (
             <Link key={d} href={qs({ from: today, to: addDays(today, d) })} className="rounded-full bg-gray-100 px-3 py-1 text-xs text-gray-600 hover:bg-gray-200">

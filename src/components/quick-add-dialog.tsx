@@ -65,7 +65,7 @@ function PanelFrame({ base, initial, onClose, onDone }: DialogProps & { base: st
   }, [onClose, onDone]);
   return createPortal(
     <div className="fixed inset-0 z-[80] bg-asphalt-900/40" onKeyDown={(e) => e.stopPropagation()} onPaste={(e) => e.stopPropagation()}>
-      <iframe title="إضافة" src={`${base}?new=1&embed=1${initial ? `&q=${encodeURIComponent(initial)}` : ""}`} className="size-full border-0 bg-[#f7f6f3]" />
+      <iframe title="إضافة" src={`${base}?new=1&embed=1${initial ? `&q=${encodeURIComponent(initial)}` : ""}`} className="size-full border-0 bg-[#f4f7f6]" />
     </div>,
     document.body,
   );
@@ -272,7 +272,7 @@ function QuickAddForm({ kind, scope, initial, onClose, onDone }: DialogProps) {
           {form && (
             <button
               disabled={saving}
-              className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-500 disabled:opacity-60"
+              className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white hover:bg-brand-500 disabled:opacity-60"
             >
               {saving ? "جارٍ الحفظ…" : "إضافة واختيار"}
             </button>

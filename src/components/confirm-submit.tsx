@@ -72,7 +72,7 @@ export function ConfirmSubmit({
             <button type="button" onClick={close} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 transition hover:bg-gray-50">
               إلغاء
             </button>
-            <button type="button" onClick={confirm} className={`rounded-lg px-4 py-2 text-sm font-semibold shadow-sm transition ${danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-brand-600 text-brand-900 hover:bg-brand-500"}`}>
+            <button type="button" onClick={confirm} className={`rounded-lg px-4 py-2 text-sm font-semibold shadow-sm transition ${danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-brand-600 text-white hover:bg-brand-500"}`}>
               {submit}
             </button>
           </div>

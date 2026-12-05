@@ -84,7 +84,7 @@ export function Table({ head, children, stack = true }: { head: ReactNode[]; chi
     <ScrollTable className="overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_4px_16px_-8px_rgba(27,33,38,0.08)]">
       {stack && rules && <style precedence="default" href={key}>{`@media screen and (max-width:767px){${rules}}`}</style>}
       <table className={`w-full text-sm ${stack ? `stack-table ${key}` : "sticky-first"}`}>
-        <thead className="border-b border-gray-200 bg-[#faf9f5] text-gray-500">
+        <thead className="border-b border-gray-200 bg-[#f7faf9] text-gray-500">
           <tr>
             {head.map((h, i) => (
               // عمود «الخطوة التالية» أزرار لا بيانات، وخلاياه لا تُطبع (NextStepCell)، فلا يُطبع عنوانه

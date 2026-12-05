@@ -58,7 +58,7 @@ export default async function JournalPage({ searchParams }: { searchParams: Prom
               إعادة تصنيف جماعي
             </Link>
             <ImportLink entity="journal-entries" />
-            <Link href="/journal/new" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+            <Link href="/journal/new" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500">
               + قيد جديد
             </Link>
           </div>

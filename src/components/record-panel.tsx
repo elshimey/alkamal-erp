@@ -241,7 +241,7 @@ export function RecordPanel({
 
   if (!mounted) return null;
   return createPortal(
-    <div className="animate-fade-in fixed inset-0 z-[70] flex flex-col bg-[#f7f6f3]" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="animate-fade-in fixed inset-0 z-[70] flex flex-col bg-[#f4f7f6]" role="dialog" aria-modal="true" aria-label={title}>
       <header className="flex items-center gap-3 border-b border-black/[0.06] bg-white px-4 py-3 shadow-sm sm:px-6">
         <button type="button" onClick={close} aria-label="إغلاق" title="إغلاق (Esc)" className="rounded-lg p-1.5 text-gray-500 hover:bg-gray-100 hover:text-gray-900">
           <Icon name="close" className="size-5" />
@@ -273,7 +273,7 @@ export function RecordPanel({
               {altSubmit.label}
             </button>
           )}
-          <button type="button" disabled={saving} onClick={() => submit(false)} className="min-w-20 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-70">
+          <button type="button" disabled={saving} onClick={() => submit(false)} className="min-w-20 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-70">
             {saving ? (
               <span className="flex items-center justify-center gap-2">
                 <Truck className="w-7" spinning />
@@ -287,7 +287,7 @@ export function RecordPanel({
       </header>
       <div ref={body} onScroll={onScroll} className="flex-1 overflow-y-auto scroll-smooth">
         {rail && (
-          <nav aria-label="أقسام النافذة" className={`sticky top-0 z-10 flex gap-1.5 overflow-x-auto border-b border-black/[0.06] bg-[#f7f6f3]/95 px-4 py-2 backdrop-blur [scrollbar-width:none] ${wide ? "2xl:hidden" : "lg:hidden"}`}>
+          <nav aria-label="أقسام النافذة" className={`sticky top-0 z-10 flex gap-1.5 overflow-x-auto border-b border-black/[0.06] bg-[#f4f7f6]/95 px-4 py-2 backdrop-blur [scrollbar-width:none] ${wide ? "2xl:hidden" : "lg:hidden"}`}>
             {secs.map((x, i) => (
               <button key={x.title} type="button" onClick={() => goSection(i)} aria-current={i === cur || undefined} className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs transition-colors ${i === cur ? "bg-white font-semibold text-gray-900 shadow-sm" : "text-gray-600"}`}>
                 <SecDot done={x.done && !x.optional} n={i + 1} cur={i === cur} />

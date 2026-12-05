@@ -17,7 +17,7 @@ export default async function ExportPage() {
         </ul>
         <a
           href="/settings/export/download"
-          className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500"
+          className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-500"
         >
           <Icon name="download" />
           تنزيل ملف Excel

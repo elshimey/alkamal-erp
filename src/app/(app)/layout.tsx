@@ -89,7 +89,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <TourHelpButton />
             <NotificationBell />
             <Link href="/account" className="hidden items-center gap-2 md:flex text-gray-700 hover:text-brand-700">
-              <span className="flex size-9 items-center justify-center rounded-full bg-asphalt-900 font-display font-semibold text-brand-500 ring-2 ring-brand-600/40">{user.name.trim()[0]}</span>
+              <span className="flex size-9 items-center justify-center rounded-full bg-asphalt-900 font-display font-semibold text-brand-300 ring-2 ring-brand-600/40">{user.name.trim()[0]}</span>
               <span className="hidden 2xl:inline">
                 {user.name}
                 <span className="ms-2 text-xs text-gray-400">{user.roles.map((r) => r.nameAr).join("، ")}</span>

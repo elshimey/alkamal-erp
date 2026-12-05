@@ -82,7 +82,7 @@ export async function ContactPanel({
           )}
           {create.length > 0 && (
             <details data-dropdown className="relative">
-              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-brand-900 hover:bg-brand-500">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-500">
                 إنشاء <span className="text-xs">▾</span>
               </summary>
               <div className="absolute end-0 z-30 mt-1 w-40 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 text-sm shadow-lg">

@@ -67,7 +67,7 @@ export default async function DriverLayout({ children }: { children: React.React
             </p>
             <p className="text-gray-700">{t.notLinked}</p>
             <form action={driverLogout}>
-              <button className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-brand-900 shadow-sm active:scale-[0.98]">{t.switchAccount}</button>
+              <button className="w-full rounded-xl bg-brand-600 px-4 py-3 font-semibold text-white shadow-sm active:scale-[0.98]">{t.switchAccount}</button>
             </form>
             {office && (
               <Link href="/" className="block text-sm font-medium text-brand-700 hover:underline">

@@ -131,13 +131,13 @@ export function Truck({ className = "w-16", spinning = false }: { className?: st
   return (
     <svg viewBox="0 0 72 30" className={className} aria-hidden="true">
       {/* المقطورة */}
-      <rect x="22" y="3" width="48" height="18" rx="1.5" fill="#e9a100" />
+      <rect x="22" y="3" width="48" height="18" rx="1.5" fill="#0f5e59" />
       <path d="M26 8h40" stroke="#1b2126" strokeWidth="1.4" strokeDasharray="5 3.5" opacity="0.55" />
-      <rect x="22" y="19" width="48" height="2" fill="#8a5c00" />
+      <rect x="22" y="19" width="48" height="2" fill="#0b4a46" />
       {/* القمرة */}
       <path d="M3 21v-7.5L8.5 6H20v15Z" fill="#303a42" />
       <path d="M6 13 10 8h6.5v5Z" fill="#9fd3e6" />
-      <rect x="2" y="17" width="3" height="2" rx="0.5" fill="#f5b82e" />
+      <rect x="2" y="17" width="3" height="2" rx="0.5" fill="#d5dbdf" />
       <rect x="3" y="21" width="67" height="1.6" fill="#1b2126" />
       {[11, 48, 61].map(wheel)}
     </svg>

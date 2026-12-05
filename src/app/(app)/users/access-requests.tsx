@@ -46,7 +46,7 @@ export async function AccessRequests({ schema, compact = false }: { schema: stri
               {schema && (user ? <span className="text-xs text-gray-600">الحساب: {user.name}</span> : <span className="text-xs text-amber-700">{r.login ? "اسم الدخول غير موجود" : "لم يذكر اسم الدخول"}</span>)}
               <div className="flex items-center gap-2">
                 {user && (
-                  <Link href={`/records/users/${user.id}`} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-500">
+                  <Link href={`/records/users/${user.id}`} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-500">
                     تعيين كلمة مرور جديدة
                   </Link>
                 )}

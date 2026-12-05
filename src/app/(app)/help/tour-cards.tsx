@@ -18,7 +18,7 @@ export function TourCards() {
               return (
                 <div key={t.id} className="flex flex-col rounded-2xl border border-black/[0.06] bg-white p-4 shadow-sm transition hover:border-brand-500/40 hover:shadow-md">
                   <div className="mb-2 flex items-center gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-asphalt-900 text-brand-500">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-asphalt-900 text-brand-300">
                       <Icon name={t.icon} className="size-5" />
                     </span>
                     <span className="font-semibold text-gray-800">{t.title}</span>

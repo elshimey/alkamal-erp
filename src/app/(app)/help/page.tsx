@@ -92,7 +92,7 @@ export default async function HelpPage() {
           rel="noopener noreferrer"
           className="group flex items-center gap-4 rounded-2xl bg-asphalt-900 p-5 text-white transition hover:-translate-y-0.5"
         >
-          <span className="flex size-12 items-center justify-center rounded-xl bg-brand-600 text-brand-900">
+          <span className="flex size-12 items-center justify-center rounded-xl bg-brand-600 text-white">
             <Icon name="chat" className="size-6" />
           </span>
           <span>
@@ -136,7 +136,7 @@ export default async function HelpPage() {
         {START.map((s, i) => (
           <li key={s.href}>
             <Link href={s.href} className="flex h-full gap-3 rounded-2xl border border-black/[0.06] bg-white p-4 transition hover:border-brand-500/40 hover:shadow-md">
-              <span className="ltr-nums flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-600 font-display font-semibold text-brand-900">{i + 1}</span>
+              <span className="ltr-nums flex size-8 shrink-0 items-center justify-center rounded-full bg-brand-600 font-display font-semibold text-white">{i + 1}</span>
               <span>
                 <span className="block font-semibold text-gray-800">{s.title}</span>
                 <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">{s.text}</span>

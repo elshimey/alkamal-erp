@@ -28,7 +28,7 @@ function RequestActions({ r, p, big }: { r: Row; p: Perms; big?: boolean }) {
     );
   if (r.status === "approved" && p.canCreate)
     out.push(
-      <Link key="po" href={`/purchase-orders?new=1&request=${r.id}`} className={`inline-flex items-center rounded-lg bg-brand-600 font-semibold text-brand-900 ${big ? sz : "px-2 py-1 text-xs"}`}>
+      <Link key="po" href={`/purchase-orders?new=1&request=${r.id}`} className={`inline-flex items-center rounded-lg bg-brand-600 font-semibold text-white ${big ? sz : "px-2 py-1 text-xs"}`}>
         إصدار أمر شراء
       </Link>,
     );

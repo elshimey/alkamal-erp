@@ -128,7 +128,7 @@ export function PeriodFilter({ from, to, today, asOf = false, children }: { from
         <DateInput name="to" defaultValue={to} className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
       </label>
       {children}
-      <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-500">عرض</button>
+      <button className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-500">عرض</button>
       {!asOf && (
         <div className="flex flex-wrap gap-1.5 ps-2">
           {presetRanges(today).map((p) => (
@@ -144,7 +144,7 @@ function PresetLink({ from, to, label, active }: { from: string; to: string; lab
   return (
     <Link
       href={`?from=${from}&to=${to}`}
-      className={`rounded-full px-3 py-1 text-xs transition ${active ? "bg-asphalt-900 font-semibold text-brand-500" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
+      className={`rounded-full px-3 py-1 text-xs transition ${active ? "bg-asphalt-900 font-semibold text-brand-300" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}
     >
       {label}
     </Link>
@@ -180,7 +180,7 @@ export function ReportTabs({ items }: { items: { href: string; label: string; ac
   return (
     <div className="mb-4 flex flex-wrap gap-1.5 print:hidden">
       {items.map((t) => (
-        <Link key={t.href} href={t.href} className={`rounded-full px-4 py-1.5 text-sm transition ${t.active ? "bg-asphalt-900 font-semibold text-brand-500" : "bg-white text-gray-600 shadow-sm hover:bg-gray-100"}`}>
+        <Link key={t.href} href={t.href} className={`rounded-full px-4 py-1.5 text-sm transition ${t.active ? "bg-asphalt-900 font-semibold text-brand-300" : "bg-white text-gray-600 shadow-sm hover:bg-gray-100"}`}>
           {t.label}
         </Link>
       ))}

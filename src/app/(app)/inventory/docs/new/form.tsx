@@ -189,7 +189,7 @@ export function StockDocForm(props: {
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm whitespace-pre-line text-red-700"><MsgText text={error} /></p>}
       <div className="flex flex-wrap gap-2">
         {kind === "count" ? (
-          <button type="button" disabled={pending} onClick={() => submit(false)} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-50">
+          <button type="button" disabled={pending} onClick={() => submit(false)} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-50">
             {pending ? "جارٍ الإنشاء…" : "إنشاء الجرد"}
           </button>
         ) : (
@@ -198,7 +198,7 @@ export function StockDocForm(props: {
               حفظ مسودة
             </button>
             {props.canPost && (
-              <button type="button" disabled={pending || !filled.length} onClick={() => submit(true)} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-50">
+              <button type="button" disabled={pending || !filled.length} onClick={() => submit(true)} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-50">
                 {pending ? "جارٍ الترحيل…" : "حفظ وترحيل"}
               </button>
             )}

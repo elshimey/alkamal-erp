@@ -43,7 +43,7 @@ export default async function ResetPage({ params }: { params: Promise<{ token: s
             <>
               <h1 className="text-xl font-semibold text-brand-900">الرابط غير صالح</h1>
               <p className="mt-2 mb-5 text-sm leading-relaxed text-gray-500">انتهت مدة الرابط (ساعة واحدة) أو استُخدم من قبل. اطلب رابطاً جديداً.</p>
-              <Link href="/login/forgot" className="block rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-semibold text-brand-900 hover:bg-brand-500">
+              <Link href="/login/forgot" className="block rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-brand-500">
                 طلب رابط جديد
               </Link>
             </>

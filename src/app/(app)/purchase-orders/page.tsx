@@ -24,7 +24,7 @@ import { OrderPanel } from "./order-panel";
 type Search = { status?: string; q?: string; page?: string; open?: string; new?: string; request?: string };
 const BASE = "/purchase-orders";
 const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
-const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500";
+const goBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500";
 
 /**
  * أوامر الشراء بشكل قائمة الشحنات (طلب أحمد 2026-11-30): تبويب «طلبات تنتظر أمراً» أولاً فيه طلبات الشراء

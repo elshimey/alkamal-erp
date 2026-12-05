@@ -129,7 +129,7 @@ function useMenuRunner() {
             <button
               type="submit"
               disabled={pending}
-              className={`rounded-lg px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${confirming.danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-brand-600 text-brand-900 hover:bg-brand-500"}`}
+              className={`rounded-lg px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-60 ${confirming.danger ? "bg-red-600 text-white hover:bg-red-700" : "bg-brand-600 text-white hover:bg-brand-500"}`}
             >
               {pending ? "جارٍ التنفيذ…" : confirming.confirm!.submit}
             </button>

@@ -17,7 +17,7 @@ export function CopyLink({ url, whatsapp }: { url: string; whatsapp: string }) {
             setCopied(true);
             setTimeout(() => setCopied(false), 2000);
           }}
-          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500"
+          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500"
         >
           {copied ? "نُسخ الرابط ✓" : "نسخ الرابط"}
         </button>

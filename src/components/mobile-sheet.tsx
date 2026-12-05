@@ -105,7 +105,7 @@ export function SheetPanel({
       >
         <div onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} className="shrink-0 touch-none">
           <div className="grid cursor-grab place-items-center pt-2.5 pb-1" aria-hidden>
-            <span className="h-[5px] w-[42px] rounded-full bg-[#d7d3c9]" />
+            <span className="h-[5px] w-[42px] rounded-full bg-[#cdd7d5]" />
           </div>
           <div className="flex items-start gap-2.5 border-b border-gray-100 px-4 pt-1 pb-3">
             <div className="min-w-0 flex-1">{header}</div>

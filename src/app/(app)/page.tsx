@@ -157,8 +157,8 @@ export default async function Dashboard({
       <section className="relative z-10 mb-4 rounded-2xl bg-asphalt-900 px-5 pt-6 pb-16 text-white shadow-lg sm:px-7 sm:pt-7">
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>
-            <p className="flex items-center gap-2 text-sm text-brand-500">
-              <span className="rounded-md bg-brand-500 px-2 py-0.5 text-xs font-semibold text-asphalt-900">لوحة القيادة</span>
+            <p className="flex items-center gap-2 text-sm text-brand-300">
+              <span className="rounded-md bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white">لوحة القيادة</span>
               {gregorian}
             </p>
             <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">أهلاً، {user.name}</h1>
@@ -170,7 +170,7 @@ export default async function Dashboard({
           </div>
           <div className="flex flex-col items-start gap-3 sm:items-end">
             <div className="flex items-center gap-2 rounded-full bg-white/[0.06] px-4 py-2 text-xs text-white/70">
-              <Icon name="calendar" className="size-4 text-brand-500" />
+              <Icon name="calendar" className="size-4 text-brand-300" />
               {hijri}
             </div>
             <PeriodPicker period={period} tab={tab} />
@@ -194,7 +194,7 @@ export default async function Dashboard({
           href="/setup"
           className="mb-6 flex flex-wrap items-center gap-4 rounded-2xl border border-brand-500/60 bg-brand-50 p-4 shadow-sm transition hover:border-brand-600 hover:shadow"
         >
-          <span className="flex size-10 items-center justify-center rounded-full bg-brand-600 text-brand-900">
+          <span className="flex size-10 items-center justify-center rounded-full bg-brand-600 text-white">
             <Icon name="settings" />
           </span>
           <div className="min-w-0 flex-1">
@@ -216,7 +216,7 @@ export default async function Dashboard({
             <Link
               key={t.key}
               href={dashHref(period, t.key)}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition sm:flex-none sm:px-4 ${t.key === tab ? "bg-asphalt-900 font-semibold text-brand-500 shadow" : "text-gray-600 hover:bg-concrete hover:text-brand-900"}`}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition sm:flex-none sm:px-4 ${t.key === tab ? "bg-asphalt-900 font-semibold text-brand-300 shadow" : "text-gray-600 hover:bg-concrete hover:text-brand-900"}`}
             >
               <Icon name={t.icon} className="size-4" />
               {t.label}
@@ -435,7 +435,7 @@ export default async function Dashboard({
                     {[
                       { label: "لم تستحق بعد", value: aging.notDue, color: "bg-emerald-500", dmax: 0 },
                       { label: "متأخرة حتى 30 يوماً", value: aging.d30, color: "bg-brand-500", dmin: 1, dmax: 30 },
-                      { label: "31 إلى 60 يوماً", value: aging.d60, color: "bg-orange-500", dmin: 31, dmax: 60 },
+                      { label: "31 إلى 60 يوماً", value: aging.d60, color: "bg-asphalt-600", dmin: 31, dmax: 60 },
                       { label: "أكثر من 60 يوماً", value: aging.d90, color: "bg-red-500", dmin: 61 },
                     ].map((b, k) => (
                       <Bar
@@ -489,7 +489,7 @@ export default async function Dashboard({
                   <ol className="flex flex-col gap-2.5 text-sm">
                     {customers.map((c, k) => (
                       <li key={c.id} className="flex items-center gap-3">
-                        <span className="flex size-6 items-center justify-center rounded-full bg-asphalt-900 font-display text-xs text-brand-500">{k + 1}</span>
+                        <span className="flex size-6 items-center justify-center rounded-full bg-asphalt-900 font-display text-xs text-brand-300">{k + 1}</span>
                         <span className="min-w-0 flex-1 truncate">
                           <Drill href={canReports ? `/reports/party-statement?party=${c.id}&from=${period.from}&to=${period.to}` : undefined} tip="كشف حساب العميل">
                             {c.name}
@@ -522,7 +522,7 @@ function Kpi({ i, label, value, prev, icon, href, formula, unit, note, invert = 
     <div className="group relative h-full overflow-hidden rounded-2xl border border-black/[0.06] bg-white p-5 shadow-[0_4px_16px_-8px_rgba(27,33,38,0.1)] transition duration-300 hover:-translate-y-1 hover:shadow-lg">
       <div className="flex items-start justify-between gap-3">
         <div className="text-sm text-gray-500">{label}</div>
-        <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition group-hover:bg-brand-600 group-hover:text-brand-900">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-brand-50 text-brand-700 transition group-hover:bg-brand-600 group-hover:text-white">
           <Icon name={icon} />
         </span>
       </div>
@@ -570,7 +570,7 @@ function Panel({ i, title, icon, href, more, sub, settings, children }: { i: num
   return (
     <section className="animate-rise stagger rounded-2xl border border-black/[0.06] bg-white p-5 shadow-[0_4px_16px_-8px_rgba(27,33,38,0.08)]" style={delay(i)}>
       <header className="mb-4 flex flex-wrap items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-asphalt-900 text-brand-500">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-asphalt-900 text-brand-300">
           <Icon name={icon} className="size-4" />
         </span>
         <h2 className="font-semibold text-brand-900">{title}</h2>
@@ -684,7 +684,7 @@ function CompliancePanel({ docs, today, uploads, noHandover }: { docs: Awaited<R
   return (
     <section className={`mb-6 rounded-2xl border bg-white p-5 shadow-sm ${expired ? "border-red-300" : docs.length ? "border-brand-500/60" : "border-emerald-200"}`}>
       <header className="mb-3 flex flex-wrap items-center gap-2">
-        <span className={`flex size-8 items-center justify-center rounded-lg ${expired ? "bg-red-600 text-white" : "bg-asphalt-900 text-brand-500"}`}>
+        <span className={`flex size-8 items-center justify-center rounded-lg ${expired ? "bg-red-600 text-white" : "bg-asphalt-900 text-brand-300"}`}>
           <Icon name="shield" className="size-4" />
         </span>
         <h2 className="font-semibold text-brand-900">الوثائق والامتثال</h2>
@@ -748,7 +748,7 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="rounded-xl bg-concrete/60 px-4 py-6 text-center text-sm text-gray-500">{children}</p>;
 }
 
-/** أعمدة مزدوجة: الإيراد (أصفر) مقابل التكلفة (أسفلت) لكل شهر. */
+/** أعمدة مزدوجة: الإيراد (أخضر) مقابل التكلفة (أسفلت) لكل شهر. */
 function TrendChart({ data, hrefFor }: { data: { month: string; revenue: number; cost: number }[]; hrefFor?: (month: string) => string }) {
   const max = Math.max(1, ...data.flatMap((d) => [d.revenue, d.cost]));
   return (
@@ -761,7 +761,7 @@ function TrendChart({ data, hrefFor }: { data: { month: string; revenue: number;
               <div className="pointer-events-none absolute -top-2 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-full rounded-lg bg-asphalt-900 px-3 py-2 text-xs whitespace-nowrap text-white shadow-lg group-hover:block">
                 <div>إيراد {money(d.revenue)}</div>
                 <div>تكلفة {money(d.cost)}</div>
-                <div className={profit < 0 ? "text-red-300" : "text-brand-500"}>ربح {money(profit)}</div>
+                <div className={profit < 0 ? "text-red-300" : "text-brand-300"}>ربح {money(profit)}</div>
               </div>
               <div className="flex h-full items-end justify-center gap-1">
                 <div className="grow-y w-1/2 max-w-7 rounded-t-md bg-brand-500" style={{ ...delay(k), height: `${(d.revenue / max) * 100}%` }} />
@@ -811,7 +811,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       <nav className="flex rounded-full bg-white/[0.06] p-1 text-xs">
         {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((k) => (
-          <Link key={k} href={dashHref(period, tab, { p: k })} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-brand-500 font-semibold text-asphalt-900" : "text-white/70 hover:text-white"}`}>
+          <Link key={k} href={dashHref(period, tab, { p: k })} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-brand-500 font-semibold text-white" : "text-white/70 hover:text-white"}`}>
             {PERIODS[k]}
           </Link>
         ))}
@@ -819,7 +819,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
       {/* فترة مخصصة: من تاريخ إلى تاريخ */}
       <details data-dropdown className="group relative">
         <summary
-          className={`flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3.5 py-2 text-xs transition ${period.key === "custom" ? "bg-brand-500 font-semibold text-asphalt-900" : "bg-white/[0.06] text-white/70 hover:text-white"}`}
+          className={`flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3.5 py-2 text-xs transition ${period.key === "custom" ? "bg-brand-500 font-semibold text-white" : "bg-white/[0.06] text-white/70 hover:text-white"}`}
         >
           <Icon name="calendar" className="size-3.5" />
           {period.key === "custom" ? <span className="ltr-nums">{period.label}</span> : "فترة مخصصة"}
@@ -835,7 +835,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
             <span className="text-xs text-gray-500">إلى تاريخ</span>
             <DateInput name="to" required defaultValue={period.to} className="rounded-lg border border-gray-200 px-3 py-2 focus:border-brand-500 focus:outline-none" />
           </label>
-          <button className="rounded-lg bg-asphalt-900 py-2 font-semibold text-brand-500 transition hover:bg-asphalt-800">عرض الفترة</button>
+          <button className="rounded-lg bg-asphalt-900 py-2 font-semibold text-brand-300 transition hover:bg-asphalt-800">عرض الفترة</button>
         </PeriodRangeForm>
       </details>
     </div>
@@ -1275,7 +1275,7 @@ function CashChart({ data, daily, hrefFor }: { data: { key: string; in: number; 
               <div className="ltr-nums text-white/60">{d.key}</div>
               <div>مقبوض {money(d.in)}</div>
               <div>مدفوع {money(d.out)}</div>
-              <div className={d.in - d.out < 0 ? "text-red-300" : "text-brand-500"}>صافي {money(d.in - d.out)}</div>
+              <div className={d.in - d.out < 0 ? "text-red-300" : "text-brand-300"}>صافي {money(d.in - d.out)}</div>
             </div>
             <div className="flex h-full items-end justify-center gap-0.5">
               <div className="grow-y w-1/2 max-w-7 rounded-t-md bg-emerald-500" style={{ ...delay(k % 12), height: `${(d.in / max) * 100}%` }} />
