@@ -817,7 +817,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       <nav className="flex max-w-full overflow-x-auto rounded-full bg-black/20 p-1 text-xs backdrop-blur-sm">
         {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((k) => (
-          <Link key={k} href={dashHref(period, tab, { p: k })} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-white font-semibold text-brand-700" : "text-white/80 hover:text-white"}`}>
+          <Link key={k} href={dashHref(period, tab, { p: k })} aria-current={k === period.key ? "page" : undefined} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-white font-semibold text-brand-700" : "text-white/80 hover:text-white"}`}>
             {PERIODS[k]}
           </Link>
         ))}

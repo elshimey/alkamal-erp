@@ -28,5 +28,5 @@ test("فترة مخصصة لا تنطوي بعد اختيار التاريخ، �
 
   await page.getByRole("link", { name: "الشهر الماضي", exact: true }).click();
   await expect(page).toHaveURL(/p=last_month/);
-  await expect(page.getByRole("link", { name: "الشهر الماضي", exact: true })).toHaveClass(/bg-brand-500/);
+  await expect(page.getByRole("link", { name: "الشهر الماضي", exact: true })).toHaveAttribute("aria-current", "page");
 });
