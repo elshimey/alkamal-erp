@@ -13,3 +13,26 @@ describe("صورة شريط الرئيسية", () => {
     expect(page).not.toMatch(/data:image\/webp;base64/);
   });
 });
+
+// الهوية «الشكل ج» المرحلة 4: صور ثابتة لصفحتي الدخول والصفحات الفارغة، دون أسفلت داكن في رأس تطبيق السائق
+describe("صور الدخول والصفحات الفارغة وتطبيق السائق", () => {
+  it("صفحتا الدخول بصورة الشاحنة", () => {
+    for (const f of ["src/app/login/page.tsx", "src/app/driver/login/page.tsx"]) {
+      const src = readFileSync(f, "utf8");
+      expect(src).toContain("LOGIN_PHOTO");
+      expect(src).not.toMatch(/data:image\//);
+    }
+  });
+  it("صورة الصفحة الفارغة خفيفة وفي الجداول والبطاقات وتطبيق السائق، ولا تُطبع", () => {
+    const size = statSync("public/images/empty-road.webp").size;
+    expect(size).toBeGreaterThan(1000);
+    expect(size).toBeLessThan(60_000);
+    expect(readFileSync("src/components/empty-art.tsx", "utf8")).toContain("print:hidden");
+    for (const f of ["src/components/ui.tsx", "src/components/doc-card.tsx", "src/app/driver/(app)/page.tsx"]) expect(readFileSync(f, "utf8")).toContain("<EmptyArt");
+  });
+  it("رأس تطبيق السائق وشريطه السفلي فاتحان، وصور المنصة تعمل دون إنترنت", () => {
+    expect(readFileSync("src/app/driver/(app)/layout.tsx", "utf8")).not.toContain("bg-asphalt-900");
+    expect(readFileSync("src/app/driver/tab-bar.tsx", "utf8")).not.toContain("bg-asphalt-900");
+    expect(readFileSync("public/driver-sw.js", "utf8")).toContain('"/images/"');
+  });
+});

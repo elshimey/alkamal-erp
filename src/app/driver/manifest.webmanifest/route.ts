@@ -14,7 +14,7 @@ export async function GET() {
       dir: "rtl",
       lang: "ar",
       background_color: "#e9f0ee",
-      theme_color: "#1b2126",
+      theme_color: "#e9f0ee",
       icons: [192, 512].map((size) => ({ src: `/driver/app-icon/${size}`, sizes: `${size}x${size}`, type: "image/png", purpose: "any maskable" })),
     },
     { headers: { "Content-Type": "application/manifest+json" } },

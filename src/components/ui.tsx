@@ -3,6 +3,7 @@ import Link from "next/link";
 import { DateInput } from "@/components/date-input";
 import { CrumbTitle } from "@/components/breadcrumb";
 import { ScrollTable } from "@/components/scroll-table";
+import { EmptyArt } from "@/components/empty-art";
 
 export function PageHeader({ title, description, children }: { title: string; description?: string; children?: ReactNode }) {
   return (
@@ -170,6 +171,7 @@ export function EmptyRow({ cols, children }: { cols: number; children: ReactNode
   return (
     <tr>
       <td colSpan={cols} className="px-4 py-8 text-center text-gray-400">
+        <EmptyArt />
         {children}
       </td>
     </tr>
