@@ -72,15 +72,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-screen print:block print:min-h-0">
       {welcome && <WelcomeToast cookie={WELCOME_COOKIE} title={welcome.title} text={welcome.text} />}
       <Sidebar initialPinned={jar.get(SIDEBAR_COOKIE)?.value !== "collapsed"}>
-        <div className="border-b border-white/5 py-5 ps-5 pe-10">
-          <Logo light name={brand.name} logo={brand.logo} />
+        <div className="border-b border-brand-900/10 py-5 ps-[14px] pe-10">
+          <Logo name={brand.name} logo={brand.logo} />
         </div>
         <nav className="flex flex-1 flex-col p-3 pt-4">
           <NavLinks groups={groups} footer={FOOTER} />
         </nav>
       </Sidebar>
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
-        <header className="group/hdr sticky top-0 z-30 flex print:hidden items-center justify-between gap-3 border-b border-black/5 bg-white/85 px-3 py-2 backdrop-blur md:gap-4 md:px-6 md:py-3">
+        <header className="group/hdr sticky top-0 z-30 flex print:hidden items-center justify-between gap-3 border-b border-brand-900/5 bg-concrete/85 px-3 py-2 backdrop-blur md:gap-4 md:px-6 md:py-3">
           <MobileNav groups={[...groups, ...FOOTER]} brand={{ name: brand.name, logo: brand.logo }} />
           <MobileTitle pages={crumbs} home={brand.name} />
           <Breadcrumbs pages={crumbs} />

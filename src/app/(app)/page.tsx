@@ -23,6 +23,9 @@ import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
 import { cashDrills, incomeFormulas, incomeStatementDrills, marginFormula, periodSource, type Src } from "@/lib/drill-formulas";
 
+// صورة شريط الرئيسية (Pexels، استخدام تجاري مجاني). الرفع الاختياري لصورة الشركة في المرحلة 3 من الهوية.
+const HOME_PHOTO = "/images/home-hero.webp";
+
 const money = (v: number) => Math.round(v).toLocaleString("en");
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0);
 // الهامش بلا معنى إن كان الإيراد صفراً أو سالباً (إشعارات دائنة تفوق الفواتير)
@@ -154,29 +157,32 @@ export default async function Dashboard({
     <>
       {can(user.perms, "users", "update") && <AccessRequests schema={await currentSchema()} compact />}
       {/* لوحة القيادة: طريق تعبره شاحنة */}
-      <section className="relative z-10 mb-4 rounded-2xl bg-asphalt-900 px-5 pt-6 pb-16 text-white shadow-lg sm:px-7 sm:pt-7">
+      <section
+        className="relative z-10 mb-4 rounded-2xl bg-brand-700 bg-cover bg-center px-5 pt-6 pb-16 text-white shadow-lg [print-color-adjust:exact] sm:px-7 sm:pt-7"
+        style={{ backgroundImage: `linear-gradient(to left, rgba(10,60,56,0.94) 0%, rgba(10,60,56,0.8) 45%, rgba(10,60,56,0.25) 85%), url(${HOME_PHOTO})` }}
+      >
         <div className="relative flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="flex items-center gap-2 text-sm text-brand-300">
-              <span className="rounded-md bg-brand-500 px-2 py-0.5 text-xs font-semibold text-white">لوحة القيادة</span>
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold text-white">لوحة القيادة</span>
               {gregorian}
             </p>
-            <h1 className="mt-2 text-2xl font-semibold sm:text-3xl">أهلاً، {user.name}</h1>
-            <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/60">
+            <h1 className="mt-2 font-display text-2xl font-bold sm:text-3xl">أهلاً، {user.name}</h1>
+            <p className="mt-2 max-w-xl text-sm leading-relaxed text-white/75">
               {ops ? `${ops.trips} رحلة · ${period.label}` : "لوحة البداية"}
               {cur ? ` · فُوتر ${money(rb?.invoiced ?? cur.revenue)} ر.س${cur.revenue > 0 ? ` · مجمل ربح ${pct(cur.gross, cur.revenue)}%` : ""}` : ""}
               {activeAlerts.length ? ` · ${activeAlerts.length} تنبيه تشغيل يحتاج متابعة (الجرس يعدّ معها الوثائق وأحداث السائقين غير المقروءة)` : ""}
             </p>
           </div>
           <div className="flex flex-col items-start gap-3 sm:items-end">
-            <div className="flex items-center gap-2 rounded-full bg-white/[0.06] px-4 py-2 text-xs text-white/70">
+            <div className="flex items-center gap-2 rounded-full bg-black/20 px-4 py-2 text-xs text-white/85 backdrop-blur-sm">
               <Icon name="calendar" className="size-4 text-brand-300" />
               {hijri}
             </div>
             <PeriodPicker period={period} tab={tab} />
           </div>
         </div>
-        <div className="absolute inset-x-0 bottom-0 h-12 overflow-hidden rounded-b-2xl bg-asphalt-800">
+        <div className="absolute inset-x-0 bottom-0 h-12 overflow-hidden rounded-b-2xl bg-asphalt-900/75 backdrop-blur-sm">
           <div className="road-line-h road-moving-h absolute inset-x-0 bottom-3 opacity-80" />
           <div className="drive-across absolute bottom-2 print:hidden">
             <Truck className="truck-bump w-16" spinning />
@@ -809,9 +815,9 @@ function dashHref(period: Period, tab: Tab, over: { p?: string } = {}) {
 function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
   return (
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-      <nav className="flex rounded-full bg-white/[0.06] p-1 text-xs">
+      <nav className="flex max-w-full overflow-x-auto rounded-full bg-black/20 p-1 text-xs backdrop-blur-sm">
         {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((k) => (
-          <Link key={k} href={dashHref(period, tab, { p: k })} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-brand-500 font-semibold text-white" : "text-white/70 hover:text-white"}`}>
+          <Link key={k} href={dashHref(period, tab, { p: k })} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-white font-semibold text-brand-700" : "text-white/80 hover:text-white"}`}>
             {PERIODS[k]}
           </Link>
         ))}
@@ -819,7 +825,7 @@ function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
       {/* فترة مخصصة: من تاريخ إلى تاريخ */}
       <details data-dropdown className="group relative">
         <summary
-          className={`flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3.5 py-2 text-xs transition ${period.key === "custom" ? "bg-brand-500 font-semibold text-white" : "bg-white/[0.06] text-white/70 hover:text-white"}`}
+          className={`flex cursor-pointer list-none items-center gap-1.5 rounded-full px-3.5 py-2 text-xs transition ${period.key === "custom" ? "bg-white font-semibold text-brand-700" : "bg-black/20 text-white/80 backdrop-blur-sm hover:text-white"}`}
         >
           <Icon name="calendar" className="size-3.5" />
           {period.key === "custom" ? <span className="ltr-nums">{period.label}</span> : "فترة مخصصة"}

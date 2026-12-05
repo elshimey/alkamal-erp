@@ -72,9 +72,9 @@ export function Sidebar({ initialPinned, children }: { initialPinned: boolean; c
         data-rail={!expanded}
         onMouseEnter={pinned ? undefined : enter}
         onMouseLeave={pinned ? undefined : leave}
-        className={`absolute inset-y-0 start-0 z-40 overflow-hidden bg-asphalt-900 text-white transition-[width,box-shadow] duration-200 ease-out ${expanded ? "w-64" : "w-16"} ${expanded && !pinned ? "shadow-[0_0_40px_-6px_rgba(0,0,0,0.45)]" : ""}`}
+        className={`absolute inset-y-0 start-0 z-40 overflow-hidden border-e border-brand-900/5 bg-concrete text-brand-900 transition-[width,box-shadow] duration-200 ease-out ${expanded ? "w-64" : "w-16"} ${expanded && !pinned ? "shadow-[0_0_40px_-8px_rgba(22,48,45,0.25)]" : ""}`}
       >
-        <div className="road-line absolute inset-y-0 end-0 opacity-70" />
+        <div className="road-line absolute inset-y-0 end-0 opacity-40" />
         {/* المحتوى بعرض ثابت؛ الشريط يقصّه فقط حين ينطوي فلا تتكسر الأسطر */}
         <div className="flex h-full w-64 flex-col overflow-y-auto overflow-x-hidden">
           <MenuContext.Provider value={setMenu}>{children}</MenuContext.Provider>
@@ -85,7 +85,7 @@ export function Sidebar({ initialPinned, children }: { initialPinned: boolean; c
           title={pinned ? "طيّ القائمة (تنفتح عند تمرير الماوس)" : "تثبيت القائمة مفتوحة"}
           aria-label={pinned ? "طيّ القائمة" : "تثبيت القائمة"}
           aria-pressed={pinned}
-          className={`absolute top-3 end-2 rounded-lg p-1.5 transition ${expanded ? "opacity-100" : "pointer-events-none opacity-0"} ${pinned ? "text-brand-300 hover:bg-white/10" : "text-white/50 hover:bg-white/10 hover:text-white"}`}
+          className={`absolute top-3 end-2 rounded-lg p-1.5 transition ${expanded ? "opacity-100" : "pointer-events-none opacity-0"} ${pinned ? "text-brand-600 hover:bg-white/70" : "text-brand-900/45 hover:bg-white/70 hover:text-brand-900"}`}
         >
           <svg viewBox="0 0 24 24" className={`size-4 transition-transform ${pinned ? "" : "rotate-45"}`} fill={pinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
             <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z" />

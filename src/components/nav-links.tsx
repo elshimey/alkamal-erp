@@ -108,8 +108,8 @@ export function NavLinks({
           href={first.href}
           className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
             on
-              ? "bg-white/[0.08] font-semibold text-brand-300"
-              : "text-white/75 hover:bg-white/[0.05] hover:text-white"
+              ? "bg-white font-semibold text-brand-600 shadow-[0_2px_8px_rgba(15,94,89,0.15)]"
+              : "text-brand-900/75 hover:bg-white/60 hover:text-brand-700"
           }`}
         >
           <span
@@ -117,7 +117,7 @@ export function NavLinks({
           />
           <span
             className={
-              on ? "text-brand-300" : "text-white/45 group-hover:text-brand-300"
+              on ? "text-brand-600" : "text-brand-900/45 group-hover:text-brand-600"
             }
           >
             <Icon name={g.icon} className="size-[18px]" />
@@ -138,10 +138,10 @@ export function NavLinks({
         aria-haspopup="menu"
         className={`group relative flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
           isOpen
-            ? "bg-white/[0.1] text-white"
+            ? "bg-white/80 text-brand-900"
             : hasActive
-              ? "bg-white/[0.06] font-semibold text-white"
-              : "text-white/75 hover:bg-white/[0.05] hover:text-white"
+              ? "bg-white font-semibold text-brand-600 shadow-[0_2px_8px_rgba(15,94,89,0.15)]"
+              : "text-brand-900/75 hover:bg-white/60 hover:text-brand-700"
         }`}
       >
         <span
@@ -150,8 +150,8 @@ export function NavLinks({
         <span
           className={
             hasActive || isOpen
-              ? "text-brand-300"
-              : "text-white/45 group-hover:text-brand-300"
+              ? "text-brand-600"
+              : "text-brand-900/45 group-hover:text-brand-600"
           }
         >
           <Icon name={g.icon} className="size-[18px]" />
@@ -159,7 +159,7 @@ export function NavLinks({
         <span className="rail-hide flex-1 whitespace-nowrap text-start">{g.title}</span>
         <svg
           viewBox="0 0 24 24"
-          className={`rail-hide size-4 text-white/35 transition-transform duration-200 rtl:rotate-180 ${isOpen ? "translate-x-[-2px] text-brand-300" : ""}`}
+          className={`rail-hide size-4 text-brand-900/30 transition-transform duration-200 rtl:rotate-180 ${isOpen ? "translate-x-[-2px] text-brand-600" : ""}`}
           fill="none"
           stroke="currentColor"
           strokeWidth={2}
@@ -176,7 +176,7 @@ export function NavLinks({
     <>
       <div className="flex flex-col gap-1">{groups.map(row)}</div>
       {footer.length > 0 && (
-        <div className="mt-auto flex flex-col gap-1 border-t border-white/5 pt-3">
+        <div className="mt-auto flex flex-col gap-1 border-t border-brand-900/10 pt-3">
           {footer.map(row)}
         </div>
       )}
@@ -316,11 +316,11 @@ export function MobileNav({ groups, brand }: { groups: NavGroup[]; brand: { name
       {open && (
         <div className="fixed inset-0 z-50 md:hidden print:hidden" role="dialog" aria-modal="true">
           <button type="button" aria-label="إغلاق" onClick={() => setState((x) => ({ ...x, open: false }))} className="animate-fade-in absolute inset-0 bg-asphalt-900/50 backdrop-blur-[2px]" />
-          <div className="animate-drawer-in absolute inset-y-0 start-0 flex w-[86%] max-w-sm flex-col overflow-hidden bg-asphalt-900 text-white shadow-2xl">
-            <div className="road-line absolute inset-y-0 end-0 opacity-60" />
-            <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
-              <Logo light name={brand.name} logo={brand.logo} />
-              <button type="button" onClick={() => setState((x) => ({ ...x, open: false }))} aria-label="إغلاق" className="rounded-lg p-2 text-white/70 hover:bg-white/10 hover:text-white">
+          <div className="animate-drawer-in absolute inset-y-0 start-0 flex w-[86%] max-w-sm flex-col overflow-hidden bg-concrete text-brand-900 shadow-2xl">
+            <div className="road-line absolute inset-y-0 end-0 opacity-40" />
+            <div className="flex items-center justify-between border-b border-brand-900/10 px-5 py-4">
+              <Logo name={brand.name} logo={brand.logo} />
+              <button type="button" onClick={() => setState((x) => ({ ...x, open: false }))} aria-label="إغلاق" className="rounded-lg p-2 text-brand-900/60 hover:bg-white/70 hover:text-brand-900">
                 <Icon name="close" className="size-5" />
               </button>
             </div>
@@ -329,7 +329,7 @@ export function MobileNav({ groups, brand }: { groups: NavGroup[]; brand: { name
                 const isOpen = expanded === g.title || g.items.length === 1;
                 const single = g.items.length === 1 ? g.items[0] : null;
                 const linkCls = (href: string) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${href === active ? "bg-brand-600 font-semibold text-white" : "text-white/80 active:bg-white/10"}`;
+                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${href === active ? "bg-white font-semibold text-brand-600 shadow-[0_2px_8px_rgba(15,94,89,0.15)]" : "text-brand-900/80 active:bg-white/70"}`;
                 if (single)
                   return single.external ? (
                     <a key={g.title} href={single.href} className={linkCls(single.href)}>
@@ -348,19 +348,19 @@ export function MobileNav({ groups, brand }: { groups: NavGroup[]; brand: { name
                       type="button"
                       onClick={() => setState((x) => ({ ...x, expanded: isOpen ? "" : g.title }))}
                       aria-expanded={isOpen}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition active:bg-white/10 ${g.title === current ? "text-brand-300" : "text-white/85"}`}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition active:bg-white/70 ${g.title === current ? "font-semibold text-brand-600" : "text-brand-900/85"}`}
                     >
                       <Icon name={g.icon} className="size-5" />
                       <span className="flex-1 text-start font-medium">{g.title}</span>
-                      <svg viewBox="0 0 24 24" className={`size-4 text-white/40 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
+                      <svg viewBox="0 0 24 24" className={`size-4 text-brand-900/35 transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="m6 9 6 6 6-6" />
                       </svg>
                     </button>
                     {isOpen && (
-                      <div className="ms-5 flex flex-col gap-0.5 border-s border-white/10 ps-3 pt-1 pb-2">
+                      <div className="ms-5 flex flex-col gap-0.5 border-s border-brand-900/10 ps-3 pt-1 pb-2">
                         {g.items.map((n, i) => [
                           n.sec && n.sec !== g.items[i - 1]?.sec ? (
-                            <div key={`h-${n.sec}`} className="px-3 pt-2 pb-0.5 text-[11px] font-semibold text-white/35">
+                            <div key={`h-${n.sec}`} className="px-3 pt-2 pb-0.5 text-[11px] font-semibold text-brand-900/40">
                               {n.sec}
                             </div>
                           ) : null,
