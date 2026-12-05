@@ -209,7 +209,7 @@ export function NotificationBell() {
         aria-label={unread ? `التنبيهات: ${unread} غير مقروء` : "التنبيهات"}
         title={unread ? bellTitle(unread, state?.unreadOps ?? 0, state?.unreadDocs ?? 0) : "التنبيهات"}
         aria-expanded={open}
-        className="relative flex size-9 items-center justify-center rounded-full text-gray-600 transition hover:bg-gray-100 hover:text-brand-700"
+        className="relative flex size-10 items-center justify-center rounded-full border border-[#d6e2df] bg-white text-brand-900/70 transition hover:border-brand-400 hover:text-brand-700 max-md:border-0 max-md:bg-transparent"
       >
         <Icon name="bell" />
         {unread > 0 && <span className="ltr-nums absolute -top-0.5 -end-0.5 min-w-[1.1rem] rounded-full bg-red-600 px-1 text-center text-[10px] leading-[1.1rem] font-semibold text-white">{unread > 99 ? "99+" : unread}</span>}
