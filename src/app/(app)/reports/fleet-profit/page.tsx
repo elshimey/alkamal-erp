@@ -3,6 +3,10 @@ import { requirePermission } from "@/lib/auth";
 import { todayRiyadh } from "@/lib/dates";
 import { driverOptions, vehicleOptions } from "@/lib/lookups";
 import { fleetProfitability, type FleetBy } from "@/lib/reports";
+import { entityPhotos, vehicleCategoryPhoto } from "@/lib/photos";
+import { VehiclePhoto } from "@/components/vehicle-photo";
+import * as s from "@/db/schema";
+import { eq, inArray } from "drizzle-orm";
 import { MultiCheck } from "@/components/multi-check";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { periodSource } from "@/lib/drill-formulas";
@@ -21,6 +25,20 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
   // id=4,9,12 (القديم id=4 يعمل كما هو)
   const ids = [...new Set((param(sp, "id") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
   const [options, { columns, rows }] = await Promise.all([by === "vehicle" ? vehicleOptions() : driverOptions(), fleetProfitability(db, { from, to, by, ids })]);
+  // الصور (الهوية «الشكل ج» المرحلة 3): صورة المركبة أو فئتها، وصورة السائق إن رُفعت. للشاشة فقط، والورقة بالأسماء
+  const rowIds = rows.flatMap((r) => (r.id != null ? [r.id] : []));
+  const [uploaded, vTypes] = await Promise.all([
+    entityPhotos(db, by === "vehicle" ? "vehicles" : "drivers", rowIds),
+    by === "vehicle" && rowIds.length
+      ? db.select({ id: s.vehicles.id, kind: s.vehicles.assetKind, cls: s.vehicles.assetClassId, type: s.vehicleTypes.nameAr }).from(s.vehicles).leftJoin(s.vehicleTypes, eq(s.vehicleTypes.id, s.vehicles.vehicleTypeId)).where(inArray(s.vehicles.id, rowIds))
+      : Promise.resolve([]),
+  ]);
+  const thumb = (id: number | null) => {
+    if (id == null) return null;
+    const t = vTypes.find((x) => x.id === id);
+    const src = uploaded.get(id) ?? (t ? vehicleCategoryPhoto(t.type, t.kind === "trailer" || !!t.cls) : null);
+    return src ? <VehiclePhoto src={src} size={by === "vehicle" ? "row" : "avatar"} /> : null;
+  };
   const one = by === "vehicle" ? "المركبة" : "السائق";
   const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r), 0);
   const total = { trips: sum((r) => r.trips), revenue: sum((r) => r.revenue), direct: sum((r) => r.directTotal), other: sum((r) => r.otherTotal), profit: sum((r) => r.profit) };
@@ -96,6 +114,8 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
         {rows.map((r) => (
           <tr key={r.id ?? "none"} className={r.id == null ? "bg-gray-50 text-gray-600" : ""}>
             <C className="font-medium">
+              <span className="flex items-center gap-2.5">
+              {thumb(r.id)}
               {r.id != null && ids.length !== 1 ? (
                 <a href={withParams(sp, { id: String(r.id) })} className="text-brand-700 hover:underline">
                   {r.name}
@@ -103,6 +123,7 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
               ) : (
                 r.name
               )}
+              </span>
             </C>
             <C num>
               <Drill href={tripsHref(r)} tip="الشحنات في الفترة">

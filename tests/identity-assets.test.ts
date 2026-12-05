@@ -7,8 +7,9 @@ describe("صورة شريط الرئيسية", () => {
     const size = statSync("public/images/home-hero.webp").size;
     expect(size).toBeGreaterThan(1000);
     expect(size).toBeLessThan(200_000);
+    expect(readFileSync("src/lib/photos.ts", "utf8")).toContain('"/images/home-hero.webp"');
     const page = readFileSync("src/app/(app)/page.tsx", "utf8");
-    expect(page).toContain('"/images/home-hero.webp"');
+    expect(page).toContain("HOME_BANNER_DEFAULT");
     expect(page).not.toMatch(/data:image\/webp;base64/);
   });
 });

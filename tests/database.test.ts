@@ -4665,4 +4665,38 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(row.approvedAt).not.toBeNull();
     });
   });
+
+  describe("صور المركبات والسائقين وشريط الرئيسية (الهوية «الشكل ج» المرحلة 3)", () => {
+    const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const form = (o: Record<string, string>) => {
+      const f = new FormData();
+      for (const [k, v] of Object.entries(o)) f.set(k, v);
+      return f;
+    };
+    it("الصورة الجديدة تحل محل القديمة، والإزالة تعيد الافتراضية، والفارغ لا يغيّر شيئاً", async () => {
+      const { entityPhotos, savePhotoFromForm } = await import("@/lib/photos");
+      const [v] = await db.select({ id: s.vehicles.id }).from(s.vehicles).limit(1);
+      await db.transaction((tx) => savePhotoFromForm(tx as never, { entity: "vehicles", entityId: v.id, data: form({ photo: png }), userId: undefined as never }));
+      const first = (await entityPhotos(db, "vehicles", [v.id])).get(v.id);
+      expect(first).toMatch(/^\/files\/\d+$/);
+      await db.transaction((tx) => savePhotoFromForm(tx as never, { entity: "vehicles", entityId: v.id, data: form({ photo: png }), userId: undefined as never }));
+      const second = (await entityPhotos(db, "vehicles", [v.id])).get(v.id);
+      expect(second).not.toBe(first);
+      const count = async () => (await db.select({ id: s.attachments.id }).from(s.attachments).where(and(eq(s.attachments.entity, "vehicles"), eq(s.attachments.entityId, v.id), eq(s.attachments.kind, "photo")))).length;
+      expect(await count()).toBe(1);
+      await db.transaction((tx) => savePhotoFromForm(tx as never, { entity: "vehicles", entityId: v.id, data: form({}), userId: undefined as never }));
+      expect(await count()).toBe(1);
+      await db.transaction((tx) => savePhotoFromForm(tx as never, { entity: "vehicles", entityId: v.id, data: form({ photoRemove: "1" }), userId: undefined as never }));
+      expect(await count()).toBe(0);
+      await expect(db.transaction((tx) => savePhotoFromForm(tx as never, { entity: "vehicles", entityId: v.id, data: form({ photo: "data:application/pdf;base64,AAAA" }), userId: undefined as never }))).rejects.toThrow("JPG");
+    });
+    it("صورة الفئة: المقطورة والسطحة، والدينا، والباقي صورة الشاحنة", async () => {
+      const { vehicleCategoryPhoto } = await import("@/lib/photos");
+      expect(vehicleCategoryPhoto("تريلا", false)).toBe("/images/vehicles/semi.webp");
+      expect(vehicleCategoryPhoto(null, true)).toBe("/images/vehicles/flat.webp");
+      expect(vehicleCategoryPhoto("سطحة", false)).toBe("/images/vehicles/flat.webp");
+      expect(vehicleCategoryPhoto("دينا", false)).toBe("/images/vehicles/dyna.webp");
+      expect(vehicleCategoryPhoto("فئة جديدة", false)).toBe("/images/vehicles/semi.webp");
+    });
+  });
 });

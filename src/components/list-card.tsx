@@ -26,7 +26,7 @@ export function RecordCardFace({
   return (
     <>
       <div className="flex items-center gap-2.5">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand-50 font-display text-[15px] font-semibold text-brand-700">{avatar}</span>
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-brand-50 font-display text-[15px] font-semibold text-brand-700">{avatar}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[15px] font-semibold text-gray-900">{name}</div>
           {sub && <div className="truncate text-[12.5px] text-gray-500">{sub}</div>}

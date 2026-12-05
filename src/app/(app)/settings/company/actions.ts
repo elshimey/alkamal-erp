@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { saveCompany } from "@/lib/company";
 import { errorMessage } from "@/lib/errors";
+import { savePhotoFromForm } from "@/lib/photos";
 import type { FormState } from "@/components/action-form";
 
 const str = (d: FormData, k: string) => String(d.get(k) ?? "").trim() || null;
@@ -36,6 +37,8 @@ export async function saveCompanyAction(_: FormState, d: FormData): Promise<Form
       },
       user.id,
     );
+    // صورة شريط الرئيسية الاختيارية (الهوية «الشكل ج» المرحلة 3)
+    await db.transaction((tx) => savePhotoFromForm(tx, { entity: "company_profile", entityId: 1, data: d, userId: user.id, kind: "banner", field: "banner" }));
   } catch (err) {
     return { error: errorMessage(err) };
   }
