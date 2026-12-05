@@ -125,7 +125,7 @@ export function NoteForm({
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f7f7f5)]/95 px-1 py-3 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f5f7f7)]/95 px-1 py-3 backdrop-blur">
         <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-sm" role="tablist">
           {cfg.kinds.map((k) => (
             <button key={k} type="button" role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={`rounded-md px-3 py-1.5 transition ${kind === k ? "bg-white font-semibold text-brand-900 shadow-sm" : "text-gray-500 hover:text-gray-800"}`}>
@@ -137,7 +137,7 @@ export function NoteForm({
           <button type="button" onClick={() => router.back()} className="rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-gray-100">
             إلغاء
           </button>
-          <button type="button" onClick={submit} disabled={!valid || saving} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" onClick={submit} disabled={!valid || saving} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500 disabled:cursor-not-allowed disabled:opacity-50">
             {saving ? <Truck className="w-7" spinning /> : <Icon name="check" className="size-4" />}
             {willPost ? "حفظ وترحيل" : "حفظ مسودة"}
           </button>

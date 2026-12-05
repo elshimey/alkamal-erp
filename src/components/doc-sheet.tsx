@@ -86,7 +86,7 @@ const toIsoDate = (raw: string) => {
 /**
  * ورقة المستندات بطريقة Excel: تنقل بالأسهم، تعديل بالكتابة أو Enter، تحديد مدى بـ Shift،
  * نسخ ولصق مع Excel، وخلايا اختيار بالبحث وخلايا تاريخ بالتقويم. المستند ذو البنود يظهر
- * سطراً لكل بند وبيانات رأسه في أول سطر. التعديلات تُعلَّم بالأصفر حتى «حفظ»، والحفظ يمر
+ * سطراً لكل بند وبيانات رأسه في أول سطر. التعديلات تُعلَّم بالرمادي حتى «حفظ»، والحفظ يمر
  * على قواعد المستند نفسها في الخادم.
  */
 export function DocSheet({
@@ -366,7 +366,7 @@ export function DocSheet({
             type="button"
             disabled={!dirty || saving}
             onClick={save}
-            className="rounded-lg bg-brand-500 px-4 py-1.5 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg bg-brand-500 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {saving ? "جارٍ الحفظ…" : `حفظ التعديلات${dirty ? ` (${dirty})` : ""}`}
           </button>

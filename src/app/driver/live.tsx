@@ -73,7 +73,7 @@ export function DriverLive({ labels }: { labels: Labels }) {
       <p className="font-semibold">🔔 {state === "ios-install" ? labels.ios : state === "denied" ? labels.denied : labels.hint}</p>
       <div className="mt-3 flex gap-2">
         {state === "default" && (
-          <button type="button" onClick={() => void enable()} className="flex-1 rounded-xl bg-brand-600 px-4 py-2.5 font-semibold text-brand-900 shadow-sm active:scale-[0.98]">
+          <button type="button" onClick={() => void enable()} className="flex-1 rounded-xl bg-brand-600 px-4 py-2.5 font-semibold text-white shadow-sm active:scale-[0.98]">
             {labels.enable}
           </button>
         )}

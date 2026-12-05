@@ -20,7 +20,7 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
   const costMonth = sp.month && /^\d{4}-\d{2}$/.test(sp.month) ? sp.month : (lastRun?.month.slice(0, 7) ?? today.slice(0, 7));
   const [d, custody, cost, history] = await Promise.all([hrDashboard(db, today), openCustodyByEmployee(db), employeeCost(db, costMonth), evaluationHistory(db, today)]);
   const costTotal = cost.rows.reduce((t, r) => t + r.total, 0);
-  // ما ينتظر إجراءً: تبويبات بعددها مثل قوائم الشحنات (الأصفر = ينتظر إجراءك)، كل واحد يفتح قائمته مصفّاة
+  // ما ينتظر إجراءً: تبويبات بعددها مثل قوائم الشحنات (الأسفلت الداكن = ينتظر إجراءك)، كل واحد يفتح قائمته مصفّاة
   const todo = [
     { key: "leaves", n: d.pending.leaves, label: "إجازات بانتظار الاعتماد", href: "/hr/leaves?status=pending" },
     { key: "advances", n: d.pending.advances, label: "طلبات مقدم عمولة", href: "/hr/advances?status=pending" },

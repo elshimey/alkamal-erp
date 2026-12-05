@@ -108,7 +108,7 @@ export function NavLinks({
           href={first.href}
           className={`group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-200 ${
             on
-              ? "bg-white/[0.08] font-semibold text-brand-500"
+              ? "bg-white/[0.08] font-semibold text-brand-300"
               : "text-white/75 hover:bg-white/[0.05] hover:text-white"
           }`}
         >
@@ -117,7 +117,7 @@ export function NavLinks({
           />
           <span
             className={
-              on ? "text-brand-500" : "text-white/45 group-hover:text-brand-500"
+              on ? "text-brand-300" : "text-white/45 group-hover:text-brand-300"
             }
           >
             <Icon name={g.icon} className="size-[18px]" />
@@ -150,8 +150,8 @@ export function NavLinks({
         <span
           className={
             hasActive || isOpen
-              ? "text-brand-500"
-              : "text-white/45 group-hover:text-brand-500"
+              ? "text-brand-300"
+              : "text-white/45 group-hover:text-brand-300"
           }
         >
           <Icon name={g.icon} className="size-[18px]" />
@@ -159,7 +159,7 @@ export function NavLinks({
         <span className="rail-hide flex-1 whitespace-nowrap text-start">{g.title}</span>
         <svg
           viewBox="0 0 24 24"
-          className={`rail-hide size-4 text-white/35 transition-transform duration-200 rtl:rotate-180 ${isOpen ? "translate-x-[-2px] text-brand-500" : ""}`}
+          className={`rail-hide size-4 text-white/35 transition-transform duration-200 rtl:rotate-180 ${isOpen ? "translate-x-[-2px] text-brand-300" : ""}`}
           fill="none"
           stroke="currentColor"
           strokeWidth={2}
@@ -329,7 +329,7 @@ export function MobileNav({ groups, brand }: { groups: NavGroup[]; brand: { name
                 const isOpen = expanded === g.title || g.items.length === 1;
                 const single = g.items.length === 1 ? g.items[0] : null;
                 const linkCls = (href: string) =>
-                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${href === active ? "bg-brand-600 font-semibold text-asphalt-900" : "text-white/80 active:bg-white/10"}`;
+                  `flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition ${href === active ? "bg-brand-600 font-semibold text-white" : "text-white/80 active:bg-white/10"}`;
                 if (single)
                   return single.external ? (
                     <a key={g.title} href={single.href} className={linkCls(single.href)}>
@@ -348,7 +348,7 @@ export function MobileNav({ groups, brand }: { groups: NavGroup[]; brand: { name
                       type="button"
                       onClick={() => setState((x) => ({ ...x, expanded: isOpen ? "" : g.title }))}
                       aria-expanded={isOpen}
-                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition active:bg-white/10 ${g.title === current ? "text-brand-500" : "text-white/85"}`}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition active:bg-white/10 ${g.title === current ? "text-brand-300" : "text-white/85"}`}
                     >
                       <Icon name={g.icon} className="size-5" />
                       <span className="flex-1 text-start font-medium">{g.title}</span>

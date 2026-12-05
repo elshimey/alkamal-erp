@@ -85,7 +85,7 @@ export function Sidebar({ initialPinned, children }: { initialPinned: boolean; c
           title={pinned ? "طيّ القائمة (تنفتح عند تمرير الماوس)" : "تثبيت القائمة مفتوحة"}
           aria-label={pinned ? "طيّ القائمة" : "تثبيت القائمة"}
           aria-pressed={pinned}
-          className={`absolute top-3 end-2 rounded-lg p-1.5 transition ${expanded ? "opacity-100" : "pointer-events-none opacity-0"} ${pinned ? "text-brand-500 hover:bg-white/10" : "text-white/50 hover:bg-white/10 hover:text-white"}`}
+          className={`absolute top-3 end-2 rounded-lg p-1.5 transition ${expanded ? "opacity-100" : "pointer-events-none opacity-0"} ${pinned ? "text-brand-300 hover:bg-white/10" : "text-white/50 hover:bg-white/10 hover:text-white"}`}
         >
           <svg viewBox="0 0 24 24" className={`size-4 transition-transform ${pinned ? "" : "rotate-45"}`} fill={pinned ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} strokeLinejoin="round">
             <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z" />

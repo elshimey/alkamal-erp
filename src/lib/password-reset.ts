@@ -71,7 +71,7 @@ export async function requestPasswordReset(sql: Sql, company: string, identifier
         html: `<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.8;color:#1b2126">
 <p>مرحباً ${escapeHtml(a.name)}،</p>
 <p>طلبتَ استرجاع كلمة المرور في <b>${escapeHtml(company)}</b>. اضغط الزر لتعيين كلمة مرور جديدة، والرابط صالح ساعة واحدة.</p>
-<p><a href="${link}" style="display:inline-block;background:#e9a100;color:#1b2126;padding:10px 22px;border-radius:8px;text-decoration:none;font-weight:bold">تعيين كلمة مرور جديدة</a></p>
+<p><a href="${link}" style="display:inline-block;background:#0f5e59;color:#ffffff;padding:10px 22px;border-radius:8px;text-decoration:none;font-weight:bold">تعيين كلمة مرور جديدة</a></p>
 <p style="color:#6b7280;font-size:13px">إن لم تطلب ذلك فتجاهل هذه الرسالة، وكلمة مرورك الحالية تبقى كما هي.</p></div>`,
       });
       sentTo.push(a.email);

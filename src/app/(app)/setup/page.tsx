@@ -20,7 +20,7 @@ export default async function SetupPage() {
       <div className="mb-6 max-w-3xl rounded-2xl bg-asphalt-900 p-5 text-white shadow-sm">
         <div className="flex items-baseline justify-between gap-3">
           <span className="font-display text-lg font-semibold">{done === steps.length ? "اكتمل الإعداد، النظام جاهز للعمل" : `أنجزت ${done} من ${steps.length} خطوات`}</span>
-          <span className="ltr-nums text-2xl font-bold text-brand-500">{pct}%</span>
+          <span className="ltr-nums text-2xl font-bold text-brand-300">{pct}%</span>
         </div>
         <div className="mt-3 h-2.5 overflow-hidden rounded-full bg-white/15">
           <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${pct}%` }} />
@@ -41,7 +41,7 @@ export default async function SetupPage() {
               className={`flex flex-col gap-3 rounded-2xl border bg-white p-4 shadow-sm sm:flex-row sm:items-center ${current ? "border-brand-500 ring-2 ring-brand-500/30" : "border-gray-200"}`}
             >
               <span
-                className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${s.done ? "bg-green-600 text-white" : current ? "bg-brand-600 text-brand-900" : "bg-gray-100 text-gray-500"}`}
+                className={`flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${s.done ? "bg-green-600 text-white" : current ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-500"}`}
               >
                 {s.done ? <Icon name="check" className="size-5" /> : <span className="ltr-nums">{i + 1}</span>}
               </span>
@@ -58,7 +58,7 @@ export default async function SetupPage() {
                 )}
                 <Link
                   href={s.href}
-                  className={`rounded-lg px-3 py-2 text-sm font-medium shadow-sm ${s.done ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-brand-600 font-semibold text-brand-900 hover:bg-brand-500"}`}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium shadow-sm ${s.done ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-brand-600 font-semibold text-white hover:bg-brand-500"}`}
                 >
                   {s.done ? "مراجعة" : s.action}
                 </Link>

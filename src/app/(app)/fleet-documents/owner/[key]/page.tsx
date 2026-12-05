@@ -90,7 +90,7 @@ export default async function OwnerDocumentsPage({ params, searchParams }: { par
                     href={`${self}?new=1&type=${type.id}`}
                     scroll={false}
                     prefetch={false}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${current ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-brand-600 text-brand-900 hover:bg-brand-500"}`}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${current ? "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50" : "bg-brand-600 text-white hover:bg-brand-500"}`}
                   >
                     {current ? "تجديد" : "+ إضافة"}
                   </Link>

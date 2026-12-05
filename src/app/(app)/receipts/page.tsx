@@ -257,7 +257,7 @@ export default async function ReceiptsPage({ searchParams }: { searchParams: Pro
                 </ActionForm>
               )}
               {openDoc.r.kind === "advance" && openDoc.r.status === "posted" && canCreate && (
-                <Link href={`/receipts/${openDoc.r.id}/apply`} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+                <Link href={`/receipts/${openDoc.r.id}/apply`} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500">
                   تطبيق على فواتير
                 </Link>
               )}

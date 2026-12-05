@@ -185,7 +185,7 @@ export default async function QuotationsPage({ searchParams }: { searchParams: P
     <>
       <PageHeader title="عروض الأسعار" description="عرض سعر للعميل بالمسارات والأسعار ونوع الشحن (الدولي بضريبة صفرية والداخلي 15%)، يُرسل ويُطبع، وعند قبوله يتحول بضغطة إلى فاتورة مسودة.">
         {canCreate && (
-          <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500">
+          <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">
             + إنشاء
           </Link>
         )}

@@ -168,7 +168,7 @@ export function ReceiptForm({
 
   return (
     <div className="mx-auto max-w-4xl">
-      <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f7f7f5)]/95 px-1 py-3 backdrop-blur">
+      <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f5f7f7)]/95 px-1 py-3 backdrop-blur">
         <h1 className="font-display text-2xl font-semibold text-brand-900">{title}</h1>
         <div className="ms-auto flex items-center gap-2">
           <button type="button" onClick={() => router.back()} className="rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-gray-100">
@@ -178,7 +178,7 @@ export function ReceiptForm({
             type="button"
             onClick={submit}
             disabled={!canSave}
-            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? <Truck className="w-7" spinning /> : <Icon name="check" className="size-4" />}
             {willPost ? "تسجيل" : "حفظ مسودة"}

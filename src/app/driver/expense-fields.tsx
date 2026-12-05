@@ -36,7 +36,7 @@ export function ExpenseFields({
           {types.map((k) => (
             <label key={k} className="cursor-pointer">
               <input type="radio" name="type" value={k} checked={kind === k} onChange={() => setKind(k)} className="peer sr-only" />
-              <span className="block rounded-xl border border-gray-300 px-2 py-2.5 text-center text-sm font-medium peer-checked:border-asphalt-900 peer-checked:bg-asphalt-900 peer-checked:text-brand-500">
+              <span className="block rounded-xl border border-gray-300 px-2 py-2.5 text-center text-sm font-medium peer-checked:border-asphalt-900 peer-checked:bg-asphalt-900 peer-checked:text-brand-300">
                 {t.expenseTypes[k]}
               </span>
             </label>
@@ -75,7 +75,7 @@ export function ExpenseFields({
           {(["custody", "company"] as const).map((p) => (
             <label key={p} className="cursor-pointer" htmlFor={`${idPrefix}-${p}`}>
               <input id={`${idPrefix}-${p}`} type="radio" name="payer" value={p} defaultChecked={(defaults.payer ?? "custody") === p} className="peer sr-only" />
-              <span className="block rounded-xl border border-gray-300 px-2 py-2.5 text-center text-sm font-medium peer-checked:border-asphalt-900 peer-checked:bg-asphalt-900 peer-checked:text-brand-500">
+              <span className="block rounded-xl border border-gray-300 px-2 py-2.5 text-center text-sm font-medium peer-checked:border-asphalt-900 peer-checked:bg-asphalt-900 peer-checked:text-brand-300">
                 {t.x.payers[p]}
               </span>
             </label>

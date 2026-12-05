@@ -46,7 +46,7 @@ test("الكمبيوتر: الشحنات والفواتير والسندات ص�
     }
   }
 
-  // الشحنة المسودة غير المرسلة: «أرسلها للسائق» بالأصفر في صفها
+  // الشحنة المسودة غير المرسلة: «أرسلها للسائق» بالأخضر في صفها
   await page.goto("/waybills?status=draft");
   await expect(page.locator("main tbody").getByRole("button", { name: "أرسلها للسائق" }).first()).toBeVisible();
 

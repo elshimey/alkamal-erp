@@ -226,7 +226,7 @@ export function HrAddBar({ base, label, view, canCreate, keep = "" }: { base: st
   const tab = (v: "table" | "sheet", text: string) => (
     <Link
       href={v === "sheet" ? `${base}?view=sheet${keep}` : `${base}${keep ? `?${keep.slice(1)}` : ""}`}
-      className={`px-3 py-1.5 text-sm transition ${view === v ? "bg-asphalt-900 font-semibold text-brand-500" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+      className={`px-3 py-1.5 text-sm transition ${view === v ? "bg-asphalt-900 font-semibold text-brand-300" : "bg-white text-gray-600 hover:bg-gray-50"}`}
     >
       {text}
     </Link>

@@ -141,7 +141,7 @@ export function CustomerChargesEditor({
             className={`line-in space-y-2.5 rounded-xl border p-3 transition-colors duration-300 ${billTo === "company" ? "border-dashed border-gray-300 bg-white" : "border-brand-100 bg-brand-50/40"}`}
           >
             <div className="flex items-center gap-2 text-xs text-gray-500">
-              <span className="grid size-5 place-items-center rounded-md bg-asphalt-900 text-[10px] font-bold text-brand-500">{i + 1}</span>
+              <span className="grid size-5 place-items-center rounded-md bg-asphalt-900 text-[10px] font-bold text-brand-300">{i + 1}</span>
               مصروف
               <button type="button" aria-label="حذف المصروف" onClick={() => onChange(rows.filter((_, k) => k !== i))} className="ms-auto rounded-lg p-1 text-gray-400 transition-colors hover:bg-red-50 hover:text-red-600">
                 <Icon name="close" className="size-4" />

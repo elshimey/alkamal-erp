@@ -153,7 +153,7 @@ export default async function DriverTripRequestsPage({ searchParams }: { searchP
 
             {open.r.status === "pending" && canAct && (
               <div className="flex flex-col gap-4">
-                <Link href={`/waybills?fromRequest=${open.r.id}`} className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+                <Link href={`/waybills?fromRequest=${open.r.id}`} className="rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-semibold text-white shadow-sm hover:bg-brand-500">
                   تحويل لشحنة جديدة
                 </Link>
                 <p className="-mt-2 text-xs text-gray-500">تفتح نافذة الشحنة بالسائق والمركبة والتاريخ؛ تكمل العميل والمسار والسعر، ويمكنك فيها «حفظ واعتماد وإصدار فاتورة فوراً».</p>

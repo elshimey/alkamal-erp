@@ -287,7 +287,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           <Link
             key={t.label}
             href={href({ status: t.key, open: undefined, page: undefined })}
-            className={`rounded-full px-3.5 py-1.5 transition ${t.key === status ? "bg-asphalt-900 font-semibold text-brand-500" : "bg-white text-gray-600 shadow-sm hover:bg-brand-50"}`}
+            className={`rounded-full px-3.5 py-1.5 transition ${t.key === status ? "bg-asphalt-900 font-semibold text-brand-300" : "bg-white text-gray-600 shadow-sm hover:bg-brand-50"}`}
           >
             {t.label}
           </Link>
@@ -487,7 +487,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
           footer={
             <>
               {editable(openRow.e) && (
-                <Link href={href({ edit: String(openRow.e.id), open: undefined })} scroll={false} className={`${drawerBtn} !border-brand-600 !bg-brand-500 font-semibold !text-brand-900`}>
+                <Link href={href({ edit: String(openRow.e.id), open: undefined })} scroll={false} className={`${drawerBtn} !border-brand-600 !bg-brand-500 font-semibold !text-white`}>
                   تعديل
                 </Link>
               )}

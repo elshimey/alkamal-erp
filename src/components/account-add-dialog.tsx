@@ -163,7 +163,7 @@ export function AccountAddDialog({
           <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 transition hover:bg-gray-50">
             إلغاء
           </button>
-          <button type="button" onClick={submit} disabled={saving || !parents} className="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-brand-900 transition hover:bg-brand-500 disabled:opacity-60">
+          <button type="button" onClick={submit} disabled={saving || !parents} className="rounded-lg bg-brand-600 px-4 py-2 font-semibold text-white transition hover:bg-brand-500 disabled:opacity-60">
             {saving ? "جارٍ الإضافة…" : "إضافة واختيار"}
           </button>
         </div>

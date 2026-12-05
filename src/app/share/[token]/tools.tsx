@@ -28,7 +28,7 @@ export function SharedDocTools({ name, company }: { name: string; company: strin
         <button type="button" onClick={() => window.print()} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
           طباعة
         </button>
-        <button type="button" disabled={busy} onClick={download} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-50">
+        <button type="button" disabled={busy} onClick={download} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-50">
           <Icon name="download" className="size-4" />
           {busy ? "جارٍ التجهيز…" : "تحميل PDF"}
         </button>

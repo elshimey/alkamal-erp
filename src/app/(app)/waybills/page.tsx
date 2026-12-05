@@ -60,7 +60,7 @@ const TABS: { key: string; label: string }[] = [
   { key: "rejected", label: "مرفوضة" },
 ];
 
-// حالات تنتظر من المكتب خطوة: تُعلَّم بالأصفر في أزرار الحالات
+// حالات تنتظر من المكتب خطوة: تُعلَّم بالأسفلت الداكن في أزرار الحالات
 const ATTN = ["delivered", "pending_invoice"];
 
 const SHEET_TONE: Record<WaybillStatus, "gray" | "green" | "blue" | "amber" | "red"> = {
@@ -410,7 +410,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
     if (w.status === "rejected") return w.rejectionReason ? `مرفوضة: ${w.rejectionReason}` : null;
     return null;
   };
-  /** زر «الخطوة التالية» في صف الكمبيوتر: نفس بند العمليات باسم قصير، والأصفر لما ينتظر إجراءً منا */
+  /** زر «الخطوة التالية» في صف الكمبيوتر: نفس بند العمليات باسم قصير، والأخضر لما ينتظر إجراءً منا */
   const rowNext = (r: Row): { item?: MenuItem; label?: string; go?: boolean; note?: string } => {
     const w = r.w;
     const items = menu(w, r.invoiceId, r.invoice);
@@ -504,7 +504,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
                   const st = waybillState(w.status, r.invoiceId, r.invoiceWaybills);
                   const nx = rowNext(r);
                   return (
-                    <ClickRow key={w.id} href={open} kidOf={kid?.of} hidden={kid ? !kid.open : undefined} className={`transition hover:bg-brand-50/40 ${w.id === openId ? "bg-brand-50/70" : kid ? "bg-[#fcfaf4]" : ""}`}>
+                    <ClickRow key={w.id} href={open} kidOf={kid?.of} hidden={kid ? !kid.open : undefined} className={`transition hover:bg-brand-50/40 ${w.id === openId ? "bg-brand-50/70" : kid ? "bg-[#f8fbfa]" : ""}`}>
                       <Td>{(canUpdate || canApprove || canInvoice) && <RowCheck form={BULK_FORM} id={w.id} amount={showPrices ? w.amount : "0"} group={kid?.of} />}</Td>
                       <NumDateCell number={w.number} date={w.waybillDate} href={open} kid={kid ? (kid.last ? "last" : "mid") : undefined} />
                       <Td>
@@ -550,7 +550,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
     const startOpen = g.rows.some((r) => r.w.id === openId);
     const total = g.rows.reduce((t, r) => t + Number(r.w.amount), 0);
     return [
-      <tr key={key} className="bg-[#f6f3ea] transition hover:bg-[#f1ecdd]" data-merged-group={g.invoice.number}>
+      <tr key={key} className="bg-[#f1f5f4] transition hover:bg-[#e7efed]" data-merged-group={g.invoice.number}>
         <Td>{(canUpdate || canApprove || canInvoice) && <GroupCheck form={BULK_FORM} group={key} />}</Td>
         <td className="px-4 py-2.5 whitespace-nowrap">
           <span className="flex items-center">
@@ -559,7 +559,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
               <Link href={href} className="ltr-nums font-semibold text-asphalt-900 hover:text-brand-700 hover:underline">
                 {g.invoice.number}
               </Link>
-              <span className="ms-1.5 rounded-full bg-asphalt-900 px-2 py-px text-[11px] font-semibold text-brand-500">{g.rows.length} شحنات</span>
+              <span className="ms-1.5 rounded-full bg-asphalt-900 px-2 py-px text-[11px] font-semibold text-brand-300">{g.rows.length} شحنات</span>
               <Sub>
                 {issued ? "فاتورة صادرة" : "مسودة فاتورة"} · <span className="ltr-nums">{dates[0] === dates[dates.length - 1] ? fmtDate(dates[0]) : `${fmtDate(dates[0])} - ${fmtDate(dates[dates.length - 1])}`}</span>
               </Sub>
@@ -682,7 +682,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
       }
       footer={
         <>
-          {openPrimary && <ActionButton item={openPrimary} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-60" />}
+          {openPrimary && <ActionButton item={openPrimary} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-60" />}
           <Link href={`/waybills/${openDoc.w.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
             <Icon name="expand" className="size-4" />
             فتح كاملة
@@ -750,7 +750,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
               href={k === "transport" ? withParam(listUrl({ open: String(openDoc.w.id) }), "doc", "transport") : listUrl({ open: String(openDoc.w.id) })}
               scroll={false}
               replace
-              className={`rounded-full px-3 py-1 text-sm ${docVariant === k ? "bg-asphalt-900 font-semibold text-brand-500" : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}
+              className={`rounded-full px-3 py-1 text-sm ${docVariant === k ? "bg-asphalt-900 font-semibold text-brand-300" : "border border-gray-300 bg-white text-gray-700 hover:bg-gray-50"}`}
             >
               {l}
             </Link>
@@ -771,7 +771,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
           </Link>
         )}
         {canCreate && !bulkAdding && (
-          <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500">
+          <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">
             + إنشاء
           </Link>
         )}

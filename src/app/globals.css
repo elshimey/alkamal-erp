@@ -1,39 +1,61 @@
 @import "tailwindcss";
 
-/* هوية «الكمال للنقليات»: أسفلت الطريق + أصفر إشارات المرور، مع خط الطريق المتقطع كعنصر متكرر */
+/* هوية «الكمال للنقليات» (الشكل ج «الهادئ»، قرار أحمد 2026-12-05): أخضر هادئ + أسفلت الطريق ورمادي الرصيف،
+   بلا برتقالي ولا أصفر في أي مكان، مع خط الطريق المتقطع كعنصر متكرر */
 @theme {
   --font-sans: var(--font-body), "Segoe UI", Tahoma, "Noto Sans Arabic", system-ui, sans-serif;
   /* خط العناوين والأرقام الكبيرة */
   --font-display: var(--font-heading), var(--font-body), system-ui, sans-serif;
 
-  /* أصفر الإشارة: للأزرار والتمييز */
-  --color-brand-50: #fff8e6;
-  --color-brand-100: #fdebb8;
-  --color-brand-500: #f5b82e;
-  --color-brand-600: #e9a100;
+  /* الأخضر الهادئ: للأزرار والتمييز */
+  --color-brand-50: #e8f2f0;
+  --color-brand-100: #cfe6e2;
+  /* النعناعي الفاتح: لون الهوية فوق الأسفلت الداكن */
+  --color-brand-300: #8fd0c6;
+  --color-brand-500: #13706a;
+  --color-brand-600: #0f5e59;
   /* للروابط والنصوص المميزة (تباين كافٍ على الأبيض) */
-  --color-brand-700: #8a5c00;
-  /* الأسفلت: للقائمة الجانبية والعناوين */
-  --color-brand-900: #1b2126;
+  --color-brand-700: #0b4a46;
+  /* حبر العناوين */
+  --color-brand-900: #16302d;
+
+  /* الزوايا أنعم في كل البطاقات والأزرار والخانات */
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+
+  /* لا برتقالي ولا أصفر (طلب أحمد 2026-12-05): درجات الكهرماني والبرتقالي في التنبيهات صارت رمادي الأسفلت والرصيف */
+  --color-amber-50: #eef1f3;
+  --color-amber-100: #e2e7ea;
+  --color-amber-200: #cdd5da;
+  --color-amber-300: #b3bec5;
+  --color-amber-400: #8a969e;
+  --color-amber-500: #6b7880;
+  --color-amber-600: #55626a;
+  --color-amber-700: #3d4952;
+  --color-amber-800: #303a42;
+  --color-amber-900: #232b31;
+  --color-orange-500: #4a5761;
 
   --color-asphalt-600: #3d4952;
   --color-asphalt-700: #303a42;
   --color-asphalt-800: #232b31;
   --color-asphalt-900: #1b2126;
-  --color-concrete: #f3f1eb;
+  --color-concrete: #e9f0ee;
 
   /* ألوان الحالات (معنى ثابت في كل الشاشات):
      محايد = مسودة/ملغى/متوقف، معلومة = معتمد وينتظر خطوته التالية أو جارٍ،
      تنبيه = ينتظر إجراءً منك، نجاح = مكتمل/مرحّل/مسدد، خطر = مرفوض/متأخر/منتهٍ */
-  --color-st-neutral-bg: #eeece6;
+  --color-st-neutral-bg: #eef1f0;
   --color-st-neutral-fg: #3d4952;
   --color-st-neutral-dot: #8a949c;
   --color-st-info-bg: #e3eef4;
   --color-st-info-fg: #1f5470;
   --color-st-info-dot: #3a86ad;
-  --color-st-warn-bg: #fdf0c8;
-  --color-st-warn-fg: #7a5200;
-  --color-st-warn-dot: #e9a100;
+  /* ينتظر إجراءً: أسفلت داكن وكتابة بيضاء (كان أصفر حتى 2026-12-05) */
+  --color-st-warn-bg: #2f383f;
+  --color-st-warn-fg: #ffffff;
+  --color-st-warn-dot: #d5dbdf;
   --color-st-ok-bg: #e2f2e7;
   --color-st-ok-fg: #1d6337;
   --color-st-ok-dot: #2f9a57;
@@ -52,7 +74,7 @@
 
 body {
   background: var(--color-concrete);
-  color: #1f2428;
+  color: #16302d;
 }
 
 h1,
@@ -237,7 +259,7 @@ aside:hover > .road-line {
   bottom: 5px;
   width: 36px;
   height: 12px;
-  background: radial-gradient(ellipse at right center, rgba(255, 236, 160, 0.75), rgba(255, 236, 160, 0) 70%);
+  background: radial-gradient(ellipse at right center, rgba(235, 245, 243, 0.75), rgba(235, 245, 243, 0) 70%);
   clip-path: polygon(0 0, 100% 40%, 100% 60%, 0 100%);
   pointer-events: none;
 }
@@ -617,7 +639,7 @@ table[data-report]:not([data-noserial]) > tbody > tr:not(.font-bold):not(.font-s
 /* القسم الذي يكتب فيه المستخدم يضيء */
 .panel-sec[data-cur="1"] {
   border-color: var(--color-brand-500);
-  box-shadow: 0 0 0 4px rgb(245 184 46 / 0.14);
+  box-shadow: 0 0 0 4px rgb(15 94 89 / 0.12);
 }
 /* البند الجديد ينزلق للداخل */
 @keyframes line-in {

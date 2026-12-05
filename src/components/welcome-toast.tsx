@@ -18,7 +18,7 @@ export function WelcomeToast({ cookie, title, text }: { cookie: string; title: s
         <Truck className="w-9" />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="font-display font-semibold text-brand-500">{title}</div>
+        <div className="font-display font-semibold text-brand-300">{title}</div>
         <div className="text-sm text-white/75">{text}</div>
       </div>
       <button type="button" onClick={() => setOpen(false)} aria-label="إغلاق" className="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white">

@@ -94,7 +94,7 @@ export default async function DriverLoginPage() {
                 <button
                   type="submit"
                   aria-pressed={l === lang}
-                  className={`w-full rounded-xl px-2 py-2.5 text-sm font-medium transition ${l === lang ? "bg-asphalt-900 text-brand-500 shadow" : "bg-white text-gray-700 ring-1 ring-black/10 hover:ring-brand-600/50"}`}
+                  className={`w-full rounded-xl px-2 py-2.5 text-sm font-medium transition ${l === lang ? "bg-asphalt-900 text-brand-300 shadow" : "bg-white text-gray-700 ring-1 ring-black/10 hover:ring-brand-600/50"}`}
                 >
                   {LANG_NAMES[l]}
                 </button>

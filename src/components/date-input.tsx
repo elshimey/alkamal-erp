@@ -321,7 +321,7 @@ function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anc
   const curY = Number(today.slice(0, 4));
   const curM = Number(today.slice(5, 7)) - 1;
   const pickBtn = (active: boolean, current: boolean) =>
-    `ltr-nums grid h-10 place-items-center rounded-lg text-sm transition ${active ? "bg-brand-600 font-bold text-brand-900" : current ? "font-bold text-brand-800 ring-1 ring-brand-400 ring-inset hover:bg-brand-50" : "hover:bg-brand-50"}`;
+    `ltr-nums grid h-10 place-items-center rounded-lg text-sm transition ${active ? "bg-brand-600 font-bold text-white" : current ? "font-bold text-brand-800 ring-1 ring-brand-400 ring-inset hover:bg-brand-50" : "hover:bg-brand-50"}`;
   const headBtn = (on: boolean) => `flex items-center whitespace-nowrap gap-1 rounded-lg border px-2 py-1 transition ${on ? "border-brand-400 bg-brand-50 text-brand-900" : "border-gray-200 hover:border-brand-300 hover:bg-gray-50"}`;
   const caret = (on: boolean) => (
     <svg viewBox="0 0 24 24" className={`size-3.5 text-gray-500 transition-transform ${on ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth={2.5} aria-hidden>
@@ -426,7 +426,7 @@ function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anc
               onClick={() => onPick(iso)}
               aria-label={`${d} ${MONTHS[view.m]} ${view.y}`}
               aria-pressed={on}
-              className={`ltr-nums grid h-8 place-items-center rounded-lg transition ${on ? "bg-brand-600 font-bold text-brand-900" : iso === today ? "font-bold text-brand-800 ring-1 ring-brand-400 ring-inset" : "hover:bg-brand-50"} ${ok ? "" : "cursor-not-allowed opacity-30"}`}
+              className={`ltr-nums grid h-8 place-items-center rounded-lg transition ${on ? "bg-brand-600 font-bold text-white" : iso === today ? "font-bold text-brand-800 ring-1 ring-brand-400 ring-inset" : "hover:bg-brand-50"} ${ok ? "" : "cursor-not-allowed opacity-30"}`}
             >
               {d}
             </button>

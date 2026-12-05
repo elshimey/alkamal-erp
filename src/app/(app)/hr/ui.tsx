@@ -62,7 +62,7 @@ export function EntryPanel({ icon, title, hint, children, open }: { icon: IconNa
   return (
     <details open={open} className="group mb-5 rounded-2xl border border-black/[0.06] bg-white shadow-sm print:hidden">
       <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5">
-        <span className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-brand-900">
+        <span className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-white">
           <Icon name={icon} className="size-4" />
         </span>
         <span className="font-semibold text-brand-900">{title}</span>

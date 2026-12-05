@@ -70,10 +70,10 @@ export default async function LeavesPage({ searchParams }: { searchParams: Promi
       />
 
       <nav className="mb-5 flex gap-2 text-sm">
-        <Link href={BASE} className={`rounded-full px-4 py-1.5 ${!balancesTab ? "bg-asphalt-900 text-brand-500" : "bg-white text-gray-600 shadow-sm"}`}>
+        <Link href={BASE} className={`rounded-full px-4 py-1.5 ${!balancesTab ? "bg-asphalt-900 text-brand-300" : "bg-white text-gray-600 shadow-sm"}`}>
           الطلبات
         </Link>
-        <Link href={`${BASE}?tab=balances`} className={`rounded-full px-4 py-1.5 ${balancesTab ? "bg-asphalt-900 text-brand-500" : "bg-white text-gray-600 shadow-sm"}`}>
+        <Link href={`${BASE}?tab=balances`} className={`rounded-full px-4 py-1.5 ${balancesTab ? "bg-asphalt-900 text-brand-300" : "bg-white text-gray-600 shadow-sm"}`}>
           أرصدة الإجازات
         </Link>
       </nav>

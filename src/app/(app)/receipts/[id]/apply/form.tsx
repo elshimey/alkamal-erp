@@ -90,7 +90,7 @@ export function ApplyForm({ receiptId, remaining, invoices, today, minDate, post
           المطبق <b className="ltr-nums">{fmt(total)}</b> من <span className="ltr-nums">{fmt(remaining)}</span>
           {over && <span className="ms-2 text-xs text-red-700">أكبر من المتاح أو من رصيد فاتورة</span>}
         </span>
-        <button type="button" onClick={submit} disabled={pending || !total || over} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 disabled:opacity-50">
+        <button type="button" onClick={submit} disabled={pending || !total || over} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white disabled:opacity-50">
           تطبيق
         </button>
       </div>

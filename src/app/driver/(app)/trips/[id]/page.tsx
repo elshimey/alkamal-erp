@@ -100,7 +100,7 @@ export default async function TripPage({ params }: { params: Promise<{ id: strin
       <Section
         title={t.x.tripExpenses}
         action={
-          <Link href={`/driver/expenses?trip=${trip.id}`} className="rounded-xl bg-asphalt-900 px-3 py-2 text-sm font-semibold text-brand-500 active:scale-[0.98]">
+          <Link href={`/driver/expenses?trip=${trip.id}`} className="rounded-xl bg-asphalt-900 px-3 py-2 text-sm font-semibold text-brand-300 active:scale-[0.98]">
             {t.x.addForTrip}
           </Link>
         }

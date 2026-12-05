@@ -20,7 +20,7 @@ export function GroupToggle({ group, count, defaultOpen = false }: { group: stri
         setOpen(next);
         for (const el of document.querySelectorAll<HTMLElement>(`[data-kid-of="${group}"]`)) el.hidden = !next;
       }}
-      className={`me-2 inline-grid size-7 shrink-0 place-items-center rounded-lg border text-[11px] transition ${open ? "-rotate-90 border-asphalt-900 bg-asphalt-900 text-brand-500" : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"}`}
+      className={`me-2 inline-grid size-7 shrink-0 place-items-center rounded-lg border text-[11px] transition ${open ? "-rotate-90 border-asphalt-900 bg-asphalt-900 text-brand-300" : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"}`}
     >
       ◀
     </button>

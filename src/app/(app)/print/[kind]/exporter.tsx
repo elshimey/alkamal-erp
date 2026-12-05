@@ -77,7 +77,7 @@ export function BatchExporter({ title, auto, mode = "zip" }: { title: string; au
         <button type="button" onClick={() => window.print()} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
           طباعة الكل
         </button>
-        <button type="button" disabled={state.busy} onClick={run} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500 disabled:opacity-50">
+        <button type="button" disabled={state.busy} onClick={run} className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-brand-500 disabled:opacity-50">
           <Icon name="download" className="size-4" />
           {mode === "pdf" && state.total <= 1 ? "تنزيل PDF" : "تنزيل ملف مضغوط"}
         </button>

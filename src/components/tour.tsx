@@ -131,7 +131,7 @@ export function StartTourButton({ id, label = "ابدأ الجولة", step = 0,
   return (
     <button
       type="button"
-      className={className ?? "rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500"}
+      className={className ?? "rounded-lg bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500"}
       onClick={() => start(id, step)}
     >
       {label}
@@ -404,7 +404,7 @@ export function TourRunner() {
       </div>
       {progress}
       <div className="mb-1 flex items-center gap-2">
-        <span className="ltr-nums flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-brand-900">{state.step + 1}</span>
+        <span className="ltr-nums flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">{state.step + 1}</span>
         <span className="font-semibold text-brand-900">{step.title}</span>
       </div>
       <p className="text-sm leading-relaxed text-gray-600">{step.body}</p>
@@ -447,7 +447,7 @@ export function TourRunner() {
         className={
           waiting && rect && !prefilled
             ? "rounded-lg border border-gray-300 px-3 py-1.5 text-sm text-gray-600 hover:bg-gray-50"
-            : "rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-semibold text-brand-900 hover:bg-brand-500"
+            : "rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-500"
         }
       >
         {last ? "الختام" : waiting && rect && (step.optional || step.advance === "click") ? "تخطٍّ" : "التالي"}
@@ -468,7 +468,7 @@ export function TourRunner() {
   // في صفحة أخرى (ابتعد المستخدم عن الجولة): زر يعيده
   if (!onPage) {
     return corner(
-      <button type="button" onClick={() => router.push(step.href ?? step.path)} className="mt-3 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-500">
+      <button type="button" onClick={() => router.push(step.href ?? step.path)} className="mt-3 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-500">
         عُد إلى «{step.page}»
       </button>,
     );
@@ -620,7 +620,7 @@ function TourDone({ tour, state }: { tour: NonNullable<ReturnType<typeof tourByI
           <button type="button" className="rounded-lg border border-gray-300 px-3 py-2 text-sm hover:bg-gray-50" onClick={() => finish("/help")}>
             جولة أخرى
           </button>
-          <button type="button" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 hover:bg-brand-500" onClick={() => write(null)}>
+          <button type="button" className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-500" onClick={() => write(null)}>
             إنهاء
           </button>
         </div>

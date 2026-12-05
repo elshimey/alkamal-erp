@@ -91,7 +91,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     getCompany(db),
     getInvoiceTemplate(db),
   ]);
-  // أزرار الحالات بعددها (بنفس البحث والفترة)؛ الأصفر لما ينتظر إجراءً: مسودة تُصدر، ومتأخرة تُحصّل
+  // أزرار الحالات بعددها (بنفس البحث والفترة)؛ الأسفلت الداكن لما ينتظر إجراءً: مسودة تُصدر، ومتأخرة تُحصّل
   // الفاتورة التي فيها أكثر من شحنة: سهم يفتح شحناتها تحتها (قرار أحمد 2026-11-24)
   const mergedIds = view === "table" ? invoices.filter((x) => x.waybills > 1).map((x) => x.i.id) : [];
   const kidRows = mergedIds.length ? (await listWaybills(db, { invoiceIds: mergedIds, sort: "date_asc" }, 2000)).rows : [];
@@ -433,7 +433,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       footer={
         <>
           {openDoc.i.status === "draft" && !(openState.total > 0) && canUpdate && (
-            <Link href={withParam(listUrl({ open: String(openDoc.i.id) }), "edit", String(openDoc.i.id))} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+            <Link href={withParam(listUrl({ open: String(openDoc.i.id) }), "edit", String(openDoc.i.id))} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500">
               سعّرها
             </Link>
           )}
@@ -443,7 +443,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
             </ActionForm>
           )}
           {openDoc.i.status === "issued" && openState.paid < openState.total && canReceive && (
-            <Link href={`/receipts/new?customer=${openDoc.i.customerId}&invoice=${openDoc.i.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500">
+            <Link href={`/receipts/new?customer=${openDoc.i.customerId}&invoice=${openDoc.i.id}`} className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500">
               <Icon name="cash" className="size-4" />
               تسجيل دفعة
             </Link>
@@ -577,7 +577,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       <PageHeader title="فواتير المبيعات" description="فاتورة لشحنة أو لعدة شحنات مدمجة، أو فاتورة مباشرة ببنود حرة. تُحفظ مسودة برقم مسودة (DRF)، وعند الإصدار تأخذ رقمها الرسمي (INV) ويُقيد الإيراد والضريبة. الفاتورة التي تُرجع لمسودة بعد إصدارها تحتفظ برقمها الرسمي حفاظاً على التسلسل.">
         <ListActions bulkHref={canUpdate && "/invoices?view=sheet&status=draft"} addHref={canCreate && "/invoices?add=1"} addLabel="إدخال عدة فواتير" importHref={canCreate && "/import/sales-invoices"} />
         {canCreate && (
-          <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500">
+          <Link href={withParam(listUrl(), "new", "1")} scroll={false} className="rounded-lg bg-brand-600 px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500">
             + إنشاء فاتورة
           </Link>
         )}
@@ -586,7 +586,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
       {canCreate && queue.length > 0 && (
         <details className="group mb-5 rounded-2xl border border-brand-500/30 bg-brand-50/60 print:hidden">
           <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5">
-            <span className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-brand-900">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-brand-500 text-white">
               <Icon name="waybill" className="size-4" />
             </span>
             <span className="font-semibold text-brand-900">شحنات معتمدة بانتظار الفوترة</span>
@@ -817,7 +817,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               const kids = kidsOf(i.id);
               const key = `inv-${i.id}`;
               return [
-                <ClickRow key={i.id} href={open} className={`transition hover:bg-brand-50/40 ${i.id === openId ? "bg-brand-50/70" : kids.length > 1 ? "bg-[#f6f3ea]" : ""}`}>
+                <ClickRow key={i.id} href={open} className={`transition hover:bg-brand-50/40 ${i.id === openId ? "bg-brand-50/70" : kids.length > 1 ? "bg-[#f1f5f4]" : ""}`}>
                   <Td>{(canIssue || canUpdate || canRevert || canDelete) && <RowCheck form={BULK_FORM} id={i.id} amount={i.total} />}</Td>
                   {kids.length > 1 ? (
                     <td className="px-4 py-2.5 whitespace-nowrap">
@@ -827,7 +827,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                           <Link href={open} scroll={false} className="ltr-nums font-semibold text-asphalt-900 hover:text-brand-700 hover:underline">
                             {i.number}
                           </Link>
-                          <span className="ms-1.5 rounded-full bg-asphalt-900 px-2 py-px text-[11px] font-semibold text-brand-500">{kids.length} شحنات</span>
+                          <span className="ms-1.5 rounded-full bg-asphalt-900 px-2 py-px text-[11px] font-semibold text-brand-300">{kids.length} شحنات</span>
                           <Sub>
                             <span className="ltr-nums">{fmtDate(i.invoiceDate)}</span>
                           </Sub>
@@ -860,7 +860,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                 </ClickRow>,
                 ...(kids.length > 1
                   ? kids.map((r, n) => (
-                      <ClickRow key={`w-${r.w.id}`} href={`/waybills?open=${r.w.id}`} kidOf={key} hidden className="bg-[#fcfaf4] transition hover:bg-brand-50/40">
+                      <ClickRow key={`w-${r.w.id}`} href={`/waybills?open=${r.w.id}`} kidOf={key} hidden className="bg-[#f8fbfa] transition hover:bg-brand-50/40">
                         <Td />
                         <NumDateCell number={r.w.number} date={r.w.waybillDate} href={`/waybills?open=${r.w.id}`} kid={n === kids.length - 1 ? "last" : "mid"} />
                         <Td>

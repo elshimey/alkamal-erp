@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-const primary = "bg-brand-600 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500";
+const primary = "bg-brand-600 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500";
 
 /**
  * زر الإضافة على طريقة وافق: الجزء الكبير يضيف سجلاً واحداً مباشرة،

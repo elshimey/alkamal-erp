@@ -179,7 +179,7 @@ export function BulkEditor({
           <button type="button" onClick={cancel} disabled={!pending} className={btn}>
             إلغاء
           </button>
-          <button type="button" onClick={save} disabled={!pending || saving} className="rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-semibold text-brand-900 hover:bg-brand-500 disabled:opacity-50">
+          <button type="button" onClick={save} disabled={!pending || saving} className="rounded-lg bg-brand-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-brand-500 disabled:opacity-50">
             {saving ? (
               <span className="flex items-center gap-2">
                 <Truck className="w-7" spinning />

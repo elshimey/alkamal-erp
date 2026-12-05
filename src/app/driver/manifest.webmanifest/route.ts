@@ -13,7 +13,7 @@ export async function GET() {
       orientation: "portrait",
       dir: "rtl",
       lang: "ar",
-      background_color: "#f3f1eb",
+      background_color: "#e9f0ee",
       theme_color: "#1b2126",
       icons: [192, 512].map((size) => ({ src: `/driver/app-icon/${size}`, sizes: `${size}x${size}`, type: "image/png", purpose: "any maskable" })),
     },

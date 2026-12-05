@@ -8,7 +8,7 @@ export const TEMPLATE_LAYOUTS = {
 } as const;
 
 export const TEMPLATE_ACCENTS = {
-  road: { label: "أصفر الطريق", main: "#e9a100", dark: "#1b2126" },
+  road: { label: "أخضر الكمال", main: "#0f5e59", dark: "#16302d" },
   asphalt: { label: "أسفلت", main: "#5b6770", dark: "#232b31" },
   navy: { label: "أزرق", main: "#2563eb", dark: "#172554" },
   green: { label: "أخضر", main: "#16a34a", dark: "#14532d" },

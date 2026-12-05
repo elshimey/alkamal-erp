@@ -9,7 +9,7 @@ type Tone = "gray" | "blue" | "amber" | "green" | "red";
 const STRIPE: Record<Tone, string> = {
   gray: "before:bg-st-neutral-dot",
   blue: "before:bg-st-info-dot",
-  amber: "before:bg-st-warn-dot",
+  amber: "before:bg-asphalt-700",
   green: "before:bg-st-ok-dot",
   red: "before:bg-st-bad-dot",
 };
@@ -18,7 +18,7 @@ const STRIPE: Record<Tone, string> = {
 export function TruckGlyph({ className = "w-6", muted = false }: { className?: string; muted?: boolean }) {
   return (
     <svg viewBox="0 0 72 30" className={className} aria-hidden="true">
-      <rect x="22" y="3" width="48" height="18" rx="1.5" fill={muted ? "#c9c4b8" : "#e9a100"} />
+      <rect x="22" y="3" width="48" height="18" rx="1.5" fill={muted ? "#c3cdcb" : "#0f5e59"} />
       <path d="M3 21v-7.5L8.5 6H20v15Z" fill="#303a42" />
       <path d="M6 13 10 8h6.5v5Z" fill="#9fd3e6" />
       <circle cx="11" cy="25" r="4.2" fill="#1b2126" />
@@ -162,14 +162,14 @@ export function DocGroupCard({
 }) {
   return (
     <div data-doc-group className="relative mb-2 [&:has(details[open])]:mb-0">
-      <div aria-hidden className="absolute inset-x-5 -bottom-2.5 h-4 rounded-b-[16px] bg-[#e2dac3] [div:has(details[open])>&]:hidden" />
-      <div aria-hidden className="absolute inset-x-2.5 -bottom-1.5 h-4 rounded-b-[16px] bg-[#ece6d4] [div:has(details[open])>&]:hidden" />
-      <div className={`relative overflow-hidden rounded-[18px] bg-[#f6f3ea] px-3.5 pt-3.5 pb-3 shadow-[0_1px_2px_rgba(27,33,38,0.06),0_4px_14px_-6px_rgba(27,33,38,0.14)] before:absolute before:inset-y-3.5 before:right-0 before:w-[3px] before:rounded-e-[3px] ${STRIPE[status.tone]}`}>
+      <div aria-hidden className="absolute inset-x-5 -bottom-2.5 h-4 rounded-b-[16px] bg-[#d3dfdc] [div:has(details[open])>&]:hidden" />
+      <div aria-hidden className="absolute inset-x-2.5 -bottom-1.5 h-4 rounded-b-[16px] bg-[#dfe8e6] [div:has(details[open])>&]:hidden" />
+      <div className={`relative overflow-hidden rounded-[18px] bg-[#f1f5f4] px-3.5 pt-3.5 pb-3 shadow-[0_1px_2px_rgba(27,33,38,0.06),0_4px_14px_-6px_rgba(27,33,38,0.14)] before:absolute before:inset-y-3.5 before:right-0 before:w-[3px] before:rounded-e-[3px] ${STRIPE[status.tone]}`}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <Link href={href} className="ltr-nums font-display text-sm font-semibold whitespace-nowrap text-brand-900 underline-offset-2 hover:underline">
             {number}
           </Link>
-          <span className="rounded-full bg-asphalt-900 px-2 py-px text-[11px] font-semibold text-brand-500">{count} شحنات</span>
+          <span className="rounded-full bg-asphalt-900 px-2 py-px text-[11px] font-semibold text-brand-300">{count} شحنات</span>
           <Badge tone={status.tone}>{status.label}</Badge>
           {extraBadge && <Badge tone={extraBadge.tone}>{extraBadge.label}</Badge>}
           {date && <span className="ltr-nums ms-auto shrink-0 text-[11.5px] text-gray-500">{fmtDate(date)}</span>}
@@ -192,7 +192,7 @@ export function DocGroupCard({
           </div>
         )}
         <details open={open} className="group mt-2.5">
-          <summary className="cursor-pointer list-none rounded-[10px] border border-dashed border-[#cdbf96] bg-[#fffdf6] py-1.5 text-center text-[12.5px] font-semibold text-brand-700">
+          <summary className="cursor-pointer list-none rounded-[10px] border border-dashed border-[#a9bcb7] bg-[#fbfdfc] py-1.5 text-center text-[12.5px] font-semibold text-brand-700">
             <span className="group-open:hidden">عرض الشحنات ({count}) ▾</span>
             <span className="hidden group-open:inline">إخفاء الشحنات ▴</span>
           </summary>
@@ -233,10 +233,10 @@ export function SheetTrack({ from, to, steps, at, muted }: { from?: string; to?:
         </div>
       )}
       <div className="relative mx-1 mt-2.5 mb-1 h-6">
-        <div className="absolute inset-x-0 top-3 h-[3px] bg-[linear-gradient(to_left,#c9c4b8_55%,transparent_0)] bg-[length:10px_3px]" />
+        <div className="absolute inset-x-0 top-3 h-[3px] bg-[linear-gradient(to_left,#c3cdcb_55%,transparent_0)] bg-[length:10px_3px]" />
         <div className="absolute top-3 right-0 h-[3px] rounded-full bg-brand-600" style={{ width: `${pct}%` }} />
         <svg viewBox="0 0 72 30" className="absolute top-0 w-[26px]" style={{ right: `calc(${pct}% - ${(pct * 26) / 100}px)` }} aria-hidden="true">
-          <rect x="22" y="3" width="48" height="18" rx="1.5" fill={muted ? "#c9c4b8" : "#e9a100"} />
+          <rect x="22" y="3" width="48" height="18" rx="1.5" fill={muted ? "#c3cdcb" : "#0f5e59"} />
           <path d="M3 21v-7.5L8.5 6H20v15Z" fill="#303a42" />
           <path d="M6 13 10 8h6.5v5Z" fill="#9fd3e6" />
           <circle cx="11" cy="25" r="4.2" fill="#1b2126" />
@@ -281,7 +281,7 @@ export function SheetMoney({ lines, total }: { lines: [string, string][]; total:
       ))}
       <div className="flex justify-between gap-3 bg-asphalt-900 px-3 py-2.5 font-semibold text-white">
         <span>{total[0]}</span>
-        <span className="ltr-nums font-display text-base text-brand-500">{total[1]}</span>
+        <span className="ltr-nums font-display text-base text-brand-300">{total[1]}</span>
       </div>
     </div>
   );
@@ -289,4 +289,4 @@ export function SheetMoney({ lines, total }: { lines: [string, string][]; total:
 
 /** أزرار أسفل المعاينة: الرئيسي بعرض كامل والباقي نصفان. */
 export const sheetBtn = "inline-flex h-12 items-center justify-center gap-1.5 rounded-[14px] border border-gray-200 bg-white px-3 text-sm font-semibold text-gray-800 disabled:opacity-60";
-export const sheetPrimary = "col-span-2 inline-flex h-12 items-center justify-center gap-1.5 rounded-[14px] bg-brand-600 px-3 text-sm font-semibold text-brand-900 shadow-sm disabled:opacity-60";
+export const sheetPrimary = "col-span-2 inline-flex h-12 items-center justify-center gap-1.5 rounded-[14px] bg-brand-600 px-3 text-sm font-semibold text-white shadow-sm disabled:opacity-60";

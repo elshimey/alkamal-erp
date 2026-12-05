@@ -44,7 +44,7 @@ export default async function DriverHome() {
       </Link>
 
       {driver.vehicle && (
-        <Link href="/driver/trips/new" className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-asphalt-900 p-4 text-base font-semibold text-brand-500 shadow-sm transition active:scale-[0.99]">
+        <Link href="/driver/trips/new" className="mb-4 flex items-center justify-center gap-2 rounded-2xl bg-asphalt-900 p-4 text-base font-semibold text-brand-300 shadow-sm transition active:scale-[0.99]">
           <span aria-hidden>🚚</span>
           {t.req.start}
         </Link>

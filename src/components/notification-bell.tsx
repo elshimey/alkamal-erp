@@ -129,7 +129,7 @@ export function NotificationBell() {
   const readList = shown.filter((a) => a.read);
   const item = (a: (typeof shown)[number]) => (
     <li key={a.key}>
-      <button type="button" onClick={() => go(a.key, a.href)} className="relative flex w-full items-start gap-3 px-4 py-2.5 text-start text-sm transition hover:bg-[#faf8f3] active:bg-gray-100">
+      <button type="button" onClick={() => go(a.key, a.href)} className="relative flex w-full items-start gap-3 px-4 py-2.5 text-start text-sm transition hover:bg-[#f6f9f8] active:bg-gray-100">
         {!a.read && <span aria-label="غير مقروء" className="absolute start-1.5 top-6 size-1.5 rounded-full bg-brand-600" />}
         <span className={`flex size-9 shrink-0 items-center justify-center rounded-[11px] ${a.read ? "bg-gray-100 text-gray-400" : TILE[a.tone]}`}>
           <Icon name={a.icon} className="size-[18px]" />
@@ -146,10 +146,10 @@ export function NotificationBell() {
       className={
         narrow
           ? "animate-sheet-up absolute inset-x-0 bottom-0 flex max-h-[82dvh] flex-col overflow-hidden rounded-t-3xl bg-white shadow-[0_-16px_40px_-12px_rgba(27,33,38,0.3)]"
-          : "absolute end-0 z-50 mt-2 flex max-h-[min(36rem,calc(100dvh-6rem))] w-[25rem] flex-col overflow-hidden rounded-2xl border border-[#e7e2d6] bg-white shadow-[0_24px_48px_-16px_rgba(27,33,38,0.28),0_2px_6px_rgba(27,33,38,0.06)]"
+          : "absolute end-0 z-50 mt-2 flex max-h-[min(36rem,calc(100dvh-6rem))] w-[25rem] flex-col overflow-hidden rounded-2xl border border-[#dde6e4] bg-white shadow-[0_24px_48px_-16px_rgba(27,33,38,0.28),0_2px_6px_rgba(27,33,38,0.06)]"
       }
     >
-      {narrow && <span aria-hidden="true" className="mx-auto mt-2.5 mb-0.5 h-[5px] w-10 shrink-0 rounded-full bg-[#d9d3c5]" />}
+      {narrow && <span aria-hidden="true" className="mx-auto mt-2.5 mb-0.5 h-[5px] w-10 shrink-0 rounded-full bg-[#cfd9d7]" />}
       <div className="flex shrink-0 items-center justify-between px-4 pt-3 pb-2.5">
         <span className="flex items-center gap-2 font-display text-lg font-semibold text-asphalt-900">
           التنبيهات
@@ -166,7 +166,7 @@ export function NotificationBell() {
         </button>
       )}
       {push === "denied" && <p className="mx-4 mb-2 shrink-0 text-xs text-gray-500">الإشعارات الفورية محظورة في هذا المتصفح؛ اسمح بها من إعدادات الموقع (رمز القفل بجانب العنوان).</p>}
-      <div role="tablist" className="mx-4 mb-1 flex shrink-0 rounded-[11px] bg-[#f3f0e8] p-[3px]">
+      <div role="tablist" className="mx-4 mb-1 flex shrink-0 rounded-[11px] bg-[#edf2f1] p-[3px]">
         {tabs}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1">
@@ -191,7 +191,7 @@ export function NotificationBell() {
             تعليم الكل كمقروء
           </button>
         )}
-        <Link href={tab === "docs" ? "/notifications?tab=docs" : "/notifications"} onClick={() => setOpen(false)} className="flex h-10 flex-1 items-center justify-center rounded-[11px] bg-brand-600 text-sm font-semibold text-asphalt-900 transition hover:bg-brand-500">
+        <Link href={tab === "docs" ? "/notifications?tab=docs" : "/notifications"} onClick={() => setOpen(false)} className="flex h-10 flex-1 items-center justify-center rounded-[11px] bg-brand-600 text-sm font-semibold text-white transition hover:bg-brand-500">
           كل التنبيهات{shown.length > 8 ? ` (${shown.length})` : ""}
         </Link>
       </div>

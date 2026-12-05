@@ -12,7 +12,7 @@ import { parseImportFile, runImportAction } from "../actions";
 type Parsed = { headers: string[]; rows: string[][]; rowNumbers: number[] };
 
 const btn = {
-  primary: "inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-brand-900 shadow-sm transition hover:bg-brand-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
+  primary: "inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
   secondary: "inline-flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition hover:bg-gray-50 disabled:opacity-50",
   ghost: "rounded-lg px-3 py-2 text-sm text-gray-500 transition hover:bg-gray-100",
 };
@@ -25,7 +25,7 @@ function Steps({ step }: { step: number }) {
         <li key={label} className="flex items-center gap-2">
           <span
             className={`flex size-7 items-center justify-center rounded-full text-xs font-bold transition ${
-              i < step ? "bg-emerald-500 text-white" : i === step ? "bg-brand-500 text-brand-900" : "bg-gray-200 text-gray-500"
+              i < step ? "bg-emerald-500 text-white" : i === step ? "bg-brand-500 text-white" : "bg-gray-200 text-gray-500"
             }`}
           >
             {i < step ? <Icon name="check" className="size-4" /> : i + 1}
@@ -179,7 +179,7 @@ export function ImportWizard({ spec }: { spec: ImportSpec }) {
               </>
             ) : (
               <>
-                <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-500 text-brand-900">
+                <span className="flex size-12 items-center justify-center rounded-2xl bg-brand-500 text-white">
                   <Icon name="upload" className="size-6" />
                 </span>
                 <span className="font-semibold text-brand-900">٢. ارفع ملف Excel</span>

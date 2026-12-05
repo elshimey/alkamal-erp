@@ -84,7 +84,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
   const listUrl = (patch: Partial<Record<keyof DocListParams, string | undefined>> = {}) => listHref(BASE, lp, patch);
   const canPay = can(user.perms, "payments", "create");
   const canBulk = canPost && list.some(({ i }) => i.status === "draft");
-  // أزرار الحالات بعددها لكل الصفحات (بنفس البحث والفترة)، والأصفر لما ينتظر إجراءً
+  // أزرار الحالات بعددها لكل الصفحات (بنفس البحث والفترة)، والأسفلت الداكن لما ينتظر إجراءً
   const [summary, ...tabCounts] = await Promise.all([summarizePurchaseInvoices(db, filter), ...PUR_TABS.map((t) => summarizePurchaseInvoices(db, { ...filter, status: t.status, pay: t.pay }).then((r) => r.n))]);
   const rowNext = (i: (typeof list)[number]["i"], st: ReturnType<typeof state>): { item?: MenuItem; label?: string; go?: boolean; note?: string; href?: string } => {
     if (i.status === "draft")
@@ -397,7 +397,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
               closeHref={listUrl({ open: undefined })}
               label={`معاينة فاتورة المورد ${openDoc.i.number}`}
               header={header(openDoc, openState)}
-              footer={docActions(openDoc, openState, drawerBtn, "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-brand-900 shadow-sm hover:bg-brand-500")}
+              footer={docActions(openDoc, openState, drawerBtn, "inline-flex h-10 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-sm font-semibold text-white shadow-sm hover:bg-brand-500")}
             >
               {facts(openDoc, openState)}
               <div className="mt-5 overflow-hidden rounded-2xl bg-gray-100/70 p-3 shadow-inner">

@@ -83,7 +83,7 @@ export default async function OwnerPage() {
                         </DialogButton>
                       )}
                       {t.status !== "active" && (
-                        <DialogButton label="تحويل لاشتراك فعلي" title="تحويل لاشتراك فعلي" className="!border-brand-600 !bg-brand-600 font-semibold !text-brand-900 hover:!bg-brand-500">
+                        <DialogButton label="تحويل لاشتراك فعلي" title="تحويل لاشتراك فعلي" className="!border-brand-600 !bg-brand-600 font-semibold !text-white hover:!bg-brand-500">
                           <p className="mb-3 text-sm leading-relaxed text-gray-600">تصبح «{t.name}» مشتركة دون مدة تجربة، وتبقى كل بياناتها.</p>
                           <ActionForm action={activateAction.bind(null, t.id)} resetOnSuccess={false}>
                             <SubmitButton>تأكيد التحويل</SubmitButton>

@@ -31,7 +31,7 @@ export default async function DriverBalance() {
       <div className="animate-rise relative mb-4 overflow-hidden rounded-2xl bg-asphalt-900 p-5 text-white shadow-lg">
         <div className="road-line-h absolute inset-x-0 bottom-0 opacity-40" />
         <div className="text-sm text-white/60">{t.custody}</div>
-        <div className="mt-1 font-display text-3xl font-bold text-brand-500"><span className="ltr-nums">
+        <div className="mt-1 font-display text-3xl font-bold text-brand-300"><span className="ltr-nums">
           {fmt(Math.abs(b.custody))} <span className="text-base text-white/60">{t.sar}</span>
         </span></div>
         {b.custody !== 0 && <div className="mt-1 text-sm text-white/70">{b.custody > 0 ? t.custodyPositive : t.custodyNegative}</div>}
@@ -61,7 +61,7 @@ export default async function DriverBalance() {
               {(["custody", "approved", "pending", "remaining"] as const).map((k) => (
                 <div key={k}>
                   <div className="text-[10px] text-white/60">{t.x.box[k]}</div>
-                  <div className={`ltr-nums text-sm font-bold ${k === "remaining" && sum(k) < 0 ? "text-red-300" : "text-brand-500"}`}>{fmt(sum(k))}</div>
+                  <div className={`ltr-nums text-sm font-bold ${k === "remaining" && sum(k) < 0 ? "text-red-300" : "text-brand-300"}`}>{fmt(sum(k))}</div>
                 </div>
               ))}
             </div>
@@ -166,7 +166,7 @@ export default async function DriverBalance() {
               key={l}
               name="lang"
               value={l}
-              className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${l === lang ? "border-asphalt-900 bg-asphalt-900 text-brand-500" : "border-gray-300 bg-white"}`}
+              className={`rounded-xl border px-3 py-2.5 text-sm font-medium ${l === lang ? "border-asphalt-900 bg-asphalt-900 text-brand-300" : "border-gray-300 bg-white"}`}
             >
               {LANG_NAMES[l]}
             </button>
