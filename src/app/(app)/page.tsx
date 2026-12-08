@@ -916,10 +916,10 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                 <thead className="text-xs text-gray-500">
                   <tr>
                     <th className="px-2 py-2 text-start font-medium">البند</th>
-                    <th className="px-2 py-2 text-end font-medium">الفترة</th>
-                    <th className="px-2 py-2 text-end font-medium">الفترة السابقة</th>
-                    <th className="px-2 py-2 text-end font-medium">التغير</th>
-                    <th className="px-2 py-2 text-end font-medium">من الإيراد</th>
+                    <th className="px-2 py-2 text-right font-medium">الفترة</th>
+                    <th className="px-2 py-2 text-right font-medium">الفترة السابقة</th>
+                    <th className="px-2 py-2 text-right font-medium">التغير</th>
+                    <th className="px-2 py-2 text-right font-medium">من الإيراد</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -944,23 +944,23 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                                     {l.name}
                                   </Drill>
                                 </td>
-                                <td className="ltr-nums px-2 py-1.5 text-end">
+                                <td className="ltr-nums px-2 py-1.5 text-right">
                                   <Drill href={dr?.line(s, l)}>{money(l.current)}</Drill>
                                 </td>
-                                <td className="ltr-nums px-2 py-1.5 text-end text-gray-500">{money(l.previous ?? 0)}</td>
-                                <td className="px-2 py-1.5 text-end">
+                                <td className="ltr-nums px-2 py-1.5 text-right text-gray-500">{money(l.previous ?? 0)}</td>
+                                <td className="px-2 py-1.5 text-right">
                                   <Delta cur={l.current} prev={l.previous} invert={invert} />
                                 </td>
-                                <td className="ltr-nums px-2 py-1.5 text-end text-xs text-gray-500">{revenue > 0 ? `${pct(l.current, revenue)}%` : "—"}</td>
+                                <td className="ltr-nums px-2 py-1.5 text-right text-xs text-gray-500">{revenue > 0 ? `${pct(l.current, revenue)}%` : "—"}</td>
                               </tr>
                             ))}
                             <tr className="text-gray-600">
                               <td className="px-2 py-1.5 ps-4 text-xs">إجمالي {s.label}</td>
-                              <td className="ltr-nums px-2 py-1.5 text-end font-medium">
+                              <td className="ltr-nums px-2 py-1.5 text-right font-medium">
                                 <Drill href={dr?.section(s)}>{money(s.current)}</Drill>
                               </td>
-                              <td className="ltr-nums px-2 py-1.5 text-end text-gray-500">{money(s.previous ?? 0)}</td>
-                              <td className="px-2 py-1.5 text-end">
+                              <td className="ltr-nums px-2 py-1.5 text-right text-gray-500">{money(s.previous ?? 0)}</td>
+                              <td className="px-2 py-1.5 text-right">
                                 <Delta cur={s.current} prev={s.previous} invert={invert} />
                               </td>
                               <td />
@@ -970,12 +970,12 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                         {sub && (
                           <tr className={`border-y-2 ${s.key === "zakat" ? "border-brand-500 bg-brand-50" : "border-gray-100"}`}>
                             <td className="px-2 py-2.5 font-semibold text-brand-900">{sub.label}</td>
-                            <td className={`ltr-nums px-2 py-2.5 text-end font-display text-base font-semibold ${sub.cur < 0 ? "text-red-600" : "text-brand-900"}`}>{dr ? <FormulaDrill formula={dr.subtotal[s.key]}>{money(sub.cur)}</FormulaDrill> : money(sub.cur)}</td>
-                            <td className="ltr-nums px-2 py-2.5 text-end text-gray-500">{money(sub.prev ?? 0)}</td>
-                            <td className="px-2 py-2.5 text-end">
+                            <td className={`ltr-nums px-2 py-2.5 text-right font-display text-base font-semibold ${sub.cur < 0 ? "text-red-600" : "text-brand-900"}`}>{dr ? <FormulaDrill formula={dr.subtotal[s.key]}>{money(sub.cur)}</FormulaDrill> : money(sub.cur)}</td>
+                            <td className="ltr-nums px-2 py-2.5 text-right text-gray-500">{money(sub.prev ?? 0)}</td>
+                            <td className="px-2 py-2.5 text-right">
                               <Delta cur={sub.cur} prev={sub.prev} />
                             </td>
-                            <td className="ltr-nums px-2 py-2.5 text-end text-xs font-medium text-gray-600">{revenue > 0 ? `${pct(sub.cur, revenue)}%` : "—"}</td>
+                            <td className="ltr-nums px-2 py-2.5 text-right text-xs font-medium text-gray-600">{revenue > 0 ? `${pct(sub.cur, revenue)}%` : "—"}</td>
                           </tr>
                         )}
                       </SectionRows>
