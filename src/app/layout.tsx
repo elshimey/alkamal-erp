@@ -6,6 +6,7 @@ import { DropdownDismiss } from "@/components/dropdown-dismiss";
 import { PrintPrep } from "@/components/print-prep";
 import { DigitsNormalizer } from "@/components/digits-normalizer";
 import { getBrand } from "@/lib/brand";
+import { APP_NAME } from "@/data/app-icon";
 import "./globals.css";
 
 // الخطوط تُحمَّل مع البرنامج نفسه (بلا طلبات خارجية عند الفتح)
@@ -17,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: `${name} – نظام الإدارة`,
     description: "نظام إدارة النقل والحسابات",
-    appleWebApp: { capable: true, title: name, statusBarStyle: "default" },
+    appleWebApp: { capable: true, title: APP_NAME, statusBarStyle: "default" },
   };
 }
 

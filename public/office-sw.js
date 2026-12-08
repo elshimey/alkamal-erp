@@ -12,7 +12,7 @@ self.addEventListener("push", (e) => {
   } catch {}
   e.waitUntil(
     Promise.all([
-      self.registration.showNotification(d.title || "الكمال", { body: d.body || "", tag: d.tag, data: { url: d.url || "/notifications" }, icon: "/driver/app-icon/192", dir: "rtl", lang: "ar" }),
+      self.registration.showNotification(d.title || "الكمال", { body: d.body || "", tag: d.tag, data: { url: d.url || "/notifications" }, icon: "/images/app-icon/icon-192.png", dir: "rtl", lang: "ar" }),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => cs.filter(office).forEach((c) => c.postMessage({ type: "push" }))),
     ]),
   );
