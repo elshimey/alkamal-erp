@@ -27,9 +27,6 @@ export default async function RecordPage({ params }: { params: Promise<{ kind: s
   return (
     <>
       <PageHeader title={await def.heading(row)} description={`تعديل بيانات ${def.noun} أو حذفه، مع سجل كل تعديل ومن قام به.`}>
-        <Link href={def.listHref} className="text-sm font-medium text-brand-700 hover:underline">
-          ← {def.listLabel}
-        </Link>
       </PageHeader>
 
       <Card title={`بيانات ${def.noun}`} className="mb-6">

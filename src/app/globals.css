@@ -5,7 +5,7 @@
 @theme {
   --font-sans: var(--font-body), "Segoe UI", Tahoma, "Noto Sans Arabic", system-ui, sans-serif;
   /* خط العناوين والأرقام الكبيرة */
-  --font-display: var(--font-heading), var(--font-body), system-ui, sans-serif;
+  --font-display: var(--font-body), "Segoe UI", Tahoma, system-ui, sans-serif;
 
   /* الأخضر الهادئ: للأزرار والتمييز */
   --color-brand-50: #e8f2f0;
@@ -75,6 +75,8 @@
 body {
   background: var(--color-concrete);
   color: #16302d;
+  /* أرقام متساوية العرض في كل البرنامج فتصطف تحت بعضها في الجداول والتقارير (البند 3، قرار أحمد 2026-12-08) */
+  font-variant-numeric: tabular-nums;
 }
 
 h1,
@@ -585,6 +587,34 @@ aside:hover > .road-line {
   /* أزرار الصف (تعديل، الخطوة التالية) روابط بشكل زر: إجراءات لا بيانات */
   main .scroll-table > table:is(.stack-table, .sticky-first) a:is(.rounded-lg, .rounded-md, .rounded-full):is(.border, [class*="bg-brand"], [class*="bg-asphalt"]) {
     display: none !important;
+  }
+}
+
+/* تقرير عريض بعمود اسم (ربحية المركبات والسائقين): «م» ثم الاسم ثابتان عند السحب في الكمبيوتر والجوال
+   (البند 4 من ملف المختبر 2026-12-08). screen فقط، فالورقة كما هي. */
+@media screen {
+  table.sticky-name > * > tr::before {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 2;
+    background: var(--sticky-bg, #fff);
+  }
+  .scroll-table table.sticky-name > * > tr > :first-child:not([colspan]) {
+    position: sticky;
+    inset-inline-start: var(--serial-w, 2.75rem);
+    z-index: 1;
+    background: var(--sticky-bg, #fff);
+    box-shadow: -8px 0 10px -10px rgb(27 33 38 / 0.35);
+  }
+  table.sticky-name[data-noserial] > * > tr > :first-child:not([colspan]) {
+    --serial-w: 0px;
+  }
+  table.sticky-name > thead > tr,
+  table.sticky-name > tbody > tr.bg-asphalt-900 {
+    --sticky-bg: var(--color-asphalt-900);
+  }
+  table.sticky-name > tbody > tr.bg-gray-50 {
+    --sticky-bg: var(--color-gray-50);
   }
 }
 

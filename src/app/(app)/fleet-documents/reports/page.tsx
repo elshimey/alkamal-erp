@@ -49,9 +49,6 @@ export default async function DocumentReportsPage({ searchParams }: { searchPara
         <div className="flex items-center gap-2 print:hidden">
           <ExportButton filename={`تقرير-الوثائق-${REPORTS[report]}`} />
           <PrintButton />
-          <Link href="/fleet-documents" className="ps-2 text-sm text-brand-700 hover:underline">
-            → سجل الوثائق
-          </Link>
         </div>
       </PageHeader>
 

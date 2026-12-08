@@ -46,9 +46,6 @@ export default async function OwnerDocumentsPage({ params, searchParams }: { par
               بيانات {OWNER_KINDS[parsed.kind].label}
             </Link>
           )}
-          <Link href={`/fleet-documents?kind=${parsed.kind}`} className="text-brand-700 hover:underline">
-            → سجل الوثائق
-          </Link>
         </div>
       </PageHeader>
 

@@ -113,7 +113,7 @@ export function FormulaDrill({ formula, children, className = "", card = false }
                         {r.note && <span className="block text-xs text-gray-500">{r.note}</span>}
                       </span>
                       <span className="ltr-nums shrink-0 font-medium">{r.value}</span>
-                      {(r.href || r.formula) && <span className="shrink-0 text-brand-700">←</span>}
+                      {(r.href || r.formula) && <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-brand-700" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>}
                     </>
                   );
                   const cls = "flex w-full items-center gap-2 border-b border-dashed border-gray-300 py-2.5 text-start text-sm last:border-b-0";

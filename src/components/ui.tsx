@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import Link from "next/link";
 import { DateInput } from "@/components/date-input";
-import { CrumbTitle } from "@/components/breadcrumb";
+import { BackButton, CrumbTitle } from "@/components/breadcrumb";
 import { ScrollTable } from "@/components/scroll-table";
 import { EmptyArt } from "@/components/empty-art";
 
@@ -9,7 +9,8 @@ export function PageHeader({ title, description, children }: { title: string; de
   return (
     <div className="mb-7 flex flex-wrap items-end justify-between gap-4 max-md:mb-5">
       <CrumbTitle title={title} />
-      <div>
+      <div className="min-w-0">
+        <BackButton />
         {/* على الجوال يظهر العنوان في رأس الشاشة نفسه، فلا يتكرر هنا */}
         <h1 className="flex items-center gap-3 text-2xl font-semibold text-brand-900 max-md:sr-only print:not-sr-only">
           <span className="h-7 w-1.5 rounded-full bg-brand-600" />
@@ -19,6 +20,33 @@ export function PageHeader({ title, description, children }: { title: string; de
       </div>
       {children}
     </div>
+  );
+}
+
+/** سهم صغير يشير للأمام (لليسار في العربية) بدل الحرف «←» بجانب الروابط. */
+export function Chevron({ className = "size-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={`shrink-0 ${className}`} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m15 6-6 6 6 6" />
+    </svg>
+  );
+}
+
+/**
+ * الرابط الذي يفتح صفحة أخرى يظهر زراً صغيراً بإطار رفيع وخلفية فاتحة وسهم رمز لا حرف
+ * (البند 7 من ملف المختبر 2026-12-08: «الكلمات التي بجانبها سهم تصبح أزراراً»). أي رابط جديد من هذا النوع يُبنى به.
+ */
+export function LinkButton({ href, children, className = "", prefetch }: { href: string; children: ReactNode; className?: string; prefetch?: boolean }) {
+  return (
+    <Link
+      href={href}
+      prefetch={prefetch}
+      data-link-button
+      className={`inline-flex items-center gap-1 rounded-lg border border-brand-600/25 bg-brand-50/70 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-brand-700 transition hover:border-brand-600/50 hover:bg-brand-50 print:hidden ${className}`}
+    >
+      {children}
+      <Chevron />
+    </Link>
   );
 }
 

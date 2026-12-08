@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Chevron } from "@/components/ui";
 import { sql } from "drizzle-orm";
 import { baseSql, db } from "@/db";
 import * as s from "@/db/schema";
@@ -19,7 +20,7 @@ export async function AccessRequests({ schema, compact = false }: { schema: stri
   if (compact)
     return (
       <Link href="/users" className="mb-4 block rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 hover:bg-amber-100">
-        <b>{list.length}</b> طلب «نسيت كلمة المرور أو اسم الدخول» بانتظارك ← المستخدمون
+        <b>{list.length}</b> طلب «نسيت كلمة المرور أو اسم الدخول» بانتظارك: المستخدمون <Chevron className="inline size-3.5" />
       </Link>
     );
   const logins = list.map((r) => r.login).filter(Boolean) as string[];

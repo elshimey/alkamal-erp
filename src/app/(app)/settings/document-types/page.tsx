@@ -18,9 +18,6 @@ export default async function DocumentTypesPage() {
   return (
     <>
       <PageHeader title="أنواع الوثائق" description="لكل نوع: صاحبه، وهل هو إلزامي (يظهر «ناقص» إن لم يُسجَّل)، وأثر انتهائه، وأيام التنبيه قبل الانتهاء.">
-        <Link href="/settings" className="text-sm text-brand-700 hover:underline">
-          → الإعدادات
-        </Link>
       </PageHeader>
       <div className="grid gap-6">
         {KINDS.map((kind) => {

@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth";
 import { todayRiyadh } from "@/lib/dates";
 import { userAlerts, withReadState } from "@/lib/alerts";
 import { Icon } from "@/components/icons";
-import { Card, PageHeader } from "@/components/ui";
+import { Card, PageHeader, Chevron } from "@/components/ui";
 import { MarkAllButton, OpenAlert } from "./open-alert";
 
 const TONE = { red: "bg-red-50 text-red-700", amber: "bg-amber-50 text-amber-800", blue: "bg-sky-50 text-sky-700" } as const;
@@ -28,7 +28,7 @@ export default async function NotificationsPage({ searchParams }: { searchParams
                   <Icon name={a.icon} className="size-5" />
                 </span>
                 <span className="flex-1">{a.text}</span>
-                <span className="text-xs text-brand-700">فتح ←</span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700">فتح <Chevron /></span>
               </OpenAlert>
             </li>
           ))}

@@ -8,6 +8,7 @@ import type { StockDocKind } from "@/data/inventory";
 import { saveStockDoc } from "../../actions";
 import { fmt } from "@/lib/format";
 import { ComboBox } from "@/components/combo-box";
+import { PageCancelButton, PageFormGuard } from "@/components/page-close";
 import type { QuickOption } from "@/lib/quick-add-types";
 
 type Product = { id: number; label: string; unit: string; avg: number };
@@ -204,7 +205,9 @@ export function StockDocForm(props: {
             )}
           </>
         )}
+        <PageCancelButton href="/inventory/docs" />
       </div>
+      <PageFormGuard />
     </div>
   );
 }

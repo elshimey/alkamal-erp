@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackButton } from "@/components/breadcrumb";
 import { ScrollTable } from "@/components/scroll-table";
 import type { ReactNode } from "react";
 import { presetRanges } from "@/lib/reports";
@@ -94,7 +95,8 @@ export async function ReportHeader({ title, period, filename, children, wide = f
         <span className="text-xs text-gray-600">طُبع في {new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Riyadh" })}</span>
       </div>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
+          <BackButton />
           <h1 className="max-md:sr-only print:not-sr-only mt-1 flex items-center gap-3 text-2xl font-semibold text-brand-900 print:mt-0 print:text-lg print:text-black">
             <span className="h-7 w-1.5 rounded-full bg-brand-600 print:hidden" />
             {title}
@@ -152,10 +154,10 @@ function PresetLink({ from, to, label, active }: { from: string; to: string; lab
 }
 
 /** جدول التقرير، وفيه عمود «م» للتسلسل تلقائياً (globals.css)؛ serial={false} لجدول له ترقيمه الخاص مثل خانات الإقرار. */
-export function RTable({ name, head, children, className = "", serial = true }: { name: string; head: ReactNode[]; children: ReactNode; className?: string; serial?: boolean }) {
+export function RTable({ name, head, children, className = "", serial = true, stickyName = false }: { name: string; head: ReactNode[]; children: ReactNode; className?: string; serial?: boolean; stickyName?: boolean }) {
   return (
     <ScrollTable className={`overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_4px_16px_-8px_rgba(27,33,38,0.08)] print:overflow-visible print:rounded-none print:border-0 print:shadow-none ${className}`}>
-      <table data-report={name} data-noserial={serial ? undefined : ""} className="sticky-first w-full text-sm print:border-collapse print:text-[10px]">
+      <table data-report={name} data-noserial={serial ? undefined : ""} className={`sticky-first w-full text-sm print:border-collapse print:text-[10px] ${stickyName ? "sticky-name" : ""}`}>
         <thead className="bg-asphalt-900 text-white/85 print:table-header-group print:bg-white print:text-black">
           <tr>
             {head.map((h, i) => (

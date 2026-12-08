@@ -18,9 +18,6 @@ export default async function SubmissionsPage() {
   return (
     <>
       <PageHeader title="وثائق رفعها السائقون" description="يرفع السائق صورة الوثيقة بعد تجديدها من تطبيقه. راجع الصورة وأكّد الرقم وتاريخ الانتهاء ثم اعتمد، فتُسجَّل وثيقة جديدة وتبقى السابقة في التاريخ.">
-        <Link href="/fleet-documents" className="text-sm text-brand-700 hover:underline">
-          → سجل الوثائق
-        </Link>
       </PageHeader>
 
       <div className="grid gap-4">

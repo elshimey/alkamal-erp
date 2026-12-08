@@ -9,7 +9,7 @@ import { EdgeCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { DocCard, DocCards, Plate } from "@/components/doc-card";
 import { ListActions } from "@/components/list-actions";
-import { EmptyRow, Input, PageHeader, Pager, Table, Td } from "@/components/ui";
+import { EmptyRow, Input, PageHeader, Pager, Table, Td, LinkButton } from "@/components/ui";
 import { removeRequest, requestDecision } from "./actions";
 import { RequestPanel } from "./request-panel";
 
@@ -90,9 +90,7 @@ export default async function PurchaseRequestsPage({ searchParams }: { searchPar
     <>
       <PageHeader title="طلبات الشراء" description="الورشة أو التشغيل يطلب القطع والإطارات والمستلزمات، والمدير يعتمد، ثم يصدر للطلب المعتمد أمر شراء للمورد.">
         <div className="flex flex-wrap items-center gap-3">
-          <Link href="/purchase-orders" className="text-sm font-medium text-brand-700 hover:underline">
-            أوامر الشراء ←
-          </Link>
+          <LinkButton href="/purchase-orders" className="py-2 text-sm">أوامر الشراء</LinkButton>
           {canCreate && <ListActions newHref={href({ new: "1" })} newLabel="طلب شراء" />}
         </div>
       </PageHeader>

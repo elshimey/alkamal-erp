@@ -2,7 +2,7 @@ import Link from "next/link";
 import type * as s from "@/db/schema";
 import { DOC_STATUS } from "@/lib/zatca/service";
 import { ActionForm, SubmitButton, type FormState } from "@/components/action-form";
-import { Badge } from "@/components/ui";
+import { Badge, LinkButton } from "@/components/ui";
 
 /** حالة المستند لدى الهيئة (المرحلة الثانية) مع زر الإرسال أو إعادة الإرسال. */
 export function ZatcaPanel({
@@ -39,9 +39,9 @@ export function ZatcaPanel({
           </ActionForm>
         )}
         {!connected && (
-          <Link href="/settings/zatca" className="ms-auto text-xs text-brand-700 hover:underline">
-            النظام غير مربوط ببوابة فاتورة بعد ←
-          </Link>
+          <LinkButton href="/settings/zatca" className="ms-auto">
+            النظام غير مربوط ببوابة فاتورة بعد
+          </LinkButton>
         )}
       </div>
       {!cleared && blocker && (

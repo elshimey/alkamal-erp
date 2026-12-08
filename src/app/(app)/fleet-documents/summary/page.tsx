@@ -53,9 +53,6 @@ export default async function DailySummaryPage() {
             إرسال عبر واتساب
           </a>
           <CopyButton text={text} label="نسخ النص" />
-          <Link href="/fleet-documents" className="ps-2 text-sm text-brand-700 hover:underline">
-            → سجل الوثائق
-          </Link>
         </div>
       </PageHeader>
 

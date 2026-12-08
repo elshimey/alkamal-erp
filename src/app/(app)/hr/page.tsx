@@ -8,7 +8,7 @@ import { employeeCost, evaluationHistory, hrDashboard, openCustodyByEmployee } f
 import { todayRiyadh } from "@/lib/dates";
 import { monthLabel } from "@/data/payroll";
 import { scoreLevel } from "@/data/hr";
-import { Badge, Card, EmptyRow, PageHeader, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyRow, PageHeader, Table, Td, LinkButton } from "@/components/ui";
 import { fmt, HrTabs, Kpis } from "./ui";
 import { AddMenu } from "@/components/add-menu";
 import { StatusTabs } from "@/components/desk-list";
@@ -150,9 +150,7 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
       </div>
       <p className="mt-4 text-xs text-gray-500">
         أرصدة الإجازات في{" "}
-        <Link href="/hr/leaves?tab=balances" className="text-brand-700 underline">
-          الإجازات ← أرصدة الإجازات
-        </Link>
+        <LinkButton href="/hr/leaves?tab=balances">الإجازات: أرصدة الإجازات</LinkButton>
         . تكلفة الموظف = المستحق بعد الغياب والخصومات + العمولات + حصة المنشأة في التأمينات ومخصص نهاية الخدمة.
       </p>
     </>

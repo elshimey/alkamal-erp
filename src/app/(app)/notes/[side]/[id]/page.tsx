@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackButton } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
@@ -22,6 +23,7 @@ export default async function NotePage({ params, searchParams }: { params: Promi
   const qr = side === "sales" ? await noteQr(db, id) : null;
   return (
     <div className="mx-auto max-w-3xl">
+      <BackButton />
       {(await searchParams).print === "1" && <AutoPrint />}
       <div className="mb-4 flex items-center gap-2 print:hidden">
         <span className="ms-auto flex items-center gap-2">

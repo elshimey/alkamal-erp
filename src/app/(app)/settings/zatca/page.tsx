@@ -36,9 +36,6 @@ export default async function ZatcaPage() {
   return (
     <>
       <PageHeader title="الفوترة الإلكترونية (المرحلة الثانية)" description="ربط النظام ببوابة «فاتورة» لهيئة الزكاة والضريبة والجمارك؛ كل فاتورة ضريبية أو إشعار للعميل يُوقَّع ويُرسل للهيئة لتعتمده قبل تسليمه.">
-        <Link href="/settings" className="text-sm text-brand-700 hover:underline">
-          → الإعدادات
-        </Link>
       </PageHeader>
 
       <div className="grid max-w-4xl gap-6">
