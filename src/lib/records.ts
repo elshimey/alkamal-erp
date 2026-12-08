@@ -549,6 +549,17 @@ export const RECORDS: Record<string, RecordDef> = {
       { key: "nameAr", label: "الاسم", required: true },
       // رسوم تُدفع باسم العميل (جمارك، رسوم ميناء) تُفوتر «غير خاضع للضريبة»
       { key: "onBehalf", label: "يُدفع باسم العميل (غير خاضع للضريبة)", ...yesNo },
+      // حين يكون على الشركة: الديزل 5101 فيظهر في ربحية المركبة والسائق (الترحيل 0054)
+      { key: "costAccountId", label: "يُقيد على الشركة في حساب", type: "select", numeric: true, options: () => accountOptions("5") },
+      {
+        key: "vatRate",
+        label: "نوع الضريبة الافتراضي",
+        type: "select",
+        options: [
+          { value: "0.00", label: "بدون ضريبة" },
+          { value: "15.00", label: "15% (ضريبة مدخلات تُسترد)" },
+        ],
+      },
       { key: "isActive", label: "نشط", ...yesNo },
     ],
     instead: "ألغِ علامة «نشط»",

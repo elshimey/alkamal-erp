@@ -769,6 +769,8 @@ export const chargeTypes = pgTable("charge_types", {
   costAccountId: ref("cost_account_id").references(() => accounts.id),
   // رسوم تُدفع باسم العميل (جمارك، رسوم حكومية): تُفوتر «غير خاضع للضريبة»
   onBehalf: boolean("on_behalf").notNull().default(false),
+  // نوع الضريبة الافتراضي للبند (15 للديزل، 0 لغيره)؛ يُغيَّر في السطر نفسه (الترحيل 0054)
+  vatRate: numeric("vat_rate", { precision: 5, scale: 2 }).notNull().default("0"),
   isActive: boolean("is_active").notNull().default(true),
 });
 
@@ -993,7 +995,9 @@ export const waybillExpenses = pgTable(
     waybillId: ref("waybill_id").references(() => waybills.id, { onDelete: "cascade" }),
     invoiceId: ref("invoice_id").references((): AnyPgColumn => salesInvoices.id),
     chargeTypeId: ref("charge_type_id").notNull().references(() => chargeTypes.id),
+    // المبلغ قبل الضريبة، وضريبة المدخلات منفصلة (مدين 1108) كما في المصروفات (الترحيل 0054)
     amount: money("amount").notNull(),
+    vatAmount: money("vat_amount").notNull().default("0"),
     currencyCode: varchar("currency_code", { length: 3 }).notNull().default("SAR").references(() => currencies.code),
     exchangeRate: numeric("exchange_rate", { precision: 18, scale: 6 }).notNull().default("1"),
     billTo: expenseBillTo("bill_to").notNull().default("company"),

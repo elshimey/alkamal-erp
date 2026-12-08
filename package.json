@@ -60,6 +60,7 @@
     "xmldsigjs": "^2.8.8"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5"
   }
 }

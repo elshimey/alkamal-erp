@@ -22,6 +22,8 @@ export interface ChargeDraft {
   partyId: string;
   cashAccountId: string;
   note: string;
+  /** نوع الضريبة: «15» أو «0»، والفارغ = افتراضي البند (الديزل 15%). المبلغ قبل الضريبة */
+  vatRate?: string;
   /** مفتاح الصف في الشاشة فقط (لحركة دخول البند الجديد) */
   uid?: number;
 }
@@ -53,6 +55,7 @@ export function newCharge(opts: { fleet: boolean; cashAccounts: QuickOption[]; w
     partyId: "",
     cashAccountId: "",
     note: "",
+    vatRate: "",
     uid: ++uid,
   };
 }
@@ -135,6 +138,8 @@ export function CustomerChargesEditor({
         const billTo = r.billTo ?? "customer";
         const paid = r.payer === "unpaid" ? "unpaid" : "paid";
         const [effCls, effTxt] = EFFECT[`${billTo}|${paid}`];
+        const type = chargeTypes.find((o) => o.value === r.chargeTypeId);
+        const vat = (r.vatRate || type?.fill?.vatRate || "0") === "15";
         return (
           <div
             key={r.uid ?? i}
@@ -166,9 +171,10 @@ export function CustomerChargesEditor({
               </select>
             )}
             <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
-              <ComboBox value={r.chargeTypeId} options={chargeTypes} create="charge_type" allowEmpty={false} placeholder="النوع: تخليص، رسوم ميناء، مبيت…" onChange={(v) => set(i, { chargeTypeId: v })} className={field} />
-              <input value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} inputMode="decimal" placeholder="المبلغ" aria-label="المبلغ" className={`${field} ltr-nums`} />
+              <ComboBox value={r.chargeTypeId} options={chargeTypes} create="charge_type" allowEmpty={false} placeholder="النوع: ديزل، تخليص، رسوم ميناء، مبيت…" onChange={(v) => set(i, { chargeTypeId: v, vatRate: chargeTypes.find((o) => o.value === v)?.fill?.vatRate ?? "0" })} className={field} />
+              <input value={r.amount} onChange={(e) => set(i, { amount: e.target.value })} inputMode="decimal" placeholder={vat ? "قبل الضريبة" : "المبلغ"} aria-label="المبلغ" className={`${field} ltr-nums`} />
             </div>
+            {type?.hint && billTo === "company" && <p className="text-[11px] text-gray-500">{type.hint}</p>}
             <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
               <span className="flex flex-col gap-1">
                 <span className="text-[11px] font-semibold text-gray-500">على من؟</span>
@@ -196,6 +202,18 @@ export function CustomerChargesEditor({
                   onChange={(v) => set(i, { payer: v === "unpaid" ? "unpaid" : "cash", partyId: "" })}
                 />
               </span>
+              <span className="flex flex-col gap-1">
+                <span className="text-[11px] font-semibold text-gray-500">الضريبة</span>
+                <Segmented
+                  label="نوع الضريبة"
+                  value={vat ? "15" : "0"}
+                  options={[
+                    { value: "15", label: "15%" },
+                    { value: "0", label: "بدون" },
+                  ]}
+                  onChange={(v) => set(i, { vatRate: v })}
+                />
+              </span>
               {paid === "paid" && (
                 <span className="flex flex-col gap-1">
                   <span className="text-[11px] font-semibold text-gray-500">دفعها</span>
@@ -216,6 +234,12 @@ export function CustomerChargesEditor({
             )}
             {r.payer === "customs_broker" && <ComboBox value={r.partyId} options={brokers} create="customs_broker" allowEmpty={false} placeholder="المخلص" onChange={(v) => set(i, { partyId: v })} className={field} />}
             {r.payer === "unpaid" && <ComboBox value={r.partyId} options={payees ?? brokers} create="supplier" placeholder="المستفيد (اختياري)" onChange={(v) => set(i, { partyId: v })} className={field} />}
+            {vat && num(r.amount) > 0 && (
+              <p className="text-[11.5px] text-gray-600">
+                الضريبة <b className="ltr-nums">{fmt(Math.round(num(r.amount) * 15) / 100)}</b> تُقيد ضريبة مدخلات (1108) ولا تدخل التكلفة، والمدفوع{" "}
+                <b className="ltr-nums">{fmt(Math.round(num(r.amount) * 115) / 100)}</b>
+              </p>
+            )}
             <p className={`rounded-lg px-2.5 py-1.5 text-[11.5px] transition-colors duration-300 ${effCls}`}>
               {effTxt}
               {billTo === "company" && companyHint ? ` ${companyHint}` : ""}

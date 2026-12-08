@@ -266,6 +266,8 @@ export async function saveExpenses(id: number, rows: SheetRow[]) {
       partyId: optId(r.partyId),
       cashAccountId: optId(r.cashAccountId),
       note: cell.text(r.note),
+      // فارغ = افتراضي النوع (الديزل 15%)
+      vatRate: r.vat ? parseVatRate(r.vat) : null,
     }, user.id);
   });
   refresh(id);

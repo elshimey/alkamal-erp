@@ -3819,6 +3819,66 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect((await unbilledCharges(db)).some((c) => c.id === row.id)).toBe(false);
     });
 
+    it("ديزل من قسم المصاريف (طلب أحمد 2026-12-08): على الشركة = 5101 على المركبة والسائق وضريبة مدخلات 1108، و«لم يُدفع بعد» بالإجمالي", async () => {
+      const { approveCharges, payAccrued } = await import("@/lib/unpaid");
+      const { fleetProfitability } = await import("@/lib/reports");
+      const fuelOf = async () => (await fleetProfitability(db, { from: "2000-01-01", to: "2100-12-31", by: "vehicle", id: vehicle.id })).rows[0]?.direct["5101"] ?? 0;
+      const before = await fuelOf();
+      const [diesel] = await db.select().from(s.chargeTypes).where(eq(s.chargeTypes.nameAr, "ديزل"));
+      expect(diesel.costAccountId).toBe(acc["5101"]);
+      expect(Number(diesel.vatRate)).toBe(15);
+      // نوع الضريبة الفارغ يأخذ افتراضي البند، و«بدون» يلغيها
+      const parsed = parseChargeRows(
+        JSON.stringify([
+          { chargeTypeId: String(diesel.id), amount: "1000", billTo: "company", payer: "cash", cashAccountId: String(acc["110101"]) },
+          { chargeTypeId: String(diesel.id), amount: "200", billTo: "company", payer: "cash", cashAccountId: String(acc["110101"]), vatRate: "0" },
+          { chargeTypeId: String(diesel.id), amount: "400", billTo: "company", payer: "unpaid" },
+        ]),
+        1,
+      );
+      expect(parsed.map((r) => r.charge.vatRate)).toEqual([null, 0, null]);
+
+      const w = await createWaybill(db, { waybillDate: D, customerId, routeId: intlRoute, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 3000 });
+      // الأول قبل الاعتماد (يُقيد مع قيد الشحنة)، والباقي بعده (قيد مستقل لكل مصروف)
+      await addCustomerCharges(db, [{ ...parsed[0], waybillId: w.id }]);
+      await approveWaybill(db, w.id, { canOverride: true, overrideReason: "تجربة" });
+      const added = await addCustomerCharges(db, parsed.slice(1).map((r) => ({ ...r, waybillId: w.id })));
+      const rows = await db.select().from(s.waybillExpenses).where(eq(s.waybillExpenses.waybillId, w.id)).orderBy(s.waybillExpenses.id);
+      expect(rows.map((r) => [Number(r.amount), Number(r.vatAmount)])).toEqual([[1000, 150], [200, 0], [400, 60]]);
+
+      // قيد اعتماد الشحنة: مدين 5101 بالصافي على مركز المركبة، و1108 بالضريبة برمز المدخلات، ودائن الصندوق بالإجمالي
+      const [wb] = await db.select().from(s.waybills).where(eq(s.waybills.id, w.id));
+      const jl = await entryLines(wb.journalEntryId!);
+      const fuelLine = jl.find((l) => l.code === "5101")!;
+      expect(fuelLine.debit).toBe(1000);
+      expect(fuelLine.cc).toBe(vehicle.costCenterId);
+      const vatLine = jl.find((l) => l.code === "1108")!;
+      expect(vatLine.debit).toBe(150);
+      expect(vatLine.tax).toBe((await tax("VAT15-IN")).id);
+      expect(jl.filter((l) => l.code === "110101").reduce((a, l) => a + l.credit, 0)).toBe(1150);
+      expect(jl.reduce((a, l) => a + l.debit - l.credit, 0)).toBeCloseTo(0, 2);
+
+      // «بدون ضريبة» بعد الاعتماد: 5101 بالمبلغ كله، ولا 1108
+      const noVat = await entryLines(rows[1].journalEntryId!);
+      expect(noVat.find((l) => l.code === "5101")?.debit).toBe(200);
+      expect(noVat.some((l) => l.code === "1108")).toBe(false);
+
+      // «لم يُدفع بعد»: لا قيد، ثم الاعتماد يقيد الالتزام بالإجمالي 460، والسداد بالإجمالي
+      expect(added[1].row.journalEntryId).toBeNull();
+      await approveCharges(db, [rows[2].id]);
+      const [approved] = await db.select().from(s.waybillExpenses).where(eq(s.waybillExpenses.id, rows[2].id));
+      const acl = await entryLines(approved.journalEntryId!);
+      expect(acl.find((l) => l.code === "5101")?.debit).toBe(400);
+      expect(acl.find((l) => l.code === "1108")?.debit).toBe(60);
+      expect(acl.filter((l) => l.code === "2106").reduce((a, l) => a + l.credit, 0)).toBe(460);
+      const pay = await payAccrued(db, { kind: "charge", id: rows[2].id, cashAccountId: acc["110101"] });
+      expect(Number(pay.amount)).toBe(460);
+
+      // تقرير ربحية المركبات: عمود الديزل 5101 للمركبة زاد بالصافي 1000 + 200 + 400 (الضريبة لا تدخل)
+      const after = await fuelOf();
+      expect(Math.round((after - before) * 100) / 100).toBe(1600);
+    });
+
     it("مصروف على العميل «لم يُدفع بعد»: لا قيد حتى يُعتمد، والفاتورة لا تصدر قبله، ثم يُسدد بسند صرف يقفل الالتزام", async () => {
       const { addInvoiceChargesTx, PENDING_CHARGES_MESSAGE } = await import("@/lib/invoices");
       const { approveCharges, payAccrued, unpaidCharges, invoicePendingCharges } = await import("@/lib/unpaid");
@@ -4436,7 +4496,8 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
   });
 
   describe("رحلة يبدؤها السائق (الخطوة 6)", () => {
-    const D = `${YEAR}-11-05`;
+    // قبل يومين من اليوم: الربط يعرض شحنات آخر 30 يوماً من وقت الطلب (كان تاريخاً ثابتاً فخرج من النافذة بعد 2026-12-05)
+    const D = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
     const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
     let customerId: number;
     let routeId: number;

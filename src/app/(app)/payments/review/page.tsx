@@ -119,7 +119,8 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
                 </Td>
                 <Td>{c.payee ?? <span className="text-gray-500">غير محدد (2106)</span>}</Td>
                 <Td className="ltr-nums font-medium">
-                  {fmt(c.amount)} {c.currencyCode !== "SAR" && c.currencyCode}
+                  {fmt(Number(c.amount) + Number(c.vatAmount))} {c.currencyCode !== "SAR" && c.currencyCode}
+                  {Number(c.vatAmount) > 0 && <span className="block text-[11px] font-normal text-gray-500">منها ضريبة {fmt(c.vatAmount)}</span>}
                 </Td>
                 <Td>{status(c.approved)}</Td>
                 <Td>
@@ -128,7 +129,7 @@ export default async function PaymentsReviewPage({ searchParams }: { searchParam
                     <DialogButton label="تعديل" title={`تعديل ${c.type} – ${c.waybill ?? c.invoice ?? ""}`}>
                       <ActionForm action={updateChargeAction.bind(null, c.id)} resetOnSuccess={false} className="flex flex-col gap-3 text-sm">
                         <label className="flex flex-col gap-1">
-                          <span className="font-medium">المبلغ {c.currencyCode !== "SAR" && c.currencyCode}</span>
+                          <span className="font-medium">المبلغ{Number(c.vatAmount) > 0 ? " قبل الضريبة" : ""} {c.currencyCode !== "SAR" && c.currencyCode}</span>
                           <Input name="amount" type="number" min={0.01} step="0.01" required dir="ltr" defaultValue={c.amount} />
                         </label>
                         <label className="flex flex-col gap-1">

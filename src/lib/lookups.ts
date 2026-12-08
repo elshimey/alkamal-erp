@@ -97,9 +97,20 @@ export async function driverOptions() {
   return rows.map((r) => ({ value: String(r.id), label: r.nameAr, ...(periods.has(r.id) ? { periods: periods.get(r.id) } : {}) }));
 }
 
+/** بنود المصاريف بحساب تكلفتها (الديزل على 5101 فيظهر في ربحية المركبة) ونوع ضريبتها الافتراضي. */
 export async function chargeTypeOptions() {
-  const rows = await db.select().from(s.chargeTypes).where(eq(s.chargeTypes.isActive, true)).orderBy(asc(s.chargeTypes.id));
-  return rows.map((r) => ({ value: String(r.id), label: r.nameAr }));
+  const rows = await db
+    .select({ id: s.chargeTypes.id, nameAr: s.chargeTypes.nameAr, vatRate: s.chargeTypes.vatRate, code: s.accounts.code, account: s.accounts.nameAr })
+    .from(s.chargeTypes)
+    .leftJoin(s.accounts, eq(s.accounts.id, s.chargeTypes.costAccountId))
+    .where(eq(s.chargeTypes.isActive, true))
+    .orderBy(asc(s.chargeTypes.id));
+  return rows.map((r) => ({
+    value: String(r.id),
+    label: r.nameAr,
+    ...(r.code ? { hint: `على الشركة: ${r.code} ${r.account}` } : {}),
+    fill: { vatRate: String(Number(r.vatRate)) },
+  }));
 }
 
 /** الموظفون على رأس العمل (إداريون وسائقون) بأسمائهم. */

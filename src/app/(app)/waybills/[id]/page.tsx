@@ -373,7 +373,10 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
               {expenses.map(({ e, type, party, paidFrom }) => (
                 <tr key={e.id}>
                   <Td>{type}</Td>
-                  <Td className="ltr-nums font-medium">{fmt(e.amount)}</Td>
+                  <Td className="ltr-nums font-medium">
+                    {fmt(e.amount)}
+                    {Number(e.vatAmount) > 0 && <span className="block text-[11px] font-normal text-gray-500">+ ضريبة {fmt(e.vatAmount)}</span>}
+                  </Td>
                   <Td>{e.currencyCode === "SAR" ? "ريال" : `${e.currencyCode} × ${Number(e.exchangeRate)}`}</Td>
                   <Td>{EXPENSE_BILL_TO[e.billTo]}</Td>
                   <Td>{e.payer === "customs_broker" ? `المخلص: ${party}` : e.payer === "cash" && paidFrom ? paidFrom : EXPENSE_PAYERS[e.payer]}</Td>
@@ -400,7 +403,8 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
                   initialRows={2}
                   columns={[
                     { key: "chargeTypeId", label: "النوع", type: "select", required: true, options: chargeTypes, width: "7rem" },
-                    { key: "amount", label: "المبلغ", type: "number", required: true, width: "6rem" },
+                    { key: "amount", label: "المبلغ قبل الضريبة", type: "number", required: true, width: "6rem" },
+                    { key: "vat", label: "نوع الضريبة", type: "select", options: VAT_RATE_OPTIONS, width: "6rem", placeholder: "من النوع" },
                     { key: "currency", label: "العملة", type: "select", options: [{ value: "SAR", label: "ريال" }, { value: "KWD", label: "دينار" }], width: "5rem" },
                     { key: "rate", label: "سعر الصرف", type: "number", width: "5rem", placeholder: "تلقائي" },
                     { key: "billTo", label: "على", type: "select", options: options(EXPENSE_BILL_TO), width: "8rem" },

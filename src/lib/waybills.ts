@@ -390,6 +390,19 @@ export interface ExpenseInput {
   partyId?: number | null;
   cashAccountId?: number | null;
   note?: string | null;
+  // نوع الضريبة (15 أو 0): فارغ = افتراضي بند المصروف (الديزل 15). المبلغ قبل الضريبة
+  vatRate?: number | null;
+}
+
+/** ضريبة المدخلات للمصروف من نسبتها (المبلغ قبل الضريبة)، والفارغ من افتراضي البند. */
+export async function chargeVatTx(tx: Tx, chargeTypeId: number, amount: number, vatRate?: number | null) {
+  let rate = vatRate;
+  if (rate == null) {
+    const [t] = await tx.select({ vatRate: s.chargeTypes.vatRate }).from(s.chargeTypes).where(eq(s.chargeTypes.id, chargeTypeId));
+    rate = Number(t?.vatRate ?? 0);
+  }
+  if (rate !== 0 && rate !== 15) throw new Error("نوع ضريبة المصروف 15% أو بدون");
+  return Math.round(amount * rate) / 100;
 }
 
 export async function addExpense(db: Db, waybillId: number, e: ExpenseInput) {
@@ -421,6 +434,7 @@ export async function insertExpenseTx(tx: Tx, w: typeof s.waybills.$inferSelect,
       waybillId: w.id,
       chargeTypeId: e.chargeTypeId,
       amount: String(e.amount),
+      vatAmount: String(await chargeVatTx(tx, e.chargeTypeId, e.amount, e.vatRate)),
       currencyCode: currency,
       exchangeRate: String(e.exchangeRate ?? (await rateOn(tx, currency, w.waybillDate))),
       billTo: e.billTo ?? "company",
@@ -653,6 +667,7 @@ export async function approveWaybill(
         cashAccountId: e.cashAccountId,
         billToCustomer: e.billTo === "customer",
         amount: num(e.amount),
+        vatAmount: num(e.vatAmount),
         currencyCode: e.currencyCode,
         exchangeRate: num(e.exchangeRate),
       })),
