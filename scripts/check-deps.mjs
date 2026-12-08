@@ -45,6 +45,7 @@ const APPROVED = {
   xmldsigjs: "توقيع XML للفوترة الإلكترونية ZATCA (2016، PeculiarVentures)",
   // overrides
   uuid: "نسخة آمنة لمكتبة فرعية (2011)",
+  unzipper: "نسخة آمنة لمكتبة فرعية تتبع exceljs (2013، ZJONSSON)؛ 0.12.5 تسد ثغرة Zip Slip GHSA-2756-j7rr-9464"
 };
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"));
