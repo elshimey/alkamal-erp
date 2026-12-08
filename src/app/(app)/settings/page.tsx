@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { getTenant, requireUser } from "@/lib/auth";
 import { can, type Entity } from "@/lib/permissions";
 import { getCompany, invoiceReadiness } from "@/lib/company";
+import { canManageSupport } from "@/lib/support";
 import { Icon, type IconName } from "@/components/icons";
 import { PageHeader } from "@/components/ui";
 
@@ -74,6 +75,8 @@ export default async function SettingsPage() {
         },
       ]
     : [];
+  if (await canManageSupport(user))
+    platform.push({ title: "الدعم الفني", items: [{ href: "/settings/support", title: "أرقام وفئات الدعم", description: "موظفو الدعم على واتساب وأوقات عملهم، وفئات التواصل وكيف تُوزَّع عليهم.", icon: "phone" as IconName }] });
   const sections = [...SECTIONS, ...platform].map((s) => ({ ...s, items: s.items.filter((i) => !i.entity || can(user.perms, i.entity, "view")) })).filter((s) => s.items.length);
 
   return (

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { requirePermission } from "@/lib/auth";
+import { getTenant, requirePermission } from "@/lib/auth";
 import { ACTIONS, ALL_ACTIONS, ALL_ENTITIES, ENTITIES, MODULES, SPECIAL, SPECIAL_ENTITY, can, type Module } from "@/lib/permissions";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, Field, Input, PageHeader } from "@/components/ui";
@@ -13,6 +13,8 @@ import { deleteRole, renameRole, restoreRoleDefaults, saveRolePermissions } from
 export default async function RolePage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requirePermission("roles", "view");
   const roleId = Number((await params).id);
+  // إدارة أرقام الدعم للمنصة (شركة الكمال) فقط، فلا تظهر في أدوار الشركات المشتركة
+  const isHome = (await getTenant()).isHome;
   if (!Number.isInteger(roleId)) notFound();
   const [role] = await db.select().from(s.roles).where(eq(s.roles.id, roleId));
   if (!role) notFound();
@@ -115,7 +117,7 @@ export default async function RolePage({ params }: { params: Promise<{ id: strin
           ))}
           <Card title="صلاحيات خاصة">
             <div className="flex flex-col gap-2">
-              {Object.entries(SPECIAL).map(([key, label]) => (
+              {Object.entries(SPECIAL).filter(([key]) => key !== "support_manage" || isHome).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-2 text-sm">
                   <input type="checkbox" name="p" value={`${SPECIAL_ENTITY}:${key}`} defaultChecked={has(SPECIAL_ENTITY, key)} className="size-4" />
                   {label}

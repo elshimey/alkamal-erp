@@ -69,6 +69,8 @@ export const ALL_ENTITIES = Object.keys(ENTITIES) as Entity[];
 export const SPECIAL = {
   view_prices: "رؤية الأسعار",
   override_controls: "تجاوز الضوابط (الحد الائتماني، العقد، المستندات) مع سبب",
+  // فريق المنصة فقط (شركة البداية): فئات الدعم وأرقام موظفيه التي يراها مستخدمو كل الشركات
+  support_manage: "إدارة الدعم والتواصل (أرقام وفئات دعم المنصة)",
 } as const;
 export type Special = keyof typeof SPECIAL;
 export const SPECIAL_ENTITY = "special";

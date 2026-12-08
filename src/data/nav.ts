@@ -152,6 +152,7 @@ export const EXTRA_PAGES: { href: string; label: string; group: string; entity?:
   { href: "/roles", label: "الأدوار والصلاحيات", group: "الإعدادات", entity: "roles" },
   { href: "/account", label: "حسابي وتغيير كلمة المرور", group: "الإعدادات" },
   { href: "/owner", label: "الشركات المشتركة", group: "الإعدادات", admin: true },
+  { href: "/settings/support", label: "أرقام وفئات الدعم الفني (واتساب)", group: "الإعدادات", admin: true, keywords: "دعم واتساب تواصل موظفين أوقات العمل" },
   { href: "/help", label: "دليل الاستخدام والجولات التفاعلية", group: "المساعدة", keywords: "شرح مساعدة" },
   { href: "/import/vehicles", label: "استيراد المركبات من Excel", group: "استيراد", entity: "vehicles" },
   { href: "/import/sales-invoices", label: "استيراد فواتير المبيعات من Excel", group: "استيراد", entity: "sales_invoices" },
