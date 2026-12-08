@@ -126,12 +126,38 @@ export async function quickForm(
     };
   }
   if (kind === "charge_type") {
+    const costAccounts = (
+      await db
+        .select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr })
+        .from(s.accounts)
+        .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), like(s.accounts.code, "5%")))
+        .orderBy(asc(s.accounts.code))
+    ).map((a) => ({ value: String(a.id), label: `${a.code} ${a.nameAr}` }));
     return {
       title: "بند مصروف جديد",
       primary: "nameAr",
       fields: [
         { key: "nameAr", label: "اسم البند", required: true, hint: "مثل: رسوم ميناء، أرضيات، شهادة منشأ" },
         { key: "onBehalf", label: "يُدفع باسم العميل (رسوم حكومية أو جمركية)", type: "check", hint: "يُفوتر «غير خاضع للضريبة». اتركه فارغاً للخدمات التي تقدمها الشركة (انتظار، تحميل)." },
+        {
+          key: "costAccountId",
+          label: "يُقيد على الشركة في حساب",
+          type: "select",
+          options: costAccounts,
+          default: costAccounts.find((a) => a.label.startsWith("5104"))?.value ?? "",
+          hint: "حين يكون المصروف على الشركة: الديزل 5101، الإطارات 5108… فيظهر في عموده بربحية المركبة والسائق",
+        },
+        {
+          key: "vatRate",
+          label: "نوع الضريبة الافتراضي",
+          type: "select",
+          options: [
+            { value: "0", label: "بدون ضريبة" },
+            { value: "15", label: "15% (ضريبة مدخلات تُسترد)" },
+          ],
+          default: "0",
+          hint: "يُغيَّر في كل سطر عند الإدخال",
+        },
       ],
     };
   }
@@ -454,6 +480,15 @@ export async function quickForm(
   return { title: `إضافة ${PARTY_ROLES[role]}`, primary: "nameAr", fields };
 }
 
+/** حساب تكلفة بند المصروف: حساب تفصيلي نشط في 5xxx فقط. */
+async function costAccountOf(v: string | undefined) {
+  const id = Number(v);
+  if (!id) return null;
+  const [a] = await db.select({ code: s.accounts.code, postable: s.accounts.isPostable, active: s.accounts.isActive }).from(s.accounts).where(eq(s.accounts.id, id));
+  if (!a || !a.postable || !a.active || !a.code.startsWith("5")) throw new Error("حساب المصروف على الشركة يكون حساباً تفصيلياً من تكاليف التشغيل 5xxx");
+  return id;
+}
+
 /** ينشئ العنصر ويعيد خياره كما يظهر في القوائم. */
 export async function quickCreate(
   kind: QuickKind,
@@ -472,7 +507,13 @@ export async function quickCreate(
     }
     const [row] = await db
       .insert(s.chargeTypes)
-      .values({ nameAr: name, onBehalf: yes(v.onBehalf), revenueAccountId: byCode.get("4103") ?? null, costAccountId: byCode.get("5104") ?? null })
+      .values({
+        nameAr: name,
+        onBehalf: yes(v.onBehalf),
+        revenueAccountId: byCode.get("4103") ?? null,
+        costAccountId: (await costAccountOf(v.costAccountId)) ?? byCode.get("5104") ?? null,
+        vatRate: v.vatRate === "15" ? "15" : "0",
+      })
       .returning();
     return { option: { value: String(row.id), label: row.nameAr }, message: `أُضيف البند «${row.nameAr}»` };
   }

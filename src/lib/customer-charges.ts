@@ -11,6 +11,12 @@ import { attachChargeToDraftInvoiceTx, detachChargeTx } from "@/lib/invoices";
 // وما يكون على العميل يُقيد على 1114 ويدخل مسودة فاتورة الشحنة إن وُجدت.
 // بعد إصدار الفاتورة يُحمَّل المصروف بإشعار مدين مربوط بها (القرار السابق).
 
+/** رمز ضريبة المدخلات 15% لسطر 1108 (يظهر في الإقرار). */
+export async function inputVatTaxCodeId(tx: Tx) {
+  const [vatIn] = await tx.select({ id: s.taxCodes.id }).from(s.taxCodes).where(eq(s.taxCodes.code, "VAT15-IN"));
+  return vatIn?.id ?? null;
+}
+
 /**
  * قيد مستقل لمصروف أُضيف بعد اعتماد الشحنة، أو لمصروف «لم يُدفع بعد» عند اعتماده
  * (دائن ذمة المستفيد أو 2106)، بتاريخ اليوم (أو تاريخ الشحنة إن كان أحدث).
@@ -34,11 +40,13 @@ export async function postChargeTx(tx: Tx, w: typeof s.waybills.$inferSelect, ro
         payableAccountId,
         billToCustomer: row.e.billTo === "customer",
         amount: Number(row.e.amount),
+        vatAmount: Number(row.e.vatAmount),
         currencyCode: row.e.currencyCode,
         exchangeRate: Number(row.e.exchangeRate),
       },
     ],
     await waybillAccountIds(tx),
+    await inputVatTaxCodeId(tx),
   );
   const today = todayRiyadh();
   const entry = await createJournalEntryTx(tx, {
@@ -120,6 +128,8 @@ export async function linkExpenseToWaybillTx(tx: Tx, expense: typeof s.expenses.
   const row = await insertExpenseTx(tx, w, {
     chargeTypeId: await genericChargeType(tx),
     amount: Number(expense.amount),
+    // ضريبته في قيد المصروف نفسه؛ هنا الصافي الذي يُفوتر فقط
+    vatRate: 0,
     currencyCode: expense.currencyCode,
     exchangeRate: Number(expense.exchangeRate),
     billTo: "customer",
@@ -211,6 +221,8 @@ export function parseChargeRows(json: string, fallbackWaybillId?: number, opts?:
         partyId: Number(r.partyId) || null,
         cashAccountId: Number(r.cashAccountId) || null,
         note: String(r.note ?? "").trim() || null,
+        // نوع الضريبة: 15% أو بدون، والفارغ من افتراضي البند (الديزل 15%)
+        vatRate: r.vatRate === "15" ? 15 : r.vatRate === "0" ? 0 : null,
       },
     });
   });

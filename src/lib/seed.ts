@@ -121,6 +121,11 @@ export async function seedReferenceData(db: Db, year = new Date().getFullYear())
       })),
     )
     .onConflictDoNothing({ target: s.chargeTypes.nameAr });
+  // الديزل من قسم «المصاريف» في الشحنة والفاتورة: على تكلفة الديزل 5101 وضريبة مدخلات 15% (الترحيل 0054)
+  await db
+    .insert(s.chargeTypes)
+    .values({ nameAr: "ديزل", revenueAccountId: byCode.get("4103"), costAccountId: byCode.get("5101"), vatRate: "15" })
+    .onConflictDoNothing({ target: s.chargeTypes.nameAr });
   // رسوم تُدفع باسم العميل وتُفوتر «غير خاضع للضريبة»
   await db
     .insert(s.chargeTypes)

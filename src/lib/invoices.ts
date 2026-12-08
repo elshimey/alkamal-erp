@@ -4,7 +4,7 @@ import * as s from "@/db/schema";
 import { customerPhotos } from "@/lib/attachments";
 import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber } from "@/lib/ledger";
 import { invoicePostingLines, lineVat, round2 } from "@/lib/invoice-posting";
-import { approveWaybill, checkPayAccountTx, rateOn, syncInvoiceTripTx, unapproveInvoiceTripTx, waybillAccountIds, waybillComponents, type ExpenseInput, type InvoiceTripInput } from "@/lib/waybills";
+import { approveWaybill, chargeVatTx, checkPayAccountTx, rateOn, syncInvoiceTripTx, unapproveInvoiceTripTx, waybillAccountIds, waybillComponents, type ExpenseInput, type InvoiceTripInput } from "@/lib/waybills";
 import { todayRiyadh } from "@/lib/dates";
 import { SALES_ACCOUNTS } from "@/data/sales";
 import type { DocFilter } from "@/lib/doc-filters";
@@ -696,6 +696,8 @@ export async function addInvoiceChargesTx(tx: Tx, invoiceId: number, charges: Ex
   const inv = await lockInvoice(tx, invoiceId);
   if (inv.status !== "draft") throw new Error(`الفاتورة ${inv.number} صادرة؛ حمّل المصروف بإشعار مدين مربوط بها`);
   const acc = await waybillAccountIds(tx);
+  const [vatIn] = await tx.select({ id: s.taxCodes.id }).from(s.taxCodes).where(eq(s.taxCodes.code, "VAT15-IN"));
+  const vatInId = vatIn?.id ?? null;
   const today = todayRiyadh();
   const out = [];
   for (const c of charges) {
@@ -711,12 +713,14 @@ export async function addInvoiceChargesTx(tx: Tx, invoiceId: number, charges: Ex
     const exchangeRate = c.exchangeRate ?? (await rateOn(tx, currency, inv.invoiceDate));
     const [type] = await tx.select({ name: s.chargeTypes.nameAr }).from(s.chargeTypes).where(eq(s.chargeTypes.id, c.chargeTypeId));
     if (!type) throw new Error("نوع المصروف غير موجود");
+    const vat = await chargeVatTx(tx, c.chargeTypeId, c.amount, c.vatRate);
     const [row] = await tx
       .insert(s.waybillExpenses)
       .values({
         invoiceId,
         chargeTypeId: c.chargeTypeId,
         amount: String(c.amount),
+        vatAmount: String(vat),
         currencyCode: currency,
         exchangeRate: String(exchangeRate),
         billTo: "customer",
@@ -742,6 +746,13 @@ export async function addInvoiceChargesTx(tx: Tx, invoiceId: number, charges: Ex
       lines: [
         { accountId: acc.rechargeable, ...fx, description: `على العميل: ${description}`, debit: c.amount },
         { accountId: payer === "cash" ? c.cashAccountId! : acc.customsBrokers, ...fx, partyId: payer === "customs_broker" ? c.partyId : null, description, credit: c.amount },
+        // ضريبة المدخلات تُسترد ولا تُفوتر: مدين 1108 ودائن الدافع بها
+        ...(vat > 0
+          ? [
+              { accountId: acc.inputVat, ...fx, taxCodeId: vatInId, description: `ضريبة مدخلات: ${description}`, debit: vat },
+              { accountId: payer === "cash" ? c.cashAccountId! : acc.customsBrokers, ...fx, partyId: payer === "customs_broker" ? c.partyId : null, description, credit: vat },
+            ]
+          : []),
       ],
     });
     await tx.update(s.waybillExpenses).set({ journalEntryId: entry.id }).where(eq(s.waybillExpenses.id, row.id));

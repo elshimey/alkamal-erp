@@ -5,7 +5,8 @@ import { createJournalEntryTx } from "@/lib/ledger";
 import { todayRiyadh } from "@/lib/dates";
 import { createPayment, payableAccountFor } from "@/lib/purchases";
 import { postChargeTx } from "@/lib/customer-charges";
-import { lockWaybill, waybillAccountIds } from "@/lib/waybills";
+import { chargeVatTx, lockWaybill, waybillAccountIds } from "@/lib/waybills";
+import { inputVatTaxCodeId } from "@/lib/customer-charges";
 import { refreshChargeLineTx } from "@/lib/invoices";
 import { WAYBILL_ACCOUNTS } from "@/data/waybills";
 
@@ -47,6 +48,7 @@ export async function unpaidCharges(db: Db | Tx, opts: { invoiceId?: number } = 
       note: s.waybillExpenses.note,
       billTo: s.waybillExpenses.billTo,
       amount: s.waybillExpenses.amount,
+      vatAmount: s.waybillExpenses.vatAmount,
       currencyCode: s.waybillExpenses.currencyCode,
       payeeId: s.waybillExpenses.partyId,
       payee: sql<string | null>`(select p.name_ar from parties p where p.id = ${s.waybillExpenses.partyId})`,
@@ -142,7 +144,8 @@ export async function updateUnpaidCharge(db: Db, id: number, input: { amount: nu
     }
     const [row] = await tx
       .update(s.waybillExpenses)
-      .set({ amount: String(input.amount), note: input.note || null, partyId: input.partyId })
+      // الضريبة بنسبتها السابقة نفسها (15% أو بدون)
+      .set({ amount: String(input.amount), vatAmount: String(Number(e.vatAmount) > 0 ? await chargeVatTx(tx, e.chargeTypeId, input.amount, 15) : 0), note: input.note || null, partyId: input.partyId })
       .where(eq(s.waybillExpenses.id, id))
       .returning();
     await refreshChargeLineTx(tx, id);
@@ -166,6 +169,7 @@ export async function approveChargeTx(tx: Tx, id: number, userId?: number) {
     const fx = { currencyCode: e.currencyCode, exchangeRate: Number(e.exchangeRate) };
     const description = `${type.name} – ${inv.number}`;
     const amount = Number(e.amount);
+    const vat = Number(e.vatAmount);
     const today = todayRiyadh();
     const entry = await createJournalEntryTx(tx, {
       entryDate: today > inv.invoiceDate ? today : inv.invoiceDate,
@@ -176,6 +180,12 @@ export async function approveChargeTx(tx: Tx, id: number, userId?: number) {
       lines: [
         { accountId: acc.rechargeable, ...fx, description: `على العميل: ${description}`, debit: amount },
         { accountId: payable, ...fx, partyId: e.partyId, description, credit: amount },
+        ...(vat > 0
+          ? [
+              { accountId: acc.inputVat, ...fx, taxCodeId: await inputVatTaxCodeId(tx), description: `ضريبة مدخلات: ${description}`, debit: vat },
+              { accountId: payable, ...fx, partyId: e.partyId, description, credit: vat },
+            ]
+          : []),
       ],
     });
     await tx.update(s.waybillExpenses).set({ journalEntryId: entry.id }).where(eq(s.waybillExpenses.id, e.id));
@@ -209,7 +219,7 @@ export async function payAccrued(db: Db, p: PayInput) {
       const [doc] = e.waybillId
         ? await tx.select({ number: s.waybills.number }).from(s.waybills).where(eq(s.waybills.id, e.waybillId))
         : await tx.select({ number: s.salesInvoices.number }).from(s.salesInvoices).where(eq(s.salesInvoices.id, e.invoiceId!));
-      row = { partyId: e.partyId, amount: Number(e.amount), currencyCode: e.currencyCode, exchangeRate: Number(e.exchangeRate), label: `${type.name} – ${doc.number}`, ref: doc.number, paymentId: e.paymentId };
+      row = { partyId: e.partyId, amount: Math.round((Number(e.amount) + Number(e.vatAmount)) * 100) / 100, currencyCode: e.currencyCode, exchangeRate: Number(e.exchangeRate), label: `${type.name} – ${doc.number}`, ref: doc.number, paymentId: e.paymentId };
     } else {
       const [e] = await tx.select().from(s.expenses).where(eq(s.expenses.id, p.id)).for("update");
       if (!e || e.payer !== "unpaid") throw new Error("المصروف ليس «لم يُدفع بعد»");

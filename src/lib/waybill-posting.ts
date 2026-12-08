@@ -43,6 +43,8 @@ export interface PostingExpense {
   // على العميل: مدين «مصاريف مستردة من العملاء» 1114 بدل تكلفة المركبة (يُقفل عند الفوترة)
   billToCustomer?: boolean;
   amount: number;
+  // ضريبة المدخلات (مدين 1108)، والدائن بالإجمالي معها
+  vatAmount?: number;
   currencyCode: string;
   exchangeRate: number;
 }
@@ -51,7 +53,8 @@ export interface PostingExpense {
 export function waybillExpenseLines(
   w: Pick<PostingWaybill, "id" | "number" | "costCenterId" | "driverId" | "driverCustodyAccountId">,
   expenses: PostingExpense[],
-  account: Pick<Record<WaybillAccountKey, number>, "tripExpenses" | "customsBrokers" | "rechargeable" | "accrued">,
+  account: Pick<Record<WaybillAccountKey, number>, "tripExpenses" | "customsBrokers" | "rechargeable" | "accrued" | "inputVat">,
+  inputVatTaxCodeId: number | null = null,
 ): LineInput[] {
   const lines: LineInput[] = [];
   for (const e of expenses) {
@@ -63,7 +66,7 @@ export function waybillExpenseLines(
     const debit: LineInput = e.billToCustomer
       ? { accountId: account.rechargeable, ...fx, driverId: w.driverId, waybillId: w.id, description: `على العميل: ${description}`, debit: e.amount }
       : { accountId: e.costAccountId ?? account.tripExpenses, ...fx, costCenterId: w.costCenterId, driverId: w.driverId, waybillId: w.id, description, debit: e.amount };
-    lines.push(debit, {
+    const credit = {
       accountId:
         e.payer === "driver_custody" ? w.driverCustodyAccountId! : e.payer === "cash" ? e.cashAccountId! : e.payer === "unpaid" ? (e.payableAccountId ?? account.accrued) : account.customsBrokers,
       ...fx,
@@ -71,8 +74,16 @@ export function waybillExpenseLines(
       driverId: w.driverId,
       waybillId: w.id,
       description,
-      credit: e.amount,
-    });
+    };
+    lines.push(debit, { ...credit, credit: e.amount });
+    // ضريبة المدخلات تُسترد (لا تدخل التكلفة): مدين 1108 ودائن الدافع بها، فيبقى كل زوج متوازناً بالريال
+    const vat = e.vatAmount ?? 0;
+    if (vat > 0) {
+      lines.push(
+        { accountId: account.inputVat, ...fx, taxCodeId: inputVatTaxCodeId, waybillId: w.id, description: `ضريبة مدخلات: ${description}`, debit: vat },
+        { ...credit, credit: vat },
+      );
+    }
   }
   return lines;
 }
@@ -115,7 +126,7 @@ export function waybillPostingLines(
     );
   }
 
-  lines.push(...waybillExpenseLines(w, expenses, account));
+  lines.push(...waybillExpenseLines(w, expenses, account, inputVatTaxCodeId));
 
   if (w.execution === "carrier") {
     if (!w.carrierId || !(w.carrierCost > 0)) throw new Error("أدخل الناقل وتكلفة النقل");
