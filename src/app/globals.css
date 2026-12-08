@@ -99,6 +99,23 @@ th.ltr-nums:not(.text-center) {
   text-align: right;
 }
 
+/* الخانة لا تفرض عرضها على الجوال (طلب أحمد 2026-12-08): للخانة عرض طبيعي نحو 20 حرفاً، فكانت خانات الأرقام والرموز
+   (الرقم الضريبي، الجوال، الآيبان…) داخل شبكة النموذج تخرج عن حافة البطاقة على الشاشة الضيقة. في طبقة base حتى يغلبها أي min-w-* صريح. */
+@layer base {
+  input,
+  select,
+  textarea,
+  label {
+    min-width: 0;
+  }
+  /* والخانة داخل تسمية عادية (غير مرنة) لا تتجاوز عرض ما يحويها */
+  input,
+  select,
+  textarea {
+    max-width: 100%;
+  }
+}
+
 /* خط الطريق المتقطع */
 .road-line {
   background-image: repeating-linear-gradient(to bottom, var(--color-brand-600) 0 18px, transparent 18px 34px);
