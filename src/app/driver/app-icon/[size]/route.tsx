@@ -1,7 +1,8 @@
-import { appIcon } from "@/lib/app-icon";
+import { APP_ICON } from "@/data/app-icon";
 
-// أيقونة التطبيق بالأحجام التي يطلبها ملف التثبيت
-export async function GET(_: Request, { params }: { params: Promise<{ size: string }> }) {
-  const size = [180, 192, 512].includes(Number((await params).size)) ? Number((await params).size) : 192;
-  return appIcon(size);
+// الرابط القديم للأيقونة (في تطبيقات مثبتة سابقاً): يحوّل للصورة الثابتة بالمقاس نفسه
+export async function GET(req: Request, { params }: { params: Promise<{ size: string }> }) {
+  const n = Number((await params).size);
+  const size = n === 180 || n === 512 ? n : 192;
+  return Response.redirect(new URL(APP_ICON(size), req.url), 308);
 }

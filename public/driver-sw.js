@@ -71,7 +71,7 @@ self.addEventListener("push", (e) => {
   } catch {}
   e.waitUntil(
     Promise.all([
-      self.registration.showNotification(d.title || "الكمال", { body: d.body || "", tag: d.tag, data: { url: d.url || "/driver" }, icon: "/driver/app-icon/192", badge: "/driver/app-icon/192", dir: "auto" }),
+      self.registration.showNotification(d.title || "الكمال", { body: d.body || "", tag: d.tag, data: { url: d.url || "/driver" }, icon: "/images/app-icon/icon-192.png", badge: "/images/app-icon/icon-192.png", dir: "auto" }),
       self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => cs.forEach((c) => c.postMessage({ type: "push" }))),
     ]),
   );

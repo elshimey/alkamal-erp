@@ -36,3 +36,24 @@ describe("صور الدخول والصفحات الفارغة وتطبيق ال�
     expect(readFileSync("public/driver-sw.js", "utf8")).toContain('"/images/"');
   });
 });
+
+// أيقونة التثبيت واسمها (قرار أحمد 2026-12-08): «AL KAMAL» تحت الأيقونة دائماً، والأيقونة صورة ثابتة
+describe("أيقونة التطبيق واسمه عند التثبيت", () => {
+  it("الصور موجودة بمقاساتها", () => {
+    for (const f of ["public/images/app-icon/icon-180.png", "public/images/app-icon/icon-192.png", "public/images/app-icon/icon-512.png", "public/images/app-icon/maskable-512.png", "src/app/icon.png", "src/app/apple-icon.png"]) {
+      expect(statSync(f).size).toBeGreaterThan(1000);
+      expect(statSync(f).size).toBeLessThan(300_000);
+    }
+  });
+  it("المكتب والسائق باسم AL KAMAL لا باسم الشركة", async () => {
+    const { APP_NAME } = await import("../src/data/app-icon");
+    expect(APP_NAME).toBe("AL KAMAL");
+    for (const f of ["src/app/manifest.ts", "src/app/driver/manifest.webmanifest/route.ts"]) {
+      const src = readFileSync(f, "utf8");
+      expect(src).toContain("short_name: APP_NAME");
+      expect(src).not.toContain("getBrand");
+    }
+    expect(readFileSync("src/app/layout.tsx", "utf8")).toContain("title: APP_NAME");
+    expect(readFileSync("src/app/driver/layout.tsx", "utf8")).toContain("title: APP_NAME");
+  });
+});

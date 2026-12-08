@@ -1,18 +1,17 @@
 import type { MetadataRoute } from "next";
-import { getBrand } from "@/lib/brand";
+import { APP_ICONS, APP_NAME } from "@/data/app-icon";
 
-// يجعل البرنامج قابلاً للتثبيت كتطبيق بأيقونته (أندرويد وكروم)؛ تطبيق السائق له ملفه الخاص
-export default async function manifest(): Promise<MetadataRoute.Manifest> {
-  const { name } = await getBrand(true);
+// يجعل البرنامج قابلاً للتثبيت كتطبيق بأيقونته (أندرويد وكروم) واسمه «AL KAMAL»؛ تطبيق السائق له ملفه الخاص
+export default function manifest(): MetadataRoute.Manifest {
   return {
-    name,
-    short_name: name.slice(0, 30),
+    name: APP_NAME,
+    short_name: APP_NAME,
     start_url: "/",
     display: "standalone",
     dir: "rtl",
     lang: "ar",
     background_color: "#e9f0ee",
     theme_color: "#1b2126",
-    icons: [192, 512].map((size) => ({ src: `/driver/app-icon/${size}`, sizes: `${size}x${size}`, type: "image/png" })),
+    icons: APP_ICONS,
   };
 }
