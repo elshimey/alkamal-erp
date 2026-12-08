@@ -18,6 +18,8 @@ export interface SourceFilter {
   to: string;
   /** بادئات أكواد الحسابات؛ «=1103» تعني الحساب نفسه فقط. */
   codes?: string[];
+  /** بادئات حسابات تُستبعد (تقارير الربحية «قبل الإهلاك» تستبعد حسابات الإهلاك). */
+  excludeCodes?: string[];
   /** 0 = أي سطر عليه مركز تكلفة. */
   costCenterId?: number;
   vehicleId?: number;
@@ -71,6 +73,7 @@ export function sourceHref(f: Partial<SourceFilter> & { title: string; to: strin
   if (f.from) q.set("from", f.from);
   q.set("to", f.to);
   if (f.codes?.length) q.set("c", f.codes.join(","));
+  if (f.excludeCodes?.length) q.set("xc", f.excludeCodes.join(","));
   if (f.costCenterId != null) q.set("cc", String(f.costCenterId));
   if (f.vehicleId) q.set("veh", String(f.vehicleId));
   if (f.partyId != null) q.set("party", String(f.partyId));
@@ -110,6 +113,7 @@ export function parseSource(sp: Params, today: string): SourceFilter {
     from: date("from"),
     to: date("to") ?? today,
     codes: list(str(sp, "c")),
+    excludeCodes: list(str(sp, "xc")),
     costCenterId: int(sp, "cc"),
     vehicleId: int(sp, "veh"),
     partyId: int(sp, "party"),
@@ -151,6 +155,7 @@ const DRIVER_OF = sql`coalesce(l.driver_id, w.driver_id,
 function lineScope(f: SourceFilter) {
   const w: SQL[] = [];
   if (f.codes?.length) w.push(sql`(${codeMatch(f.codes)})`);
+  if (f.excludeCodes?.length) w.push(sql`not (${codeMatch(f.excludeCodes)})`);
   // 0 = أي مركز تكلفة (مجاميع تقرير مراكز التكلفة)
   if (f.costCenterId != null) w.push(f.costCenterId === 0 ? sql`l.cost_center_id is not null` : sql`l.cost_center_id = ${f.costCenterId}`);
   if (f.vehicleId) w.push(sql`v.id = ${f.vehicleId}`);

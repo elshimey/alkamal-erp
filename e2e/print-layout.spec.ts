@@ -55,7 +55,7 @@ async function printCheck(page: Page) {
   return { layout, lost };
 }
 
-const REPORTS = [...REPORT_GROUPS.flatMap((g) => g.reports.map((r) => r.href)), "/reports/fleet-profit?by=driver", "/reports/source?from=2026-01-01&p=4"];
+const REPORTS = [...REPORT_GROUPS.flatMap((g) => g.reports.map((r) => r.href)), "/reports/fleet-profit?by=driver", "/reports/fleet-profit?dep=0", "/reports/cost-centers?dep=0", "/reports/source?from=2026-01-01&p=4"];
 const withFrom = (h: string) => (h.includes("from=") ? h : h.includes("?") ? `${h}&from=2026-01-01` : `${h}?from=2026-01-01`);
 
 for (const device of ["الكمبيوتر", "الجوال"] as const) {
