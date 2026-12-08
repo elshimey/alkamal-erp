@@ -10,7 +10,7 @@ import { requirePermission } from "@/lib/auth";
 import { can, hasSpecial, scopeFor } from "@/lib/permissions";
 import { payFromAccounts, priceDetails } from "@/lib/invoices";
 import { chargeTypeOptions, partyOptions, payFromSheetOptions, routeOptions, vehicleOptions } from "@/lib/lookups";
-import { approvalIssues, waybillComponents } from "@/lib/waybills";
+import { DELETABLE_WAYBILL, approvalIssues, waybillComponents } from "@/lib/waybills";
 import { RefreshOnReturn } from "@/components/refresh-on-return";
 import { EXPENSE_BILL_TO, EXPENSE_PAYERS, FUEL_SOURCES, TRIP_STAGES, WAYBILL_STATUS } from "@/data/waybills";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -107,7 +107,13 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
   const canApprove = ["draft", "in_transit", "delivered"].includes(w.status) && can(user.perms, "waybills", "approve");
   const canOverride = hasSpecial(user.perms, "override_controls");
   const canRevert = ["approved", "rejected"].includes(w.status) && can(user.perms, "waybills", "revert");
-  const canDelete = ["draft", "rejected"].includes(w.status) && can(user.perms, "waybills", "delete");
+  // الحذف بخطوة واحدة حتى للمعتمدة غير المفوترة (قرار أحمد 2026-12-08)؛ المعتمدة تحتاج صلاحية الإرجاع لأن قيدها يُلغى
+  const canDelete =
+    DELETABLE_WAYBILL.includes(w.status) &&
+    !w.sourceInvoiceId &&
+    !w.sentToDriverAt &&
+    can(user.perms, "waybills", "delete") &&
+    (w.status !== "approved" || can(user.perms, "waybills", "revert"));
   const fleet = w.execution === "fleet";
   const route = routes.find((r) => r.value === String(w.routeId))?.label ?? "—";
   const km = w.odometerStart != null && w.odometerEnd != null ? w.odometerEnd - w.odometerStart : null;

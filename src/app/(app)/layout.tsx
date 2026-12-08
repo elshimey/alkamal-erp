@@ -24,6 +24,7 @@ import { db } from "@/db";
 import { logout } from "../login/actions";
 import { LogoutButton } from "@/components/logout-button";
 import { WelcomeToast } from "@/components/welcome-toast";
+import { FlashToast } from "@/components/flash-toast";
 import { NotificationBell } from "@/components/notification-bell";
 import { WELCOME_COOKIE, welcomeMessage } from "@/lib/welcome";
 
@@ -70,6 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="flex min-h-screen print:block print:min-h-0">
+      <FlashToast />
       {welcome && <WelcomeToast cookie={WELCOME_COOKIE} title={welcome.title} text={welcome.text} />}
       <Sidebar initialPinned={jar.get(SIDEBAR_COOKIE)?.value !== "collapsed"}>
         <div className="border-b border-brand-900/10 py-5 ps-[14px] pe-10">

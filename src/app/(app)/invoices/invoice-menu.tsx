@@ -40,6 +40,8 @@ export function invoiceActions(
       confirm: { title: `إرجاع الفاتورة ${i.number} إلى مسودة`, text: "يُلغى قيد الإيراد والضريبة وتعود الفاتورة مسودة لتعديلها، وتحتفظ برقمها الرسمي نفسه.", submit: "إرجاع" },
     });
   const trips = p.trips ?? [];
+  // أرقام الشحنات التي حُوّلت للمسودة (لا رحلة الفاتورة المباشرة)، لتُذكر في تأكيد الحذف
+  const shipNos = trips.filter((w) => !w.linked).map((w) => w.number);
   const sendable = trips.filter((w) => !w.sentAt && w.status !== "rejected");
   const sent = trips.filter((w) => w.sentAt);
   if (p.canSend && sendable.length) {
@@ -81,7 +83,9 @@ export function invoiceActions(
       action: removeFromMenu.bind(null, i.id, back),
       confirm: {
         title: `حذف الفاتورة المسودة ${i.number}`,
-        text: waybills ? `تُحذف المسودة وتعود شحناتها (${waybills}) «معتمدة · بانتظار الفوترة». تُحفظ نسخة في سجل المحذوفات.` : "تُحذف المسودة وبنودها، وتُحفظ نسخة في سجل المحذوفات.",
+        text: waybills
+          ? `تُحذف المسودة وتُحفظ نسخة في سجل المحذوفات. ${shipNos.length ? `الشحنات ${shipNos.join("، ")}` : `شحناتها (${waybills})`} لا تُحذف معها: تعود «معتمدة · بانتظار الفوترة»، ولحذفها تفتحها بعد ذلك من رقمها.`
+          : "تُحذف المسودة وبنودها، وتُحفظ نسخة في سجل المحذوفات.",
         submit: "حذف المسودة",
         fields: (
           <label className="block text-sm">

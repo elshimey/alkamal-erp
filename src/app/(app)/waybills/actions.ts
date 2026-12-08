@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission, type CurrentUser } from "@/lib/auth";
-import { hasSpecial, scopeFor, type Action } from "@/lib/permissions";
+import { can, hasSpecial, scopeFor, type Action } from "@/lib/permissions";
 import { errorMessage } from "@/lib/errors";
 import { setPhotoHidden } from "@/lib/attachments";
 import { todayRiyadh } from "@/lib/dates";
@@ -216,7 +216,7 @@ export async function revertOne(id: number): Promise<FormState> {
 export async function deleteOne(id: number, _: FormState, fd: FormData): Promise<FormState> {
   const user = await guard("delete", id);
   try {
-    await deleteWaybill(db, id, { reason: String(fd.get("reason") ?? ""), userId: user.id });
+    await deleteWaybill(db, id, { reason: String(fd.get("reason") ?? ""), userId: user.id, canRevert: can(user.perms, "waybills", "revert") });
   } catch (err) {
     return { error: errorMessage(err) };
   }
@@ -530,7 +530,7 @@ export async function rejectWaybillAction(id: number, fd: FormData): Promise<For
 export async function removeWaybillAction(id: number, back: string, fd: FormData): Promise<FormState> {
   const user = await guard("delete", id);
   try {
-    await deleteWaybill(db, id, { reason: str(fd, "reason"), userId: user.id });
+    await deleteWaybill(db, id, { reason: str(fd, "reason"), userId: user.id, canRevert: can(user.perms, "waybills", "revert") });
   } catch (err) {
     return { error: errorMessage(err) };
   }

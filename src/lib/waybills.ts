@@ -726,21 +726,59 @@ export async function revertWaybill(db: Db, id: number) {
       return;
     }
     if (w.status !== "approved") throw new Error("الشحنة ليست معتمدة");
-    await tx
-      .update(s.waybills)
-      .set({ status: "delivered", journalEntryId: null, approvedBy: null, approvedAt: null, updatedAt: new Date() })
-      .where(eq(s.waybills.id, id));
-    if (w.journalEntryId) await deleteEntryTx(tx, w.journalEntryId);
+    await unapproveWaybillTx(tx, w);
   });
 }
 
-/** حذف شحنة مسودة أو مرفوضة، مع حفظ نسخة في سجل المحذوفات. */
-export async function deleteWaybill(db: Db, id: number, opts: { reason: string; userId?: number }) {
+/** إلغاء اعتماد الشحنة داخل عملية قائمة: تعود «مُسلَّمة» ويُلغى قيد تكلفتها. يستخدمه الإرجاع والحذف معاً (آلية واحدة). */
+async function unapproveWaybillTx(tx: Tx, w: { id: number; journalEntryId: number | null }) {
+  await tx
+    .update(s.waybills)
+    .set({ status: "delivered", journalEntryId: null, approvedBy: null, approvedAt: null, updatedAt: new Date() })
+    .where(eq(s.waybills.id, w.id));
+  if (w.journalEntryId) await deleteEntryTx(tx, w.journalEntryId);
+}
+
+/** الحالات التي يظهر لها «حذف»: المعتمدة غير المفوترة تُحذف بخطوة واحدة (قرار أحمد 2026-12-08). */
+export const DELETABLE_WAYBILL: WaybillStatus[] = ["draft", "rejected", "in_transit", "delivered", "approved"];
+
+/**
+ * حذف الشحنة مع حفظ نسخة في سجل المحذوفات. المعتمدة يُلغى قيد تكلفتها ثم تُحذف في العملية نفسها
+ * (كإرجاعها لمسودة ثم حذفها؛ الفترة المقفلة تمنع). لا تُحذف المفوترة، ولا التي في فاتورة مسودة، ولا رحلة فاتورة مباشرة،
+ * ولا المرسلة للسائق، ولا التي عليها قيود أخرى (مصاريف مرحّلة) حتى تُلغى من صفحتها.
+ */
+export async function deleteWaybill(db: Db, id: number, opts: { reason: string; userId?: number; canRevert?: boolean }) {
   if (!opts.reason.trim()) throw new Error("اكتب سبب الحذف");
   return db.transaction(async (tx) => {
     const w = await lockWaybill(tx, id);
-    if (w.status !== "draft" && w.status !== "rejected") throw new Error("الحذف متاح للمسودة والمرفوضة فقط");
+    if (w.status === "approved" && opts.canRevert === false) throw new Error(`الشحنة ${w.number} معتمدة؛ حذفها يلغي قيدها ويحتاج صلاحية الإرجاع`);
+    if (w.status === "invoiced") throw new Error(`الشحنة ${w.number} مفوترة؛ أرجع فاتورتها لمسودة وأخرج الشحنة منها أولاً`);
+    if (!DELETABLE_WAYBILL.includes(w.status)) throw new Error(`لا تُحذف الشحنة ${w.number} في حالتها الحالية`);
+    if (w.sourceInvoiceId) throw new Error(`الشحنة ${w.number} رحلة فاتورة مباشرة؛ تُحذف بحذف فاتورتها المسودة`);
     if (w.sentToDriverAt) throw new Error(`الشحنة ${w.number} مرسلة للسائق؛ ألغِ الإرسال أولاً ثم احذفها`);
+    const [onInvoice] = await tx
+      .select({ number: s.salesInvoices.number })
+      .from(s.salesInvoiceLines)
+      .innerJoin(s.salesInvoices, eq(s.salesInvoices.id, s.salesInvoiceLines.invoiceId))
+      .where(and(eq(s.salesInvoiceLines.waybillId, id), eq(s.salesInvoiceLines.kind, "waybill")))
+      .limit(1);
+    if (onInvoice) throw new Error(`الشحنة ${w.number} في الفاتورة المسودة ${onInvoice.number}؛ احذف المسودة أو أخرج الشحنة منها أولاً`);
+    // قيود أخرى على الشحنة غير قيد تكلفتها (مصاريف رحلة مرحّلة مثلاً) لا تُحذف معها بصمت
+    const others = await tx
+      .selectDistinct({ number: s.journalEntries.number })
+      .from(s.journalLines)
+      .innerJoin(s.journalEntries, eq(s.journalEntries.id, s.journalLines.entryId))
+      .where(and(eq(s.journalLines.waybillId, id), w.journalEntryId ? ne(s.journalEntries.id, w.journalEntryId) : undefined));
+    if (others.length)
+      throw new Error(`على الشحنة ${w.number} قيود أخرى (${others.map((o) => o.number).join("، ")}) من مصاريفها؛ احذف المصاريف من صفحة الشحنة أولاً`);
+    // مصروفات مسجلة على الشحنة من «المصروفات» أو تطبيق السائق، وشحنة عودة تشير إليها: تُفك أولاً بدل خطأ قاعدة البيانات
+    // المرفوض والملغى لا قيد له: يُفك من الشحنة ويبقى في سجله
+    await tx.update(s.expenses).set({ waybillId: null }).where(and(eq(s.expenses.waybillId, id), inArray(s.expenses.status, ["rejected", "voided"])));
+    const linkedExp = await tx.select({ number: s.expenses.number }).from(s.expenses).where(eq(s.expenses.waybillId, id));
+    if (linkedExp.length)
+      throw new Error(`على الشحنة ${w.number} مصروفات مسجلة (${linkedExp.map((e) => e.number).join("، ")}) في «المصروفات»؛ ألغِ ربطها بالشحنة أو احذفها أولاً`);
+    const [ret] = await tx.select({ number: s.waybills.number }).from(s.waybills).where(eq(s.waybills.returnWaybillId, id)).limit(1);
+    if (ret) throw new Error(`الشحنة ${ret.number} مسجلة رحلة عودة لهذه الشحنة؛ ألغِ الربط فيها أولاً`);
     const fuel = await tx.select().from(s.waybillFuel).where(eq(s.waybillFuel.waybillId, id));
     const expenses = await tx.select().from(s.waybillExpenses).where(eq(s.waybillExpenses.waybillId, id));
     await tx.insert(s.deletionLog).values({
@@ -750,7 +788,10 @@ export async function deleteWaybill(db: Db, id: number, opts: { reason: string; 
       reason: opts.reason.trim(),
       userId: opts.userId,
     });
+    // المعتمدة: نفس إلغاء الاعتماد الذي يستخدمه «إرجاع لمسودة» ثم الحذف، في العملية نفسها
+    if (w.status === "approved") await unapproveWaybillTx(tx, w);
     await tx.delete(s.waybills).where(eq(s.waybills.id, id));
+    return { number: w.number, costEntryCancelled: w.status === "approved" && !!w.journalEntryId };
   });
 }
 

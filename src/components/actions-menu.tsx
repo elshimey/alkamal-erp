@@ -174,7 +174,7 @@ export function ActionButton({ item, className = "" }: { item: MenuItem; classNa
 export function ActionsMenu({ items, label, className = "" }: { items: MenuItem[]; label?: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const { pending, choose: runItem, confirmDialog } = useMenuRunner();
-  const [pos, setPos] = useState<{ top: number; left?: number; right?: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; maxHeight: number; left?: number; right?: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
 
@@ -183,9 +183,12 @@ export function ActionsMenu({ items, label, className = "" }: { items: MenuItem[
     const place = () => {
       const r = btn.current?.getBoundingClientRect();
       if (!r) return;
-      // تنفتح لجهة فيها متسع فلا تخرج عن الشاشة، ولأعلى إن لم يتسع ما تحت الزر
-      const top = r.bottom + 330 > window.innerHeight && r.top > 330 ? Math.max(8, r.top - 330) : r.bottom + 4;
-      setPos(r.right - 256 >= 8 ? { top, right: window.innerWidth - r.right } : { top, left: Math.max(8, r.left) });
+      // تنفتح لجهة فيها متسع، وارتفاعها لا يتجاوز المتاح فيُمرَّر داخلها: القائمة الطويلة (زر في أسفل المعاينة الجانبية)
+      // كانت تبدأ فوق الزر بـ330 وتمتد تحت حافة الشاشة فيختفي آخر بنودها («حذف»)
+      const below = window.innerHeight - r.bottom - 12;
+      const above = r.top - 12;
+      const v = below < 330 && above > below ? { bottom: window.innerHeight - r.top + 4, maxHeight: Math.min(above, window.innerHeight * 0.7) } : { top: r.bottom + 4, maxHeight: Math.min(below, window.innerHeight * 0.7) };
+      setPos(r.right - 256 >= 8 ? { ...v, right: window.innerWidth - r.right } : { ...v, left: Math.max(8, r.left) });
     };
     place();
     const close = (e: Event) => {
@@ -240,8 +243,8 @@ export function ActionsMenu({ items, label, className = "" }: { items: MenuItem[
             ref={menu}
             role="menu"
             dir="rtl"
-            style={{ position: "fixed", top: pos.top, left: pos.left, right: pos.right }}
-            className="animate-flyout z-[80] max-h-[70vh] w-64 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 text-sm shadow-xl"
+            style={{ position: "fixed", top: pos.top, bottom: pos.bottom, maxHeight: pos.maxHeight, left: pos.left, right: pos.right }}
+            className="animate-flyout z-[80] w-64 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 text-sm shadow-xl"
           >
             {items.map((item) => {
               const body = (
