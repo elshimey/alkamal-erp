@@ -594,6 +594,10 @@ aside:hover > .road-line {
    (البند 4 من ملف المختبر 2026-12-08). screen فقط، فالورقة كما هي. */
 @media screen {
   table.sticky-name > * > tr::before {
+    box-sizing: border-box;
+    width: 2.75rem;
+    min-width: 2.75rem;
+    max-width: 2.75rem;
     position: sticky;
     inset-inline-start: 0;
     z-index: 2;

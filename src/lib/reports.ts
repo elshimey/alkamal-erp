@@ -2,6 +2,10 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { TAX_BEHAVIORS, type TaxBehaviorKey } from "@/data/tax-codes";
+import { DEPRECIATION_CODES } from "@/data/depreciation";
+
+/** سطر على حساب إهلاك (a = جدول الحسابات). */
+const depMatch = sql.join(DEPRECIATION_CODES.map((c) => sql`a.code like ${c + "%"}`), sql` or `);
 
 // التقارير المالية: كلها من سطور القيود المرحّلة فقط وبالريال (القرار: التقارير من القيود).
 
@@ -253,7 +257,8 @@ export async function accountLedger(db: Db, opts: { accountId: number; from: str
 // ───────────── مراكز التكلفة ─────────────
 
 /** ربحية كل مركز تكلفة: الإيراد والتكلفة المباشرة والمصروفات الموزعة عليه في الفترة. */
-export async function costCenterProfit(db: Db, from: string, to: string) {
+export async function costCenterProfit(db: Db, from: string, to: string, opts: { depreciation?: boolean } = {}) {
+  const noDep = opts.depreciation === false ? sql`and l.account_id not in (select a.id from accounts a where ${depMatch})` : sql``;
   const r = await rows<{ id: number; code: string; name: string; type: string; revenue: string; direct: string; other: string }>(
     db,
     sql`select cc.id, cc.code, cc.name_ar as name, cc.type,
@@ -261,7 +266,7 @@ export async function costCenterProfit(db: Db, from: string, to: string) {
           coalesce(sum(case when a.code like '5%' then l.debit_base - l.credit_base end), 0) as direct,
           coalesce(sum(case when a.code ~ '^[67]' then l.debit_base - l.credit_base end), 0) as other
         from cost_centers cc
-        left join journal_lines l on l.cost_center_id = cc.id
+        left join journal_lines l on l.cost_center_id = cc.id ${noDep}
           and exists (select 1 from journal_entries e where e.id = l.entry_id and e.status = 'posted' and e.source_type is distinct from 'year_close' and e.entry_date between ${from} and ${to})
         left join accounts a on a.id = l.account_id
         group by cc.id
@@ -623,7 +628,7 @@ export type FleetBy = "vehicle" | "driver";
  * ما لا يُنسب لسائق يُجمع في سطر «دون سائق» حتى تتطابق المجاميع.
  */
 /** ربحية المركبات أو السائقين؛ ids لعدة مركبات أو سائقين (الفارغ = الكل)، وid لواحد. */
-export async function fleetProfitability(db: Db, opts: { from: string; to: string; by: FleetBy; id?: number | null; ids?: number[] }) {
+export async function fleetProfitability(db: Db, opts: { from: string; to: string; by: FleetBy; id?: number | null; ids?: number[]; depreciation?: boolean }) {
   const driverOf = sql`coalesce(l.driver_id, w.driver_id,
       (select va.driver_id from vehicle_assignments va
         where va.vehicle_id = v.id and va.from_date <= e.entry_date and (va.to_date is null or va.to_date >= e.entry_date)
@@ -639,6 +644,7 @@ export async function fleetProfitability(db: Db, opts: { from: string; to: strin
         left join vehicles v on v.cost_center_id = l.cost_center_id
         left join waybills w on w.id = l.waybill_id
         where e.entry_date between ${opts.from} and ${opts.to} and left(a.code, 1) in ('4', '5', '6', '7')
+          ${opts.depreciation === false ? sql`and not (${depMatch})` : sql``}
           ${opts.by === "vehicle" ? sql`and v.id is not null` : sql`and (v.id is not null or l.driver_id is not null or w.driver_id is not null)`}
         group by 1, a.id, a.code, a.name_ar`,
   );

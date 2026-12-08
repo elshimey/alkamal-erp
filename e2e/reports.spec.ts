@@ -22,6 +22,24 @@ test("مركز التقارير: كل تقرير يفتح بلا خطأ وجاه
   await expect(page).toHaveURL(/by=driver/);
   await expect(page.getByRole("columnheader", { name: "المسارات والعملاء" })).toBeVisible();
 
+  // مفتاح «تضمين الإهلاك» (طلب أحمد 2026-12-08): مُشغَّل افتراضياً، وإطفاؤه = الربح قبل الإهلاك، ويبقى مع تغيير الفترة والتبويب
+  for (const url of ["/reports/fleet-profit", "/reports/cost-centers"]) {
+    await page.goto(url);
+    const sw = page.getByRole("switch", { name: /تضمين الإهلاك/ });
+    await expect(sw).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("columnheader", { name: "صافي الربح" })).toBeVisible();
+    await sw.click();
+    await expect(page).toHaveURL(/dep=0/);
+    await expect(page.getByRole("switch", { name: /تضمين الإهلاك/ })).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("columnheader", { name: "الربح قبل الإهلاك" })).toBeVisible();
+    await expect(page.locator("main")).toContainText("مستبعدة");
+    await page.getByRole("switch", { name: /تضمين الإهلاك/ }).click();
+    await expect(page).not.toHaveURL(/dep=0/);
+  }
+  await page.goto("/reports/fleet-profit?dep=0");
+  await page.getByRole("link", { name: "حسب السائق" }).click();
+  await expect(page).toHaveURL(/dep=0/);
+
   // التقارير العريضة تُطبع بالعرض مع ترقيم الصفحات
   await page.goto("/reports/aging?side=supplier");
   const css = await page.evaluate(() => [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n"));

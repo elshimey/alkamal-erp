@@ -10,7 +10,8 @@ import { eq, inArray } from "drizzle-orm";
 import { MultiCheck } from "@/components/multi-check";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { periodSource } from "@/lib/drill-formulas";
-import { C, money, param, PeriodFilter, periodFrom, ReportHeader, ReportTabs, RTable, withParams, type ReportParams } from "../report-ui";
+import { DEPRECIATION_CODES } from "@/data/depreciation";
+import { C, DepreciationSwitch, depreciationNote, money, param, PeriodFilter, periodFrom, ReportHeader, ReportTabs, RTable, withDepreciation, withParams, type ReportParams } from "../report-ui";
 
 /**
  * ربحية المركبات والسائقين (الخطوة 5): عمود لكل حساب تكلفة مباشرة فيه أرقام، و«مصاريف أخرى» تتفتح تفاصيلها،
@@ -24,7 +25,10 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
   const by: FleetBy = param(sp, "by") === "driver" ? "driver" : "vehicle";
   // id=4,9,12 (القديم id=4 يعمل كما هو)
   const ids = [...new Set((param(sp, "id") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0))];
-  const [options, { columns, rows }] = await Promise.all([by === "vehicle" ? vehicleOptions() : driverOptions(), fleetProfitability(db, { from, to, by, ids })]);
+  // مفتاح «تضمين الإهلاك» (طلب أحمد 2026-12-08): مطفأ = الربح قبل الإهلاك، دون عمود الإهلاك ودون حسابه
+  const dep = withDepreciation(sp);
+  const xc = dep ? undefined : [...DEPRECIATION_CODES];
+  const [options, { columns, rows }] = await Promise.all([by === "vehicle" ? vehicleOptions() : driverOptions(), fleetProfitability(db, { from, to, by, ids, depreciation: dep })]);
   // الصور (الهوية «الشكل ج» المرحلة 3): صورة المركبة أو فئتها، وصورة السائق إن رُفعت. للشاشة فقط، والورقة بالأسماء
   const rowIds = rows.flatMap((r) => (r.id != null ? [r.id] : []));
   const [uploaded, vTypes] = await Promise.all([
@@ -50,9 +54,9 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
   type R = (typeof rows)[number];
   const scope = (r: R | null) => (r == null ? { fleet: (by === "vehicle" ? "v" : "d") as "v" | "d" } : by === "vehicle" ? { vehicleId: r.id ?? undefined } : { driverId: r.id ?? 0, fleet: "d" as const });
   const who = (r: R | null) => (r == null ? "الإجمالي" : r.name);
-  const cell = (r: R | null, label: string, codes: string[], sign: 1 | -1, expected: number) => src({ title: `${who(r)}: ${label}`, codes, sign, expected, ...scope(r) });
+  const cell = (r: R | null, label: string, codes: string[], sign: 1 | -1, expected: number) => src({ title: `${who(r)}: ${label}`, codes, excludeCodes: xc, sign, expected, ...scope(r) });
   const profitF = (r: R | null, v: { revenue: number; direct: number; other: number; profit: number }): Formula => ({
-    title: `صافي ربح ${who(r)}`,
+    title: `صافي ربح ${who(r)}${dep ? "" : " قبل الإهلاك"}`,
     value: money(v.profit),
     period: per,
     rows: [
@@ -77,20 +81,22 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
   const showAll = param(sp, "cols") === "all";
   const showOther = showAll || total.other !== 0;
   const hidden = showOther ? 0 : 1;
-  const head = [one, "الرحلات", "الإيرادات", ...columns.map((c) => c.name), ...(showOther ? ["مصاريف أخرى"] : []), "إجمالي التكاليف", "صافي الربح", "الهامش", ...(by === "driver" ? ["المسارات والعملاء"] : [])];
+  const head = [one, "الرحلات", "الإيرادات", ...columns.map((c) => c.name), ...(showOther ? ["مصاريف أخرى"] : []), "إجمالي التكاليف", dep ? "صافي الربح" : "الربح قبل الإهلاك", "الهامش", ...(by === "driver" ? ["المسارات والعملاء"] : [])];
   const totalV = { revenue: total.revenue, direct: total.direct, other: total.other, profit: total.profit };
   const totalPct = total.revenue > 0 ? `${((total.profit / total.revenue) * 100).toFixed(1)}%` : null;
 
   return (
     <>
       <ReportHeader
-        title={`ربحية ${by === "vehicle" ? "المركبات" : "السائقين"}${selected ? `: ${selected}` : ""}`}
+        title={`ربحية ${by === "vehicle" ? "المركبات" : "السائقين"}${dep ? "" : " قبل الإهلاك"}${selected ? `: ${selected}` : ""}`}
         period={`من ${from} إلى ${to}`}
-        filename={`ربحية-${by === "vehicle" ? "المركبات" : "السائقين"}-${from}-${to}`}
+        filename={`ربحية-${by === "vehicle" ? "المركبات" : "السائقين"}${dep ? "" : "-قبل-الإهلاك"}-${from}-${to}`}
+        note={depreciationNote(dep)}
         wide
       >
         <PeriodFilter from={from} to={to} today={today}>
           <input type="hidden" name="by" value={by} />
+          {!dep && <input type="hidden" name="dep" value="0" />}
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-medium text-gray-700">{by === "vehicle" ? "المركبات" : "السائقون"} (اختياري)</span>
             <div className="w-64 max-w-full">
@@ -105,6 +111,7 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
           { href: withParams(sp, { by: "driver", id: null }), label: "حسب السائق", active: by === "driver" },
         ]}
       />
+      <DepreciationSwitch sp={sp} />
       <p className="mb-3 text-xs text-gray-500 print:hidden">
         {by === "vehicle"
           ? "كل إيراد ومصروف على مركز تكلفة المركبة."
@@ -115,7 +122,7 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
           {[
             { label: "الإيراد", value: <Drill href={cell(null, "الإيرادات", ["4"], -1, total.revenue)}>{money(total.revenue)}</Drill> },
             { label: "التكاليف", value: <Drill href={cell(null, "إجمالي التكاليف", ["5", "6", "7"], 1, total.direct + total.other)}>{money(total.direct + total.other)}</Drill> },
-            { label: "صافي الربح", value: <FormulaDrill formula={profitF(null, totalV)}>{money(total.profit)}</FormulaDrill>, tone: total.profit < 0 ? "text-red-600" : "text-brand-700" },
+            { label: dep ? "صافي الربح" : "الربح قبل الإهلاك", value: <FormulaDrill formula={profitF(null, totalV)}>{money(total.profit)}</FormulaDrill>, tone: total.profit < 0 ? "text-red-600" : "text-brand-700" },
             { label: "الهامش", value: totalPct ? <FormulaDrill formula={marginF(null, totalV, totalPct)}>{totalPct}</FormulaDrill> : "—" },
           ].map((c) => (
             <div key={c.label} data-summary-card className="rounded-2xl border border-black/[0.06] bg-white px-4 py-3 shadow-sm print:rounded-none print:shadow-none">

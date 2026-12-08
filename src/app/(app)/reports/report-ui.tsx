@@ -8,6 +8,7 @@ import { ExportButton } from "@/components/export-button";
 import { PrintButton } from "@/components/print-button";
 import { DateInput } from "@/components/date-input";
 import { ENTRY_SOURCES } from "@/data/journal";
+import { DEPRECIATION_CODES } from "@/data/depreciation";
 
 // عناصر مشتركة لصفحات التقارير: الترويسة وأزرار التصدير والطباعة ومرشح الفترة والجدول
 
@@ -189,6 +190,38 @@ export function ReportTabs({ items }: { items: { href: string; label: string; ac
     </div>
   );
 }
+
+/** المفتاح مُشغَّل ما لم يكن dep=0 في الرابط (تقارير الربحية: الإهلاك محسوب افتراضياً). */
+export const withDepreciation = (sp: Params) => param(sp, "dep") !== "0";
+
+/**
+ * مفتاح «تضمين الإهلاك» في تقارير الربحية (طلب أحمد 2026-12-08): مُشغَّل افتراضياً فيظهر عمود الإهلاك ويُحسب،
+ * وإطفاؤه يستبعد حسابات الإهلاك (`DEPRECIATION_CODES`) من الأعمدة والمجاميع فيظهر «الربح قبل الإهلاك».
+ * على الشاشة فقط؛ الورقة تذكر الأساس في سطر الفترة.
+ */
+export function DepreciationSwitch({ sp }: { sp: Params }) {
+  const on = withDepreciation(sp);
+  return (
+    <Link
+      href={withParams(sp, { dep: on ? "0" : null })}
+      role="switch"
+      aria-checked={on}
+      scroll={false}
+      className="mb-3 inline-flex items-center gap-3 rounded-full bg-white px-3 py-2 text-sm shadow-sm transition hover:bg-gray-50 print:hidden"
+      title={on ? "اضغط لعرض الربح قبل الإهلاك" : "اضغط لتضمين الإهلاك في الربح"}
+    >
+      <span className={`relative inline-block h-5 w-9 shrink-0 rounded-full transition-colors ${on ? "bg-brand-600" : "bg-gray-300"}`}>
+        <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${on ? "start-[1.125rem]" : "start-0.5"}`} />
+      </span>
+      <span className="font-medium text-gray-800">تضمين الإهلاك</span>
+      <span className="text-xs text-gray-500">{on ? "الربح بعد الإهلاك" : "الربح قبل الإهلاك (الإهلاك مصروف غير نقدي)"}</span>
+    </Link>
+  );
+}
+
+/** سطر الأساس في ترويسة التقرير (يُطبع). */
+export const depreciationNote = (on: boolean) =>
+  `بالريال السعودي، من القيود المرحّلة فقط · ${on ? "الربح بعد الإهلاك" : `الربح قبل الإهلاك (حسابات الإهلاك ${DEPRECIATION_CODES.join(" و")} مستبعدة)`}`;
 
 /** رابط بنفس معاملات الصفحة مع تغيير بعضها. */
 export function withParams(sp: Params, changes: Record<string, string | null>) {

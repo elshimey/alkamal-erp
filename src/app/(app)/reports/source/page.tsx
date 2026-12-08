@@ -170,6 +170,10 @@ async function describe(f: SourceFilter) {
     const groups: Record<string, string> = { "1": "الأصول", "2": "الالتزامات", "3": "حقوق الملكية", "4": "الإيرادات", "5": "تكاليف التشغيل", "6": "المصروفات الإدارية", "7": "تكاليف التمويل والبنود الأخرى" };
     out.push({ label: f.codes.length > 1 ? "الحسابات" : "الحساب", value: f.codes.map((c) => `${c.replace(/^=/, "")} ${name(c) ?? groups[c] ?? ""}`.trim()).join("، "), key: "codes" });
   }
+  if (f.excludeCodes?.length) {
+    const accs = await db.select({ code: s.accounts.code, name: s.accounts.nameAr }).from(s.accounts).where(inArray(s.accounts.code, f.excludeCodes.map((c) => c.replace(/^=/, ""))));
+    out.push({ label: "عدا الحسابات", value: f.excludeCodes.map((c) => `${c.replace(/^=/, "")} ${accs.find((a) => a.code === c.replace(/^=/, ""))?.name ?? ""}`.trim()).join("، "), key: "excludeCodes" });
+  }
   if (f.vehicleId) {
     const [v] = await db.select({ plate: s.vehicles.plate }).from(s.vehicles).where(eq(s.vehicles.id, f.vehicleId));
     out.push({ label: "المركبة", value: v?.plate ?? `#${f.vehicleId}`, key: "vehicleId" });

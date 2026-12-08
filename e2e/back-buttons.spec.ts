@@ -78,7 +78,7 @@ test("صفحة الجرد الجديدة: × وإلغاء، وإلغاء بعد 
   await officeLogin(page);
   await page.goto("/inventory/docs/new?kind=count");
   await expect(page.getByRole("link", { name: "إغلاق" })).toBeVisible();
-  const notes = page.locator("main textarea, main input[type=text]").first();
+  const notes = page.getByRole("textbox", { name: "ملاحظات" });
   await notes.fill("ملاحظة تجربة");
   await page.getByRole("button", { name: "إلغاء", exact: true }).click();
   await expect(page.getByRole("button", { name: "تجاهل التعديلات" })).toBeVisible();
@@ -114,5 +114,8 @@ test("ربحية المركبات: بطاقات الملخص، والاسم ثا
   await scroller.evaluate((el) => (el.scrollLeft = -2000));
   await page.waitForTimeout(150);
   const after = await name.boundingBox();
-  expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(2);
+  // دون التثبيت يتحرك العمود مئات البكسلات؛ فرق بكسلات قليلة = حدّ عمود «م» فقط
+  expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(10);
+  const box = await scroller.boundingBox();
+  expect((after?.x ?? 0) + (after?.width ?? 0)).toBeLessThanOrEqual((box?.x ?? 0) + (box?.width ?? 0) + 1);
 });

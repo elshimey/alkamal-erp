@@ -4168,6 +4168,39 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect((await fleetProfitability(db, { from: D2, to: D2, by: "driver", ids: [] })).rows.length).toBe(byDriver.rows.length);
     });
 
+    it("مفتاح «تضمين الإهلاك» في تقارير الربحية: مطفأ يستبعد حسابات الإهلاك من الأعمدة والربح، ومصدر الرقم يطابق (طلب أحمد 2026-12-08)", async () => {
+      const R = await import("@/lib/reports");
+      const SL = await import("@/lib/source-lines");
+      const { DEPRECIATION_CODES } = await import("@/data/depreciation");
+      const D4 = `${YEAR + 1}-10-15`;
+      const v = await createVehicle(db, { plate: "ه ل ك 4410" });
+      const post = (lines: Parameters<typeof createJournalEntry>[1]["lines"]) => createJournalEntry(db, { entryDate: D4, post: true, lines });
+      await post([{ accountId: acc["110101"], debit: 1000 }, { accountId: acc["4101"], credit: 1000, costCenterId: v.costCenterId }]);
+      await post([{ accountId: acc["5101"], debit: 300, costCenterId: v.costCenterId }, { accountId: acc["110101"], credit: 300 }]);
+      // إهلاك المركبة 5110 وإهلاك إداري 6110 على مركزها، مقابل مجمع الإهلاك
+      await post([{ accountId: acc["5110"], debit: 200, costCenterId: v.costCenterId }, { accountId: acc["6110"], debit: 40, costCenterId: v.costCenterId }, { accountId: acc["120201"], credit: 240 }]);
+
+      const withDep = (await R.fleetProfitability(db, { from: D4, to: D4, by: "vehicle", id: v.id })).rows[0];
+      expect([withDep.direct["5110"], withDep.directTotal, withDep.otherTotal, withDep.profit]).toEqual([200, 500, 40, 460]);
+      const noDep = await R.fleetProfitability(db, { from: D4, to: D4, by: "vehicle", id: v.id, depreciation: false });
+      const nd = noDep.rows[0];
+      expect(noDep.columns.map((c) => c.code)).toEqual(["5101"]);
+      expect([nd.direct["5110"], nd.directTotal, nd.otherTotal, nd.profit, nd.margin]).toEqual([undefined, 300, 0, 700, 70]);
+      // الفرق بين الربحين = الإهلاك نفسه
+      expect(nd.profit - withDep.profit).toBe(240);
+
+      const cc = (await R.costCenterProfit(db, D4, D4)).find((c) => c.id === v.costCenterId)!;
+      const ccNo = (await R.costCenterProfit(db, D4, D4, { depreciation: false })).find((c) => c.id === v.costCenterId)!;
+      expect([cc.direct, cc.other, cc.profit]).toEqual([500, 40, 460]);
+      expect([ccNo.revenue, ccNo.direct, ccNo.other, ccNo.profit]).toEqual([1000, 300, 0, 700]);
+
+      // «مصدر الرقم» باستبعاد الحسابات نفسها = الربح قبل الإهلاك، والرابط يحمل الاستبعاد
+      const xc = [...DEPRECIATION_CODES];
+      expect((await SL.sourceLines(db, { title: "ت", from: D4, to: D4, codes: ["4", "5", "6", "7"], excludeCodes: xc, vehicleId: v.id, mode: "net", sign: -1, noClose: true })).value).toBe(700);
+      const href = SL.sourceHref({ title: "ت", to: D4, codes: ["5"], excludeCodes: xc, mode: "net", sign: 1 });
+      expect(SL.parseSource(Object.fromEntries(new URL(href, "http://x").searchParams), D4).excludeCodes).toEqual(xc);
+    });
+
     it("مصدر الرقم: مجموع القيود أو المستندات بنفس شروط الرقم يساوي ما في اللوحة والتقارير، والرابط يُقرأ كما كُتب", async () => {
       const R = await import("@/lib/reports");
       const SL = await import("@/lib/source-lines");
