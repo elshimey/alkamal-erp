@@ -8,6 +8,9 @@ import { Icon, type IconName } from "./icons";
 import { Logo } from "./logo";
 import { useSidebarMenu } from "./sidebar";
 
+// روابط واتساب و«تواصل مع الدعم» (تحوّل لواتساب) تُفتح في نافذة جديدة فيبقى البرنامج مفتوحاً
+const opensTab = (href: string) => href.startsWith("http") || href.startsWith("/support/go/");
+
 export interface NavGroup {
   title: string;
   icon: IconName;
@@ -219,7 +222,7 @@ export function NavLinks({
                 <a
                   key={n.href}
                   href={n.href}
-                  {...(n.href.startsWith("http")
+                  {...(opensTab(n.href)
                     ? { target: "_blank", rel: "noopener noreferrer" }
                     : {})}
                   role="menuitem"
@@ -365,7 +368,7 @@ export function MobileNav({ groups, brand }: { groups: NavGroup[]; brand: { name
                             </div>
                           ) : null,
                           n.external ? (
-                            <a key={n.href} href={n.href} {...(n.href.startsWith("http") ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={linkCls(n.href)}>
+                            <a key={n.href} href={n.href} {...(opensTab(n.href) ? { target: "_blank", rel: "noopener noreferrer" } : {})} className={linkCls(n.href)}>
                               <Icon name={n.icon} className="size-4 opacity-80" />
                               {n.label}
                             </a>

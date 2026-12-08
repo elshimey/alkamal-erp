@@ -45,6 +45,7 @@ rules:
         - /src/lib/share.ts
         - /src/lib/push.ts
         - /src/lib/error-log.ts
+        - /src/lib/support.ts
         - /src/app/login/
         - /src/app/(app)/owner/
         - /src/app/(app)/users/

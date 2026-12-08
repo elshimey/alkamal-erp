@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { activeSupportCategories } from "@/lib/support";
 import { SUPPORT_NUMBERS, SUPPORT_PHONE, supportLabel, waLink } from "@/data/support";
 import { requireUser } from "@/lib/auth";
 import { Icon, type IconName } from "@/components/icons";
@@ -82,6 +83,7 @@ const TOPICS: { icon: IconName; title: string; points: string[] }[] = [
 
 export default async function HelpPage() {
   await requireUser();
+  const cats = await activeSupportCategories();
   return (
     <>
       <PageHeader title="المساعدة ودليل النظام" description="كيف تبدأ، وما تفعله كل شاشة، وكيف تتواصل مع الدعم الفني." />
@@ -126,7 +128,17 @@ export default async function HelpPage() {
         </a>
       </div>
 
-      <div className="-mt-4 mb-8 flex flex-wrap items-center gap-2 text-sm" data-testid="support-numbers">
+      {cats.length > 0 && (
+        <div className="-mt-4 mb-4 flex flex-wrap items-center gap-2 text-sm" data-testid="support-categories">
+          <span className="text-gray-500">تواصل مع الدعم حسب الموضوع:</span>
+          {cats.map((c) => (
+            <a key={c.id} href={`/support/go/${c.id}?from=/help`} target="_blank" rel="noopener noreferrer" className="rounded-full bg-white px-3 py-1 font-medium text-brand-700 shadow-sm hover:bg-brand-50">
+              {c.name}
+            </a>
+          ))}
+        </div>
+      )}
+      <div className={`${cats.length ? "" : "-mt-4 "}mb-8 flex flex-wrap items-center gap-2 text-sm`} data-testid="support-numbers">
         <span className="text-gray-500">أرقام الدعم الفني على واتساب:</span>
         {SUPPORT_NUMBERS.map((n) => (
           <a key={n} href={waLink(n, "مرحباً، أحتاج مساعدة في البرنامج")} target="_blank" rel="noopener noreferrer" className="ltr-nums rounded-full bg-white px-3 py-1 font-medium text-brand-700 shadow-sm hover:bg-brand-50">

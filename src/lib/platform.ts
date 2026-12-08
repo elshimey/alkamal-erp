@@ -110,6 +110,41 @@ export async function ensurePlatform(sql: Sql, homeName = "الكمال للنق
       last_at timestamptz not null default now(),
       unique (fingerprint, day)
     );
+    -- التواصل مع الدعم (ملف المختبر 2026-12-08، البند 11): فئات وموظفو دعم المنصة يديرها فريق شركة البداية.
+    -- لا تعتمد على المزوّد: القناة اليوم روابط واتساب (wa.me)، ويمكن إضافة غيرها لاحقاً دون إعادة بناء الأرقام والفئات.
+    create table if not exists platform.support_categories (
+      id bigserial primary key,
+      name text not null unique,
+      message text not null default '',
+      is_active boolean not null default true,
+      sort integer not null default 0,
+      routing text not null default 'first' check (routing in ('first', 'rotate', 'choose')),
+      rotate_count bigint not null default 0
+    );
+    create table if not exists platform.support_agents (
+      id bigserial primary key,
+      name text not null,
+      channel text not null default 'whatsapp',
+      phone varchar(16) not null unique,
+      is_active boolean not null default true,
+      work_days text,
+      from_time varchar(5),
+      to_time varchar(5),
+      created_at timestamptz not null default now()
+    );
+    create table if not exists platform.support_category_agents (
+      category_id bigint not null references platform.support_categories (id) on delete cascade,
+      agent_id bigint not null references platform.support_agents (id) on delete cascade,
+      primary key (category_id, agent_id)
+    );
+    insert into platform.support_categories (name, message, sort)
+    select v.name, v.message, v.sort from (values
+      ('مساعدة في الاستخدام', 'أحتاج مساعدة: كيف أعمل', 1),
+      ('الإبلاغ عن مشكلة', 'أبلغ عن مشكلة: ', 2),
+      ('اقتراح ميزة', 'أقترح ميزة جديدة: ', 3),
+      ('الاشتراك والفواتير', 'استفسار عن الاشتراك: ', 4)
+    ) as v(name, message, sort)
+    where not exists (select 1 from platform.support_categories);
     create or replace function platform.sync_login() returns trigger language plpgsql as $$
     begin
       if tg_op in ('UPDATE', 'DELETE') then

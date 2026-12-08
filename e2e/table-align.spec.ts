@@ -46,11 +46,21 @@ test("محاذاة رأس العمود = محاذاة أرقامه في كل ا�
 
   // بالعين: رقم الرحلات في ربحية المركبات يقع داخل حدود عموده تحت عنوانه
   await page.goto("/reports/fleet-profit");
-  const th = page.getByRole("columnheader", { name: "الإيرادات" });
-  const box = await th.boundingBox();
-  const cell = page.locator('table[data-report] tbody tr').first().locator("td").nth([...(await page.locator("table[data-report] thead th").allTextContents())].findIndex((t) => t.trim() === "الإيرادات"));
-  const cb = await cell.boundingBox();
-  expect(box && cb && Math.abs(box.x + box.width - (cb.x + cb.width)) < 2).toBeTruthy();
+  // الخانة في العمود نفسه بموضعه الفعلي (لا بترتيب نصوص الرأس): أول سطر بيانات بعدد خانات الرأس ودون colspan
+  const edges = await page.evaluate(() => {
+    const t = document.querySelector("table[data-report]");
+    const ths = [...(t?.querySelectorAll(":scope > thead > tr:last-child > th") ?? [])] as HTMLElement[];
+    const th = ths.find((h) => h.textContent?.trim() === "الإيرادات");
+    if (!t || !th) return null;
+    const i = ths.indexOf(th);
+    const row = [...t.querySelectorAll(":scope > tbody > tr")].find((tr) => tr.children.length === ths.length && !tr.querySelector("[colspan]"));
+    const td = row?.children[i] as HTMLElement | undefined;
+    if (!td) return null;
+    const a = th.getBoundingClientRect(), b = td.getBoundingClientRect();
+    return { th: Math.round(a.right), td: Math.round(b.right) };
+  });
+  expect(edges, "لا يوجد سطر بيانات في ربحية المركبات").not.toBeNull();
+  expect(Math.abs(edges!.th - edges!.td), JSON.stringify(edges)).toBeLessThan(2);
 });
 
 test("خانة الشهر بالعربي بدل «December 2026» وتُرسل YYYY-MM", async ({ page }) => {

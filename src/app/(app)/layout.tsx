@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { SUPPORT_NUMBERS, SUPPORT_PHONE, supportLabel, waLink } from "@/data/support";
+import { SUPPORT_PHONE, supportLabel, waLink } from "@/data/support";
+import { activeSupportCategories } from "@/lib/support";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { isDriverOnly } from "@/lib/driver-app";
@@ -26,20 +27,18 @@ import { WelcomeToast } from "@/components/welcome-toast";
 import { NotificationBell } from "@/components/notification-bell";
 import { WELCOME_COOKIE, welcomeMessage } from "@/lib/welcome";
 
-// الدعم الفني (واتساب واتصال)
-const FOOTER: NavGroup[] = [
-  { title: "الإعدادات", icon: "settings", items: [{ href: "/settings", label: "الإعدادات", icon: "settings" }] },
-  {
-    title: "المساعدة",
-    icon: "help",
-    items: [
-      { href: "/help", label: "دليل استخدام النظام", icon: "book" },
-      ...SUPPORT_NUMBERS.map((n) => ({ href: waLink(n, "مرحباً، أحتاج مساعدة في البرنامج"), label: "الدعم الفني (واتساب)", icon: "chat" as const, external: true, hint: supportLabel(n) })),
-      { href: `tel:+${SUPPORT_PHONE}`, label: "اتصال بالدعم", icon: "phone", external: true, hint: supportLabel(SUPPORT_PHONE) },
-      { href: `https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent("اقتراح ميزة جديدة للبرنامج: ")}`, label: "طلب ميزة جديدة", icon: "sparkle", external: true },
-    ],
-  },
-];
+// المساعدة: الدليل، ثم «تواصل مع الدعم» بفئة لكل بند (ملف المختبر 2026-12-08، البند 11): يفتح واتساب مع موظف الفئة
+// برسالة جاهزة. دون فئات فعّالة يبقى رقم الدعم العام.
+async function footerGroups(): Promise<NavGroup[]> {
+  const cats = await activeSupportCategories();
+  const support = cats.length
+    ? cats.map((c) => ({ href: `/support/go/${c.id}`, label: `تواصل مع الدعم: ${c.name}`, icon: "chat" as const, external: true }))
+    : [{ href: waLink(SUPPORT_PHONE, "مرحباً، أحتاج مساعدة في البرنامج"), label: "تواصل مع الدعم (واتساب)", icon: "chat" as const, external: true, hint: supportLabel(SUPPORT_PHONE) }];
+  return [
+    { title: "الإعدادات", icon: "settings", items: [{ href: "/settings", label: "الإعدادات", icon: "settings" }] },
+    { title: "المساعدة", icon: "help", items: [{ href: "/help", label: "دليل استخدام النظام", icon: "book" }, ...support] },
+  ];
+}
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -64,6 +63,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   // مسار الصفحة: أسماء الشاشات فقط (لا بيانات)، فتُرسل كلها
   const crumbs = crumbPages(NAV, EXTRA_PAGES);
+  const footer = await footerGroups();
 
   const jar = await cookies();
   const welcome = jar.get(WELCOME_COOKIE) ? welcomeMessage(user.name) : null;
@@ -76,12 +76,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <Logo name={brand.name} logo={brand.logo} />
         </div>
         <nav className="flex flex-1 flex-col p-3 pt-4">
-          <NavLinks groups={groups} footer={FOOTER} />
+          <NavLinks groups={groups} footer={footer} />
         </nav>
       </Sidebar>
       <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         <header className="group/hdr sticky top-0 z-30 flex print:hidden items-center justify-between gap-3 border-b border-brand-900/5 bg-concrete/85 px-3 py-2 backdrop-blur md:gap-4 md:px-6 md:py-3">
-          <MobileNav groups={[...groups, ...FOOTER]} brand={{ name: brand.name, logo: brand.logo }} />
+          <MobileNav groups={[...groups, ...footer]} brand={{ name: brand.name, logo: brand.logo }} />
           <MobileTitle pages={crumbs} home={brand.name} />
           <Breadcrumbs pages={crumbs} />
           <GlobalSearch pages={pages} />

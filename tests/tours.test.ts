@@ -14,6 +14,15 @@ describe("جولات دليل الاستخدام", () => {
     for (const g of TOUR_GROUPS) expect(TOURS.some((t) => t.group === g)).toBe(true);
   });
 
+  it("لكل جولة تاريخ آخر مراجعة صحيح وليس في المستقبل", () => {
+    const today = new Date().toISOString().slice(0, 10);
+    for (const t of TOURS) {
+      expect(t.reviewed, t.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(Number.isNaN(Date.parse(t.reviewed)), t.id).toBe(false);
+      expect(t.reviewed <= today, t.id).toBe(true);
+    }
+  });
+
   it("كل خطوة في شاشة موجودة، ورابطها يفتح نفس الشاشة", () => {
     for (const t of TOURS)
       for (const s of t.steps) {
