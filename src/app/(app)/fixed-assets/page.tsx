@@ -124,6 +124,25 @@ export default async function FixedAssetsPage({ searchParams }: { searchParams: 
                   </tbody>
                 </table>
               </div>
+              <div className="lg:order-first lg:col-span-2">
+                <h3 className="mb-2 text-sm font-semibold">الأصول ({preview.assets.length})</h3>
+                <Table head={["الأصل", "التكلفة", "العمر والنسبة", "القسط الشهري", "الأشهر", "المبلغ"]}>
+                  {preview.assets.map((x) => (
+                    <tr key={x.id}>
+                      <Td>
+                        <Link href={`/fixed-assets?open=${x.id}`} scroll={false} className="text-brand-700 hover:underline">
+                          <span className="ltr-nums">{x.number}</span> {x.nameAr}
+                        </Link>
+                      </Td>
+                      <Td className="ltr-nums">{fmt(x.cost)}</Td>
+                      <Td>{life(x.lifeMonths)}</Td>
+                      <Td className="ltr-nums">{fmt(x.monthly)}</Td>
+                      <Td className="ltr-nums">{x.months}</Td>
+                      <Td className="ltr-nums font-semibold">{fmt(x.amount)}</Td>
+                    </tr>
+                  ))}
+                </Table>
+              </div>
               <div>
                 <h3 className="mb-2 text-sm font-semibold">معاينة القيد</h3>
                 <table className="w-full text-sm" data-noserial data-testid="depreciation-preview">

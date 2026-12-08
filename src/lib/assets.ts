@@ -183,7 +183,15 @@ export async function depreciationPreview(db: Db | Tx, upTo: string) {
     add(a.expenseAccountId, amount, 0);
     add(a.accumulatedAccountId, 0, amount);
   }
+  const perAsset = new Map<number, { id: number; number: string; nameAr: string; cost: number; lifeMonths: number; monthly: number; months: number; amount: number }>();
+  for (const m of months) for (const { a, amount } of m.due) {
+    const cur = perAsset.get(a.id) ?? { id: a.id, number: a.number, nameAr: a.nameAr, cost: num(a.cost), lifeMonths: a.usefulLifeMonths, monthly: monthly(a), months: 0, amount: 0 };
+    cur.months += 1;
+    cur.amount = round2(cur.amount + amount);
+    perAsset.set(a.id, cur);
+  }
   return {
+    assets: [...perAsset.values()],
     months: months.map((m) => ({ periodEnd: m.periodEnd, assets: m.due.length, total: round2(m.due.reduce((t, x) => t + x.amount, 0)) })),
     lines: [...lines.values()].sort((x, y) => x.code.localeCompare(y.code)),
     total: round2(months.reduce((t, m) => t + m.due.reduce((u, x) => u + x.amount, 0), 0)),
