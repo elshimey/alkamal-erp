@@ -4,15 +4,20 @@ import { todayRiyadh } from "@/lib/dates";
 import { costCenterProfit } from "@/lib/reports";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { periodSource } from "@/lib/drill-formulas";
-import { C, money, PeriodFilter, periodFrom, ReportHeader, RTable } from "../report-ui";
+import { DEPRECIATION_CODES } from "@/data/depreciation";
+import { C, DepreciationSwitch, depreciationNote, money, PeriodFilter, periodFrom, ReportHeader, RTable, withDepreciation } from "../report-ui";
 
 const TYPES: Record<string, string> = { vehicle: "مركبة", admin: "إدارة", workshop: "ورشة", other: "أخرى" };
 
 export default async function CostCentersReport({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requirePermission("financial_reports", "view");
   const today = todayRiyadh();
-  const { from, to } = periodFrom(await searchParams, today);
-  const rows = (await costCenterProfit(db, from, to)).filter((r) => r.revenue || r.direct || r.other);
+  const sp = await searchParams;
+  const { from, to } = periodFrom(sp, today);
+  // مفتاح «تضمين الإهلاك» (طلب أحمد 2026-12-08): مطفأ = الربح قبل الإهلاك
+  const dep = withDepreciation(sp);
+  const xc = dep ? undefined : [...DEPRECIATION_CODES];
+  const rows = (await costCenterProfit(db, from, to, { depreciation: dep })).filter((r) => r.revenue || r.direct || r.other);
   const t = rows.reduce((a, r) => ({ revenue: a.revenue + r.revenue, direct: a.direct + r.direct, other: a.other + r.other, profit: a.profit + r.profit }), {
     revenue: 0,
     direct: 0,
@@ -25,7 +30,7 @@ export default async function CostCentersReport({ searchParams }: { searchParams
   const per = `من ${from} إلى ${to}`;
   const src = periodSource(from, to);
   type V = { revenue: number; direct: number; other: number; profit: number };
-  const h = (id: number, name: string, label: string, codes: string[], sign: 1 | -1, expected: number) => src({ title: `${name}: ${label}`, codes, costCenterId: id, sign, expected });
+  const h = (id: number, name: string, label: string, codes: string[], sign: 1 | -1, expected: number) => src({ title: `${name}: ${label}`, codes, excludeCodes: xc, costCenterId: id, sign, expected });
   const cells = (id: number, name: string, v: V) => ({
     revenue: h(id, name, "الإيرادات", ["4"], -1, v.revenue),
     direct: h(id, name, "تكلفة مباشرة", ["5"], 1, v.direct),
@@ -34,7 +39,7 @@ export default async function CostCentersReport({ searchParams }: { searchParams
   const profitF = (id: number, name: string, v: V): Formula => {
     const c = cells(id, name, v);
     return {
-      title: `صافي ربح ${name}`,
+      title: `صافي ربح ${name}${dep ? "" : " قبل الإهلاك"}`,
       value: money(v.profit, false),
       period: per,
       rows: [
@@ -58,14 +63,15 @@ export default async function CostCentersReport({ searchParams }: { searchParams
 
   return (
     <>
-      <ReportHeader title="ربحية المركبات ومراكز التكلفة" period={`من ${from} إلى ${to}`} filename={`ربحية-المراكز-${from}-${to}`}>
-        <PeriodFilter from={from} to={to} today={today} />
+      <ReportHeader title={`ربحية المركبات ومراكز التكلفة${dep ? "" : " قبل الإهلاك"}`} period={`من ${from} إلى ${to}`} filename={`ربحية-المراكز${dep ? "" : "-قبل-الإهلاك"}-${from}-${to}`} note={depreciationNote(dep)}>
+        <PeriodFilter from={from} to={to} today={today}>{!dep && <input type="hidden" name="dep" value="0" />}</PeriodFilter>
       </ReportHeader>
+      <DepreciationSwitch sp={sp} />
       <div className="mb-5 grid grid-cols-2 gap-4 lg:grid-cols-4 print:hidden">
         {[
           { label: "الإيرادات", v: money(t.revenue, false), href: all.revenue },
           { label: "التكاليف المباشرة", v: money(t.direct, false), href: all.direct },
-          { label: "صافي الربح", v: money(t.profit, false), strong: true, formula: profitF(0, "كل المراكز", t) },
+          { label: dep ? "صافي الربح" : "الربح قبل الإهلاك", v: money(t.profit, false), strong: true, formula: profitF(0, "كل المراكز", t) },
           { label: "الأعلى ربحاً", v: best ? best.name : "—", small: true, formula: best ? profitF(best.id, best.name, best) : undefined },
         ].map((k) => {
           const inner = (
@@ -86,7 +92,7 @@ export default async function CostCentersReport({ searchParams }: { searchParams
           );
         })}
       </div>
-      <RTable name="ربحية مراكز التكلفة" head={["الرمز", "المركز", "النوع", "الإيرادات", "تكلفة مباشرة", "مصروفات أخرى", "صافي الربح", "الهامش"]}>
+      <RTable name="ربحية مراكز التكلفة" head={["الرمز", "المركز", "النوع", "الإيرادات", "تكلفة مباشرة", "مصروفات أخرى", dep ? "صافي الربح" : "الربح قبل الإهلاك", "الهامش"]}>
         {rows.length === 0 && (
           <tr>
             <C className="py-8 text-center text-gray-500" colSpan={8}>
