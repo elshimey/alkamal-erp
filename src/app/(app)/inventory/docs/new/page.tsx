@@ -7,6 +7,7 @@ import { listProducts, stockByWarehouse } from "@/lib/inventory";
 import { todayRiyadh } from "@/lib/dates";
 import { STOCK_DOC_KINDS, type StockDocKind } from "@/data/inventory";
 import { PageHeader } from "@/components/ui";
+import { PageCloseButton } from "@/components/page-close";
 import { StockDocForm } from "./form";
 import { toAccountOptions } from "@/lib/lookups";
 
@@ -23,7 +24,9 @@ export default async function NewStockDocPage({ searchParams }: { searchParams: 
   ]);
   return (
     <>
-      <PageHeader title={STOCK_DOC_KINDS[kind].label} description={STOCK_DOC_KINDS[kind].hint} />
+      <PageHeader title={STOCK_DOC_KINDS[kind].label} description={STOCK_DOC_KINDS[kind].hint}>
+        <PageCloseButton href="/inventory/docs" />
+      </PageHeader>
       <StockDocForm
         kind={kind}
         today={todayRiyadh()}

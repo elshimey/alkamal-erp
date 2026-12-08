@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LinkButton, Chevron } from "@/components/ui";
 import type { CSSProperties, ReactNode } from "react";
 import { db } from "@/db";
 import { requireUser } from "@/lib/auth";
@@ -212,7 +213,7 @@ export default async function Dashboard({
           <div className="h-2 w-full overflow-hidden rounded-full bg-white sm:w-40">
             <div className="h-full rounded-full bg-brand-600" style={{ width: `${Math.round((setupDone / setup.length) * 100)}%` }} />
           </div>
-          <span className="text-sm font-semibold text-brand-700">متابعة الإعداد ←</span>
+          <span className="inline-flex items-center gap-1 rounded-lg border border-brand-600/25 bg-white px-2.5 py-1 text-sm font-semibold text-brand-700">متابعة الإعداد <Chevron /></span>
         </Link>
       )}
 
@@ -401,16 +402,17 @@ export default async function Dashboard({
                         >
                           <Icon name={a.icon} className="size-4 shrink-0" />
                           <span className="flex-1">{a.text}</span>
-                          <span className="opacity-0 transition group-hover:opacity-100">←</span>
+                          <span className="opacity-0 transition group-hover:opacity-100"><Chevron /></span>
                         </Link>
                       </li>
                     ))}
                   </ul>
                 )}
                 {/* الجرس يجمع التشغيل والوثائق وأحداث السائقين، فعدده قد يختلف عن هذه اللوحة */}
-                <Link href="/notifications" prefetch={false} className="mt-3 block text-xs text-gray-500 hover:text-brand-700">
-                  عدد الجرس يشمل أيضاً تنبيهات الوثائق وأحداث السائقين ← كل التنبيهات
-                </Link>
+                <p className="mt-3 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                  عدد الجرس يشمل أيضاً تنبيهات الوثائق وأحداث السائقين.
+                  <LinkButton href="/notifications" prefetch={false}>كل التنبيهات</LinkButton>
+                </p>
               </Panel>
 
               {/* الوضع المالي */}
@@ -558,9 +560,9 @@ function Kpi({ i, label, value, prev, icon, href, formula, unit, note, invert = 
           </FormulaDrill>
           {/* المعادلة تُفتح بالنقر على البطاقة، والرابط تحتها يفتح «مصدر الرقم» بكل قيوده مباشرة (ملاحظة العميل التجريبي 26) */}
           {formula.allHref && (
-            <Link href={formula.allHref} prefetch={false} className="mt-1 block px-2 text-xs text-brand-700 hover:underline print:hidden">
-              مصدر الرقم: كل القيود ←
-            </Link>
+            <LinkButton href={formula.allHref} prefetch={false} className="mx-2 mt-1">
+              مصدر الرقم: كل القيود
+            </LinkButton>
           )}
         </>
       ) : href ? (
@@ -585,9 +587,7 @@ function Panel({ i, title, icon, href, more, sub, settings, children }: { i: num
         {sub && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-500">{sub}</span>}
         <span className="ms-auto flex items-center gap-3">
           {href && (
-            <Link href={href} className="text-xs text-brand-700 hover:underline">
-              {more ?? "فتح"} ←
-            </Link>
+            <LinkButton href={href}>{more ?? "فتح"}</LinkButton>
           )}
           {settings && <SettingsLink href={settings} />}
         </span>
@@ -706,17 +706,15 @@ function CompliancePanel({ docs, today, uploads, noHandover }: { docs: Awaited<R
         <span className="ms-auto flex items-center gap-3 text-xs">
           {noHandover > 0 && (
             <Link href="/assignments" className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-200">
-              {noHandover} مركبة مسندة بلا محضر استلام ←
+              {noHandover} مركبة مسندة بلا محضر استلام <Chevron className="inline size-3.5" />
             </Link>
           )}
           {uploads > 0 && (
             <Link href="/fleet-documents/submissions" className="rounded-full bg-amber-100 px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-200">
-              {uploads} رفعها السائقون بانتظار اعتمادك ←
+              {uploads} رفعها السائقون بانتظار اعتمادك <Chevron className="inline size-3.5" />
             </Link>
           )}
-          <Link href="/fleet-documents" className="text-brand-700 hover:underline">
-            سجل الوثائق ←
-          </Link>
+          <LinkButton href="/fleet-documents">سجل الوثائق</LinkButton>
         </span>
       </header>
       {docs.length === 0 ? (

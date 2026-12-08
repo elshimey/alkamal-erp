@@ -106,9 +106,6 @@ export default async function InvoiceTemplatePage() {
   return (
     <>
       <PageHeader title="قالب الفاتورة" description="اختر شكل الفاتورة ولونها ولغتها وما يظهر فيها. المعاينة تتغير مباشرة، والقالب يُطبق على كل الفواتير والطباعة بعد الحفظ.">
-        <Link href="/settings" className="text-sm text-brand-700 hover:underline">
-          → الإعدادات
-        </Link>
       </PageHeader>
       <TemplateEditor initial={template} company={company} sample={sample} qrSvg={qrSvg} canEdit={can(user.perms, "settings", "update")} />
     </>

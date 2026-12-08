@@ -25,9 +25,6 @@ export default async function CompanyPage() {
           <Link href="/fleet-documents/owner/company-0" className="rounded-lg border border-gray-200 bg-white px-3 py-1.5 font-medium text-brand-700 hover:bg-brand-50">
             وثائق المنشأة (السجل، الترخيص…)
           </Link>
-          <Link href="/settings" className="text-brand-700 hover:underline">
-            → الإعدادات
-          </Link>
         </div>
       </PageHeader>
 

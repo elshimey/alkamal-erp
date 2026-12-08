@@ -10,7 +10,7 @@ import { norm } from "@/lib/filter-options";
 import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import { fmtDate } from "@/lib/format";
 import { ExpiryBadge } from "@/components/expiry-badge";
-import { Badge, Card, EmptyRow, PageHeader, Pager, Table, Td } from "@/components/ui";
+import { Badge, Card, Chevron, EmptyRow, PageHeader, Pager, Table, Td, LinkButton } from "@/components/ui";
 import { AddModeBar, ListActions } from "@/components/list-actions";
 import { SheetEditor } from "@/components/sheet-editor";
 import { DocumentPanel } from "./document-panel";
@@ -232,9 +232,7 @@ function OwnersView({ register, kind, panel }: { register: Awaited<ReturnType<ty
   return (
     <>
       <PageHeader title="سجل الوثائق: ملخص حسب الصاحب" description="عدد الوثائق السارية والقريبة والمنتهية والناقصة لكل صاحب.">
-        <Link href="/fleet-documents" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50">
-          → كل الوثائق
-        </Link>
+        <LinkButton href="/fleet-documents" className="py-2 text-sm">كل الوثائق</LinkButton>
       </PageHeader>
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         {KINDS.map((k) => (
@@ -255,9 +253,7 @@ function OwnersView({ register, kind, panel }: { register: Awaited<ReturnType<ty
             <Td>{r.counts.expired ? <Badge tone="red">{r.counts.expired}</Badge> : "—"}</Td>
             <Td>{r.counts.missing ? <Badge tone="gray">{r.counts.missing}</Badge> : "—"}</Td>
             <Td>
-              <Link href={`/fleet-documents/owner/${r.kind}-${r.id}`} className="text-xs font-medium text-brand-700 hover:underline">
-                الوثائق ←
-              </Link>
+              <LinkButton href={`/fleet-documents/owner/${r.kind}-${r.id}`}>الوثائق</LinkButton>
             </Td>
           </tr>
         ))}
@@ -274,7 +270,7 @@ function Stat({ label, value, tone, href, active }: { label: string; value: numb
     <Link href={href} scroll={false} aria-pressed={active} className={`rounded-xl border bg-white px-4 py-3 shadow-sm transition hover:border-brand-400 hover:bg-brand-50/40 ${active ? "border-brand-500 ring-2 ring-brand-500/30" : "border-black/[0.06]"}`}>
       <div className="flex items-center justify-between text-xs text-gray-500">
         {label}
-        <span className="text-[10px] text-brand-700">{active ? "✓ معروضة" : "عرض ←"}</span>
+        <span className="text-[10px] text-brand-700">{active ? "✓ معروضة" : <span className="inline-flex items-center gap-0.5">عرض <Chevron className="size-3" /></span>}</span>
       </div>
       <div className={`ltr-nums text-2xl font-semibold ${value ? color : "text-gray-300"}`}>{value}</div>
     </Link>

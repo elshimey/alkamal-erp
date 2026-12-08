@@ -5,7 +5,7 @@ import { can } from "@/lib/permissions";
 import { listTransfers, transferAccounts } from "@/lib/transfers";
 import { todayRiyadh } from "@/lib/dates";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Card, EmptyRow, Field, Input, PageHeader, Table, Td } from "@/components/ui";
+import { Card, EmptyRow, Field, Input, PageHeader, Table, Td, LinkButton } from "@/components/ui";
 import { removeTransfer, saveTransfer } from "./actions";
 import { fmt, fmtDate } from "@/lib/format";
 import { toAccountOptions } from "@/lib/lookups";
@@ -24,9 +24,7 @@ export default async function TransfersPage({ searchParams }: { searchParams: Pr
     <>
       <PageHeader title="التحويل بين الحسابات" description="نقل مبلغ بين بنك وصندوق، أو بين بنكين، أو شحن رصيد بطاقات الوقود. يُقيد فوراً، والرسوم على الرسوم البنكية، وفرق العملة على فروق العملة.">
         <div className="flex flex-wrap items-center gap-3">
-        <Link href="/bank-accounts" className="text-sm font-medium text-brand-700 hover:underline">
-          ← البنوك والصناديق
-        </Link>
+        <LinkButton href="/bank-accounts" className="py-2 text-sm">البنوك والصناديق</LinkButton>
           {!adding && <ListActions newHref={(canCreate) && "/transfers?add=1"} newLabel="تحويل جديد" />}
         </div>
       </PageHeader>

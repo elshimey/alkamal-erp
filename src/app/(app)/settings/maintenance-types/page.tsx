@@ -20,9 +20,6 @@ export default async function MaintenanceTypesPage() {
         title="أنواع الصيانة"
         description="القائمة التي يختار منها السائق نوع الصيانة في مصروفاته وطلبات الصيانة، وتُستخدم للفلترة. أوقف النوع بدل حذفه ليبقى في السجلات القديمة."
       >
-        <Link href="/settings" className="text-sm text-brand-700 hover:underline">
-          → الإعدادات
-        </Link>
       </PageHeader>
       <Card>
         <div className="mb-2 hidden grid-cols-[1fr_1fr_5rem_5rem_6rem] gap-2 px-1 text-xs text-gray-500 sm:grid">

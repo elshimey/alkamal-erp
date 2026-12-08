@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackButton } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -12,7 +13,7 @@ import { ActionForm, SubmitButton } from "@/components/action-form";
 import { PurchaseOrderDocument } from "@/components/commercial-documents";
 import { PrintButton } from "@/components/print-button";
 import { SendDocument } from "@/components/send-document";
-import { Badge, Input, Select } from "@/components/ui";
+import { Badge, Input, Select, LinkButton } from "@/components/ui";
 import { invoiceOrder, orderStatus, removeOrder } from "../../purchase-requests/actions";
 
 export default async function PurchaseOrderPage({ params }: { params: Promise<{ id: string }> }) {
@@ -34,12 +35,11 @@ export default async function PurchaseOrderPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto max-w-4xl">
+      <BackButton />
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
         <Badge tone={PO_STATUS[o.status].tone}>{PO_STATUS[o.status].label}</Badge>
         {o.purchaseInvoiceId && (
-          <Link href={`/purchases?open=${o.purchaseInvoiceId}`} className="text-sm font-medium text-brand-700 hover:underline">
-            فُوتر ← فاتورة المورد
-          </Link>
+          <LinkButton href={`/purchases?open=${o.purchaseInvoiceId}`}>فُوتر: فاتورة المورد</LinkButton>
         )}
         <span className="ms-auto flex flex-wrap items-center gap-2">
           {o.status === "draft" && canApprove && (

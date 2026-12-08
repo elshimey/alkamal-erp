@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { BackButton } from "@/components/breadcrumb";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { receiptDoc } from "@/lib/receipts";
@@ -16,6 +17,7 @@ export default async function ReceiptPage({ params, searchParams }: { params: Pr
   if (!doc) notFound();
   return (
     <div className="mx-auto max-w-3xl">
+      <BackButton />
       {print && <AutoPrint />}
       <div className="mb-4 flex items-center gap-2 print:hidden">
         <span className="ms-auto flex items-center gap-2">

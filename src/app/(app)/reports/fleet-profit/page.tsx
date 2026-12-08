@@ -76,7 +76,14 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
     ],
   });
   const tripsHref = (r: R) => (r.id != null && r.trips ? `/waybills?q=${encodeURIComponent(r.name)}&from=${from}&to=${to}` : undefined);
-  const head = [one, "الرحلات", "الإيرادات", ...columns.map((c) => c.name), "مصاريف أخرى", "إجمالي التكاليف", dep ? "صافي الربح" : "الربح قبل الإهلاك", "الهامش", ...(by === "driver" ? ["المسارات والعملاء"] : [])];
+  // الأعمدة التي كل أرقامها فارغة تُخفى مع زر «إظهار كل الأعمدة» (البند 4 من ملف المختبر 2026-12-08).
+  // أعمدة الحسابات تأتي من التقرير بأرقامها فقط، فالفارغ هنا «مصاريف أخرى»
+  const showAll = param(sp, "cols") === "all";
+  const showOther = showAll || total.other !== 0;
+  const hidden = showOther ? 0 : 1;
+  const head = [one, "الرحلات", "الإيرادات", ...columns.map((c) => c.name), ...(showOther ? ["مصاريف أخرى"] : []), "إجمالي التكاليف", dep ? "صافي الربح" : "الربح قبل الإهلاك", "الهامش", ...(by === "driver" ? ["المسارات والعملاء"] : [])];
+  const totalV = { revenue: total.revenue, direct: total.direct, other: total.other, profit: total.profit };
+  const totalPct = total.revenue > 0 ? `${((total.profit / total.revenue) * 100).toFixed(1)}%` : null;
 
   return (
     <>
@@ -110,7 +117,30 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
           ? "كل إيراد ومصروف على مركز تكلفة المركبة."
           : "السائق المسجل على المستند (ومنه الرواتب والعمولة من المسير)، ثم سائق الشحنة، ثم السائق المسند للمركبة في تاريخ القيد. ما لا يُعرف سائقه في سطر «دون سائق»."}
       </p>
-      <RTable name={`ربحية ${by === "vehicle" ? "المركبات" : "السائقين"}`} head={head}>
+      {rows.length > 0 && (
+        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4 print:grid-cols-4">
+          {[
+            { label: "الإيراد", value: <Drill href={cell(null, "الإيرادات", ["4"], -1, total.revenue)}>{money(total.revenue)}</Drill> },
+            { label: "التكاليف", value: <Drill href={cell(null, "إجمالي التكاليف", ["5", "6", "7"], 1, total.direct + total.other)}>{money(total.direct + total.other)}</Drill> },
+            { label: dep ? "صافي الربح" : "الربح قبل الإهلاك", value: <FormulaDrill formula={profitF(null, totalV)}>{money(total.profit)}</FormulaDrill>, tone: total.profit < 0 ? "text-red-600" : "text-brand-700" },
+            { label: "الهامش", value: totalPct ? <FormulaDrill formula={marginF(null, totalV, totalPct)}>{totalPct}</FormulaDrill> : "—" },
+          ].map((c) => (
+            <div key={c.label} data-summary-card className="rounded-2xl border border-black/[0.06] bg-white px-4 py-3 shadow-sm print:rounded-none print:shadow-none">
+              <div className="text-xs text-gray-500">{c.label}</div>
+              <div className={`ltr-nums mt-1 text-end text-xl font-bold ${c.tone ?? "text-gray-900"}`}>{c.value}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {(hidden > 0 || showAll) && (
+        <div className="mb-2 flex flex-wrap items-center justify-end gap-3 text-xs text-gray-500 print:hidden">
+          <span>{hidden > 0 ? `مخفي ${hidden} عمود كل أرقامه فارغة («مصاريف أخرى»)` : "كل الأعمدة ظاهرة"}</span>
+          <a href={withParams(sp, { cols: showAll ? null : "all" })} className="rounded-lg border border-brand-600/25 bg-brand-50/70 px-2.5 py-1 font-semibold text-brand-700 hover:bg-brand-50">
+            {showAll ? "إخفاء الأعمدة الفارغة" : "إظهار كل الأعمدة"}
+          </a>
+        </div>
+      )}
+      <RTable name={`ربحية ${by === "vehicle" ? "المركبات" : "السائقين"}`} head={head} stickyName>
         {rows.length === 0 && (
           <tr>
             <C className="py-8 text-center text-gray-500" colSpan={head.length}>
@@ -143,6 +173,7 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
                 {r.direct[c.code] ? <Drill href={cell(r, `${c.code} ${c.name}`, [`=${c.code}`], 1, r.direct[c.code])}>{money(r.direct[c.code])}</Drill> : "—"}
               </C>
             ))}
+            {showOther && (
             <C num>
               {r.other.length ? (
                 <details data-print-open>
@@ -164,6 +195,7 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
                 "—"
               )}
             </C>
+            )}
             <C num>
               <Drill href={cell(r, "إجمالي التكاليف", ["5", "6", "7"], 1, r.directTotal + r.otherTotal)}>{money(r.directTotal + r.otherTotal)}</Drill>
             </C>
@@ -191,9 +223,11 @@ export default async function FleetProfitPage({ searchParams }: { searchParams: 
                 <Drill href={cell(null, `${c.code} ${c.name}`, [`=${c.code}`], 1, sum((r) => r.direct[c.code] ?? 0))}>{money(sum((r) => r.direct[c.code] ?? 0))}</Drill>
               </C>
             ))}
-            <C num>
-              <Drill href={cell(null, "مصاريف أخرى", ["6", "7"], 1, total.other)}>{money(total.other)}</Drill>
-            </C>
+            {showOther && (
+              <C num>
+                <Drill href={cell(null, "مصاريف أخرى", ["6", "7"], 1, total.other)}>{money(total.other)}</Drill>
+              </C>
+            )}
             <C num>
               <Drill href={cell(null, "إجمالي التكاليف", ["5", "6", "7"], 1, total.direct + total.other)}>{money(total.direct + total.other)}</Drill>
             </C>

@@ -20,9 +20,6 @@ export default async function TaxesPage() {
   return (
     <>
       <PageHeader title="أنواع الضريبة" description="الأسماء كما في وافق حرفياً، فيطابق الاستيراد من Excel ما يصدّره وافق. كل نوع يحدد النسبة وفئة الفوترة الإلكترونية وخانته في الإقرار.">
-        <Link href="/settings" className="text-sm text-brand-700 hover:underline">
-          → الإعدادات
-        </Link>
       </PageHeader>
       <Card>
         <Table head={["الاسم", "يتصرف مثل", "الجهة", "النسبة", "الفوترة الإلكترونية", "خانة الإقرار", ""]}>

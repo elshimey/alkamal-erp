@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackButton } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
@@ -14,6 +15,7 @@ export default async function EntryPage({ params, searchParams }: { params: Prom
   if (!doc) notFound();
   return (
     <div className="mx-auto max-w-4xl">
+      <BackButton />
       {(await searchParams).print === "1" && <AutoPrint />}
       <div className="mb-4 flex items-center gap-2 print:hidden">
         <span className="ms-auto">

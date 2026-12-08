@@ -12,6 +12,8 @@ import { fmt } from "@/lib/format";
 import { DateInput } from "@/components/date-input";
 import { newOpId } from "@/lib/op-id";
 import { RETRY_MESSAGE } from "@/components/action-form";
+import { BackButton } from "@/components/breadcrumb";
+import { PageCancelButton, PageCloseButton, PageFormGuard } from "@/components/page-close";
 
 type Option = { value: string; label: string; code?: string };
 type OpenInvoice = Awaited<ReturnType<typeof customerOpenItems>>["invoices"][number];
@@ -169,11 +171,14 @@ export function ReceiptForm({
   return (
     <div className="mx-auto max-w-4xl">
       <div className="sticky top-0 z-20 -mx-1 mb-4 flex flex-wrap items-center gap-3 border-b border-gray-200 bg-[var(--color-gray-50,#f5f7f7)]/95 px-1 py-3 backdrop-blur">
-        <h1 className="font-display text-2xl font-semibold text-brand-900">{title}</h1>
+        <div className="min-w-0">
+          <BackButton />
+          <h1 className="font-display text-2xl font-semibold text-brand-900">{title}</h1>
+        </div>
+        <PageFormGuard />
+        <PageCloseButton href="/receipts" className="order-last" />
         <div className="ms-auto flex items-center gap-2">
-          <button type="button" onClick={() => router.back()} className="rounded-lg px-3 py-2 text-sm text-gray-500 hover:bg-gray-100">
-            إلغاء
-          </button>
+<PageCancelButton href="/receipts" />
           <button
             type="button"
             onClick={submit}

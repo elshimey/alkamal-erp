@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BackButton } from "@/components/breadcrumb";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -37,6 +38,7 @@ export default async function NewNotePage({ params, searchParams }: { params: Pr
   ]);
   return (
     <div className="animate-rise">
+      <BackButton />
       <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-gray-500">
         <Link href={`/notes/${side}`} className="hover:text-brand-700">
           {cfg.title}

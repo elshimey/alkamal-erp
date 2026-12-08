@@ -6,7 +6,7 @@ import { linkableWaybills, listTripRequests, type TripRequestStatus } from "@/li
 import { listAttachments, ATTACHMENT_KINDS, type AttachmentKind } from "@/lib/attachments";
 import { fmtDate } from "@/lib/format";
 import { ActionForm, SubmitButton } from "@/components/action-form";
-import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td, Chevron } from "@/components/ui";
 import { linkRequestAction, rejectRequestAction } from "../actions";
 
 // رحلات بدأها السائقون من التطبيق (قواعد الدورات، القسم 10): تُحوَّل لشحنة جديدة أو تُربط بشحنة موجودة، أو تُرفض بسبب.
@@ -147,7 +147,7 @@ export default async function DriverTripRequestsPage({ searchParams }: { searchP
             )}
             {open.r.status === "converted" && open.r.waybillId && (
               <Link href={`/waybills?open=${open.r.waybillId}`} className="block rounded-xl bg-green-50 px-3 py-2 text-sm font-semibold text-green-800">
-                الشحنة {open.waybillNumber}: المراحل والصور فيها ←
+                الشحنة {open.waybillNumber}: المراحل والصور فيها <Chevron className="inline size-3.5" />
               </Link>
             )}
 
