@@ -12,6 +12,7 @@ import { PARTY_ROLES } from "@/data/operations";
 import { deleteDriver, updateDriver } from "@/lib/fleet";
 import { OWNER_KINDS } from "@/lib/documents";
 import { accountOptions } from "@/lib/lookups";
+import { isSystemCostAccount } from "@/data/charge-cost-accounts";
 import { assertPlateFree, createVehicle } from "@/lib/fleet";
 import { normalizePlate } from "@/lib/plates";
 import { checkPartyFields } from "@/lib/party-fields";
@@ -550,7 +551,7 @@ export const RECORDS: Record<string, RecordDef> = {
       // رسوم تُدفع باسم العميل (جمارك، رسوم ميناء) تُفوتر «غير خاضع للضريبة»
       { key: "onBehalf", label: "يُدفع باسم العميل (غير خاضع للضريبة)", ...yesNo },
       // حين يكون على الشركة: الديزل 5101 فيظهر في ربحية المركبة والسائق (الترحيل 0054)
-      { key: "costAccountId", label: "يُقيد على الشركة في حساب", type: "select", numeric: true, options: () => accountOptions("5") },
+      { key: "costAccountId", label: "يُقيد على الشركة في حساب", hint: "الرواتب والعمولات والإهلاك والمخالفات تُقيد من شاشاتها فلا تظهر هنا", type: "select", numeric: true, create: "account", scope: "5", options: async () => (await accountOptions("5")).filter((o) => !isSystemCostAccount(o.code ?? "")) },
       {
         key: "vatRate",
         label: "نوع الضريبة الافتراضي",

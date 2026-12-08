@@ -217,6 +217,7 @@ function QuickAddForm({ kind, scope, initial, onClose, onDone }: DialogProps) {
                               value={values[f.key] ?? ""}
                               options={f.options ?? []}
                               create={f.create}
+                              scope={f.scope}
                               onChange={(v) => set(f.key, v)}
                               placeholder="ابحث أو اختر…"
                               className={input}

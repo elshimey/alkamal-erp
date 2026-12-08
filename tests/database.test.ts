@@ -25,7 +25,8 @@ import { splitCustom } from "@/data/custom-lists";
 import { buildAlerts, markAlertsRead, withReadState } from "@/lib/alerts";
 import { joinPlate, splitPlate } from "@/lib/plates";
 import { addDocument, alertKindsFor, documentRows, saveOwnerDocumentFields, approveSubmission, blockingDocumentIssues, dailySummary, documentRegister, expiringDocuments, listSubmissions, ownerDocuments, rejectSubmission, submitRenewal, summaryText } from "@/lib/documents";
-import { addSubAccount } from "@/lib/accounts";
+import { addSubAccount, assertNewAccountName } from "@/lib/accounts";
+import { isSystemCostAccount } from "@/data/charge-cost-accounts";
 import { activeContract, createContract, createLocation, createParty, createRoute, priceTrip, setContractStatus } from "@/lib/operations";
 import {
   createDirectInvoice,
@@ -4776,6 +4777,16 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(vehicleCategoryPhoto("سطحة", false)).toBe("/images/vehicles/flat.webp");
       expect(vehicleCategoryPhoto("دينا", false)).toBe("/images/vehicles/dyna.webp");
       expect(vehicleCategoryPhoto("فئة جديدة", false)).toBe("/images/vehicles/semi.webp");
+    });
+  });
+
+  describe("حساب بند المصروف (ملف المختبر 2026-12-08، البند 10)", () => {
+    it("حسابات النظام لا تُختار، واسم الحساب المكرر يُرفض بذكر الموجود", async () => {
+      for (const c of ["5102", "5103", "5110", "5111", "5113", "511001"]) expect(isSystemCostAccount(c)).toBe(true);
+      for (const c of ["5101", "5104", "5108", "5115"]) expect(isSystemCostAccount(c)).toBe(false);
+      const [a] = await db.select({ nameAr: s.accounts.nameAr, code: s.accounts.code }).from(s.accounts).where(eq(s.accounts.code, "5101"));
+      await expect(assertNewAccountName(db, `  ${a.nameAr} `)).rejects.toThrow(new RegExp(`يوجد حساب بالاسم نفسه: ${a.code}`));
+      await expect(assertNewAccountName(db, "حساب لا يوجد مثله أبداً")).resolves.toBeUndefined();
     });
   });
 

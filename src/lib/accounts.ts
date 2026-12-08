@@ -2,6 +2,17 @@ import { and, eq, like, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 
+/** اسم الحساب لا يتكرر في الشجرة (عند الإضافة اليدوية): يرفض ويذكر الحساب الموجود. */
+export async function assertNewAccountName(db: Db | Tx, nameAr: string) {
+  const name = nameAr.trim().replace(/\s+/g, " ");
+  const [dup] = await db
+    .select({ code: s.accounts.code, nameAr: s.accounts.nameAr })
+    .from(s.accounts)
+    .where(sql`regexp_replace(trim(${s.accounts.nameAr}), ${"\\s+"}, ' ', 'g') = ${name}`)
+    .limit(1);
+  if (dup) throw new Error(`يوجد حساب بالاسم نفسه: ${dup.code} ${dup.nameAr}. اختره من القائمة أو غيّر الاسم`);
+}
+
 /**
  * يضيف حساباً فرعياً برمز تلقائي (رمز الأب + رقمان). الأب يصبح تجميعياً،
  * ولذلك يُرفض إن كانت عليه سطور قيود.

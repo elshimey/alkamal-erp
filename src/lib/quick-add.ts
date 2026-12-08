@@ -21,7 +21,8 @@ import {
 } from "@/lib/lookups";
 import { PARTY_ROLES, PRICING_METHODS } from "@/data/operations";
 import { todayRiyadh } from "@/lib/dates";
-import { addSubAccount } from "@/lib/accounts";
+import { addSubAccount, assertNewAccountName } from "@/lib/accounts";
+import { isSystemCostAccount } from "@/data/charge-cost-accounts";
 import { addCustomValue } from "@/lib/custom-lists";
 import { CUSTOM_LISTS, isCustomList } from "@/data/custom-lists";
 import type { QuickForm, QuickKind, QuickOption } from "@/lib/quick-add-types";
@@ -126,27 +127,35 @@ export async function quickForm(
     };
   }
   if (kind === "charge_type") {
-    const costAccounts = (
-      await db
-        .select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr })
-        .from(s.accounts)
-        .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), like(s.accounts.code, "5%")))
-        .orderBy(asc(s.accounts.code))
-    ).map((a) => ({ value: String(a.id), label: `${a.code} ${a.nameAr}` }));
+    // حسابات التكلفة مجمّعة تحت حسابها الأب وبالبحث، دون حسابات النظام (الرواتب والعمولات والإهلاك والمخالفات)،
+    // و«+ إضافة» يفتح حساباً جديداً تحت 5 لمن له صلاحية الشجرة. من لا صلاحية له لا يرى الخانة (5104 افتراضياً).
+    const rows = await db
+      .select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr })
+      .from(s.accounts)
+      .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), like(s.accounts.code, "5%")))
+      .orderBy(asc(s.accounts.code));
+    const costAccounts = await accountPickOptions(db, rows.filter((r) => !isSystemCostAccount(r.code)));
+    const showAccount = can(perms, "accounts", "view");
     return {
       title: "بند مصروف جديد",
       primary: "nameAr",
       fields: [
         { key: "nameAr", label: "اسم البند", required: true, hint: "مثل: رسوم ميناء، أرضيات، شهادة منشأ" },
         { key: "onBehalf", label: "يُدفع باسم العميل (رسوم حكومية أو جمركية)", type: "check", hint: "يُفوتر «غير خاضع للضريبة». اتركه فارغاً للخدمات التي تقدمها الشركة (انتظار، تحميل)." },
-        {
-          key: "costAccountId",
-          label: "يُقيد على الشركة في حساب",
-          type: "select",
-          options: costAccounts,
-          default: costAccounts.find((a) => a.label.startsWith("5104"))?.value ?? "",
-          hint: "حين يكون المصروف على الشركة: الديزل 5101، الإطارات 5108… فيظهر في عموده بربحية المركبة والسائق",
-        },
+        ...(showAccount
+          ? [
+              {
+                key: "costAccountId",
+                label: "يُقيد على الشركة في حساب",
+                type: "select" as const,
+                options: costAccounts,
+                create: can(perms, "accounts", "create") ? ("account" as const) : undefined,
+                scope: "5",
+                default: costAccounts.find((a) => a.code === "5104")?.value ?? "",
+                hint: "حين يكون المصروف على الشركة: الديزل 5101، الإطارات 5108… فيظهر في عموده بربحية المركبة والسائق. الرواتب والعمولات والإهلاك والمخالفات تُقيد من شاشاتها",
+              },
+            ]
+          : []),
         {
           key: "vatRate",
           label: "نوع الضريبة الافتراضي",
@@ -486,6 +495,7 @@ async function costAccountOf(v: string | undefined) {
   if (!id) return null;
   const [a] = await db.select({ code: s.accounts.code, postable: s.accounts.isPostable, active: s.accounts.isActive }).from(s.accounts).where(eq(s.accounts.id, id));
   if (!a || !a.postable || !a.active || !a.code.startsWith("5")) throw new Error("حساب المصروف على الشركة يكون حساباً تفصيلياً من تكاليف التشغيل 5xxx");
+  if (isSystemCostAccount(a.code)) throw new Error(`الحساب ${a.code} يُقيد تلقائياً من شاشته، فاختر حساب تكلفة آخر`);
   return id;
 }
 
@@ -526,6 +536,7 @@ export async function quickCreate(
     const parentId = Number(req(v.parentId, "الحساب الأب"));
     // الآباء المناسبون للخانة يظهرون أولاً، ويمكن اختيار أي حساب من الشجرة («عرض كل الشجرة»)
     if (!(await accountParentRows()).some((p) => p.id === parentId)) throw new Error("اختر الحساب الأب من القائمة");
+    await assertNewAccountName(db, req(v.nameAr, "اسم الحساب"));
     const a = await addSubAccount(db, parentId, req(v.nameAr, "اسم الحساب"));
     const [parent] = await db.select({ code: s.accounts.code, nameAr: s.accounts.nameAr }).from(s.accounts).where(eq(s.accounts.id, parentId));
     return {
