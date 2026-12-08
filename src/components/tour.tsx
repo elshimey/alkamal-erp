@@ -465,12 +465,19 @@ export function TourRunner() {
     </Portal>
   );
 
-  // في صفحة أخرى (ابتعد المستخدم عن الجولة): زر يعيده
+  // في صفحة أخرى (ابتعد المستخدم عن الجولة): شريط صغير «استئناف الجولة» فقط، لا يغطي الصفحة
+  // (ملاحظة المختبر 2026-12-08: بطاقة الجولة كاملة ظهرت في صفحة غير صفحتها بعد إعادة التحميل)
   if (!onPage) {
-    return corner(
-      <button type="button" onClick={() => router.push(step.href ?? step.path)} className="mt-3 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-500">
-        عُد إلى «{step.page}»
-      </button>,
+    return (
+      <Portal layer={null}>
+        <div data-tour-ui data-tour-resume role="status" className="animate-fade-in fixed bottom-20 left-4 z-[95] flex max-w-[calc(100vw-2rem)] items-center gap-1 rounded-full border border-brand-500/40 bg-white py-1 ps-3 pe-1 text-xs shadow-lg md:bottom-4 print:hidden">
+          <span className="truncate text-gray-600">جولة «{tour.title}»</span>
+          <button type="button" onClick={() => router.push(step.href ?? step.path)} className="shrink-0 rounded-full bg-brand-600 px-3 py-1 font-semibold text-white hover:bg-brand-500">
+            استئناف الجولة
+          </button>
+          {closeBtn}
+        </div>
+      </Portal>
     );
   }
 

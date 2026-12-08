@@ -22,6 +22,7 @@ import { AccessRequests } from "./users/access-requests";
 import { entityPhotos, HOME_BANNER_DEFAULT } from "@/lib/photos";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
+import { pctChange } from "@/lib/pct";
 import { cashDrills, incomeFormulas, incomeStatementDrills, marginFormula, periodSource, type Src } from "@/lib/drill-formulas";
 
 
@@ -522,7 +523,7 @@ export default async function Dashboard({
 // ───────────── عناصر اللوحة ─────────────
 
 function Kpi({ i, label, value, prev, icon, href, formula, unit, note, invert = false }: { i: number; label: string; value: number; prev: number; icon: IconName; href?: string; formula?: Formula; unit: string; note?: string; invert?: boolean }) {
-  const change = prev ? Math.round(((value - prev) / Math.abs(prev)) * 100) : null;
+  const change = pctChange(value, prev);
   // للتكاليف: الزيادة سيئة
   const good = change === null ? null : invert ? change <= 0 : change >= 0;
   const body = (
@@ -597,7 +598,7 @@ function Panel({ i, title, icon, href, more, sub, settings, children }: { i: num
 }
 
 function Stat({ label, value, prev, sub, href }: { label: string; value: number; prev?: number; sub?: string; href?: string }) {
-  const change = prev ? Math.round(((value - prev) / prev) * 100) : null;
+  const change = pctChange(value, prev);
   const box = (
     <>
       <div className="text-xs text-gray-500">{label}</div>
@@ -857,7 +858,7 @@ function SettingsLink({ href }: { href: string }) {
   );
 }
 
-const change = (cur: number, prev: number | null | undefined) => (prev ? Math.round(((cur - prev) / Math.abs(prev)) * 100) : null);
+const change = pctChange;
 
 function Delta({ cur, prev, invert = false }: { cur: number; prev: number | null | undefined; invert?: boolean }) {
   const c = change(cur, prev);
@@ -950,7 +951,7 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                                 <td className="px-2 py-1.5 text-end">
                                   <Delta cur={l.current} prev={l.previous} invert={invert} />
                                 </td>
-                                <td className="ltr-nums px-2 py-1.5 text-end text-xs text-gray-500">{revenue ? `${pct(l.current, revenue)}%` : "—"}</td>
+                                <td className="ltr-nums px-2 py-1.5 text-end text-xs text-gray-500">{revenue > 0 ? `${pct(l.current, revenue)}%` : "—"}</td>
                               </tr>
                             ))}
                             <tr className="text-gray-600">
@@ -974,7 +975,7 @@ function IncomeTab({ r, period, costs, canReports, settings }: { r: Income; peri
                             <td className="px-2 py-2.5 text-end">
                               <Delta cur={sub.cur} prev={sub.prev} />
                             </td>
-                            <td className="ltr-nums px-2 py-2.5 text-end text-xs font-medium text-gray-600">{revenue ? `${pct(sub.cur, revenue)}%` : "—"}</td>
+                            <td className="ltr-nums px-2 py-2.5 text-end text-xs font-medium text-gray-600">{revenue > 0 ? `${pct(sub.cur, revenue)}%` : "—"}</td>
                           </tr>
                         )}
                       </SectionRows>

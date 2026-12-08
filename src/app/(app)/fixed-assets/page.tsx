@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthInput } from "@/components/date-input";
 import { and, asc, eq, like, ne, or } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
@@ -55,7 +56,7 @@ export default async function FixedAssetsPage({ searchParams }: { searchParams: 
             <div className="flex flex-wrap items-end gap-2">
               <ActionForm action={depreciate} resetOnSuccess={false} className="flex flex-wrap items-end gap-2">
                 <Field label="إهلاك حتى شهر">
-                  <Input type="month" name="upTo" defaultValue={today.slice(0, 7)} className="w-40" />
+                  <MonthInput name="upTo" defaultValue={today.slice(0, 7)} className="w-40" />
                 </Field>
                 <SubmitButton pendingLabel="جارٍ الإهلاك…">تشغيل الإهلاك</SubmitButton>
               </ActionForm>

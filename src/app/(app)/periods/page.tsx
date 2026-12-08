@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthInput } from "@/components/date-input";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -64,7 +65,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
           <form className="flex items-end gap-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-gray-600">الشهر</span>
-              <input key={month} type="month" name="accrual" defaultValue={month} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+              <MonthInput key={month} name="accrual" defaultValue={month} />
             </label>
             <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
               عرض

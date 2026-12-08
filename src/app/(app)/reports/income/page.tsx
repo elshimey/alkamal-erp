@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { todayRiyadh } from "@/lib/dates";
 import { incomeStatement, previousRange } from "@/lib/reports";
+import { pctChange, shareOf } from "@/lib/pct";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { incomeStatementDrills } from "@/lib/drill-formulas";
 import { C, money, param, PeriodFilter, periodFrom, ReportHeader, RTable } from "../report-ui";
@@ -15,13 +16,21 @@ export default async function IncomeStatementPage({ searchParams }: { searchPara
   const prev = previousRange(from, to);
   const r = await incomeStatement(db, { from, to, compareFrom: compare ? prev.from : null, compareTo: compare ? prev.to : null });
   const revenue = r.sections[0].current;
-  const pct = (v: number) => (revenue ? `${((v / revenue) * 100).toFixed(1)}%` : "—");
+  const pct = (v: number) => {
+    const x = shareOf(v, revenue, 1);
+    return x === null ? "—" : `${x.toFixed(1)}%`;
+  };
   const head = ["الرمز", "البند", `${from} → ${to}`, "% من الإيراد", ...(compare ? [`${prev.from} → ${prev.to}`, "التغير"] : [])];
   // «مصدر الرقم»: كل حساب ومجموع يفتح قيوده بنفس الفترة، وكل ربح يفتح معادلته (وكذلك عمود المقارنة)
   const fmt = (v: number) => money(v, false);
   const cur = incomeStatementDrills(r.sections, { from, to, period: `من ${from} إلى ${to}`, fmt, reportHref: null });
   const old = compare ? incomeStatementDrills(r.sections.map((x) => ({ ...x, current: x.previous ?? 0, lines: x.lines.map((l) => ({ ...l, current: l.previous ?? 0 })) })), { from: prev.from, to: prev.to, period: `من ${prev.from} إلى ${prev.to}`, fmt, reportHref: `/reports/income?from=${prev.from}&to=${prev.to}` }) : null;
-  const change = (c: number, p: number | null) => (p == null ? "" : p === 0 ? (c === 0 ? "—" : "جديد") : `${(((c - p) / Math.abs(p)) * 100).toFixed(0)}%`);
+  const change = (c: number, p: number | null) => {
+    if (p == null) return "";
+    if (p === 0) return c === 0 ? "—" : "جديد";
+    const x = pctChange(c, p);
+    return x === null ? "—" : `${x}%`;
+  };
 
   const subtotal = (label: string, c: number, p: number | null, strong = false, fc?: Formula, fp?: Formula) => (
     <tr key={label} className={strong ? "bg-asphalt-900 text-white print:bg-white print:text-black" : "bg-brand-50/60 font-semibold text-brand-900"}>
