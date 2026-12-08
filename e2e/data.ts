@@ -8,6 +8,7 @@ export const E2E = {
   linkCustomer: "عميل رابط المراجعة",
   mergeCustomer: "عميل الشحنات المدمجة",
   mergePlate: "د ر س 5678",
+  deleteCustomer: "عميل حذف الشحنة",
   plate: "ا ب ج 1234",
   price: 2500,
 };

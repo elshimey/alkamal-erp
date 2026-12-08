@@ -34,6 +34,7 @@ import {
   createInvoice,
   createReceipt,
   deleteInvoice,
+  deletedInvoiceMessage,
   invoicingQueue,
   issueInvoice,
   listSalesInvoices,
@@ -1354,6 +1355,30 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
 
       await deleteInvoice(db, m.id, { reason: "تجربة" });
       expect(await db.select().from(s.salesInvoices).where(eq(s.salesInvoices.id, m.id))).toHaveLength(0);
+    });
+
+    it("حذف مسودة فاتورة من شحنة يعيد الشحنة ويذكر رقمها، والشحنة المعتمدة تُحذف بخطوة واحدة مع إلغاء قيدها", async () => {
+      const w = await createWaybill(db, { waybillDate: D, customerId, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, driverCommission: 150 });
+      await approveWaybill(db, w.id, { canOverride: true, overrideReason: "اختبار الحذف" });
+      const [approved] = await db.select().from(s.waybills).where(eq(s.waybills.id, w.id));
+      expect(approved.journalEntryId).not.toBeNull();
+      const res = await invoiceSelectedWaybills(db, [w.id], { invoiceDate: D });
+      const inv = res.created[0];
+      // في فاتورة مسودة: لا تُحذف الشحنة قبل حذف المسودة أو إخراجها منها
+      await expect(deleteWaybill(db, w.id, { reason: "خطأ" })).rejects.toThrow("الفاتورة المسودة");
+      const gone = await deleteInvoice(db, inv.id, { reason: "أُنشئت بالخطأ" });
+      expect(gone).toEqual({ number: inv.number, waybills: [w.number] });
+      expect(deletedInvoiceMessage(gone)).toContain(w.number);
+      const [back] = await db.select().from(s.waybills).where(eq(s.waybills.id, w.id));
+      expect(back.status).toBe("approved");
+      // المعتمدة: حذفها يلغي قيدها فيحتاج صلاحية الإرجاع
+      await expect(deleteWaybill(db, w.id, { reason: "خطأ", canRevert: false })).rejects.toThrow("صلاحية الإرجاع");
+      const del = await deleteWaybill(db, w.id, { reason: "أُنشئت بالخطأ", canRevert: true });
+      expect(del).toEqual({ number: w.number, costEntryCancelled: true });
+      expect(await db.select().from(s.waybills).where(eq(s.waybills.id, w.id))).toHaveLength(0);
+      expect(await db.select().from(s.journalEntries).where(eq(s.journalEntries.id, approved.journalEntryId!))).toHaveLength(0);
+      const [log] = await db.select().from(s.deletionLog).where(and(eq(s.deletionLog.entity, "waybill"), eq(s.deletionLog.entityId, String(w.id))));
+      expect(log.reason).toBe("أُنشئت بالخطأ");
     });
 
     it("وثيقة النقل: بيانات الأطراف والبضاعة وأجور النقل، والإرسال للسائق، والمدن المسجلة مسبقاً", async () => {

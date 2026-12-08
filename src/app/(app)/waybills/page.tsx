@@ -14,7 +14,7 @@ import { fundingAccounts } from "@/lib/invoices";
 import { listHref, type DocListParams } from "@/lib/doc-filters";
 import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import { fmt, fmtDate } from "@/lib/format";
-import { EDITABLE, groupMergedWaybills, listWaybills, parseWaybillFilter, waybillComponents, waybillDoc, type WaybillListItem } from "@/lib/waybills";
+import { DELETABLE_WAYBILL, EDITABLE, groupMergedWaybills, listWaybills, parseWaybillFilter, waybillComponents, waybillDoc, type WaybillListItem } from "@/lib/waybills";
 import { customListOptions } from "@/lib/custom-lists";
 import { joinCustom } from "@/data/custom-lists";
 import { taxCodeOptions } from "@/lib/tax-codes";
@@ -315,16 +315,21 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
     items.push({ label: "طباعة البوليصة", icon: "printer", href: `/print/waybills?ids=${w.id}&print=1`, newTab: true });
     items.push({ label: "طباعة وثيقة النقل", icon: "printer", href: `/print/transport?ids=${w.id}&print=1`, newTab: true });
     items.push({ label: "تنزيل PDF", icon: "download", href: `/print/waybills?ids=${w.id}&pdf=1`, newTab: true });
-    if (canDelete && (st === "draft" || st === "rejected"))
+    // الحذف بخطوة واحدة حتى للمعتمدة غير المفوترة (قرار أحمد 2026-12-08): يُلغى قيد تكلفتها ثم تُحذف
+    if (canDelete && DELETABLE_WAYBILL.includes(st) && !invoiceId && (st !== "approved" || canRevert))
       items.push({
         label: "حذف",
         icon: "trash",
         danger: true,
         divider: true,
+        disabled: !!w.sentToDriverAt && "مرسلة للسائق؛ ألغِ الإرسال للسائق أولاً ثم احذفها",
         action: removeWaybillAction.bind(null, w.id, listUrl()),
         confirm: {
           title: `حذف الشحنة ${w.number}`,
-          text: "تُحذف الشحنة ومراحلها وديزلها ومصاريفها، وتُحفظ نسخة في سجل المحذوفات.",
+          text:
+            st === "approved"
+              ? "الشحنة معتمدة: يُلغى قيد تكلفتها المرحّل (عمولة السائق وتكلفة الناقل ومصاريفها) ثم تُحذف ومراحلها وديزلها ومصاريفها، وتُحفظ نسخة في سجل المحذوفات."
+              : "تُحذف الشحنة ومراحلها وديزلها ومصاريفها، وتُحفظ نسخة في سجل المحذوفات.",
           submit: "حذف نهائياً",
           fields: (
             <label className="block text-sm">

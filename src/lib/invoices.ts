@@ -960,9 +960,24 @@ export async function deleteInvoice(db: Db, invoiceId: number, opts: { reason: s
     const lines = await tx.select().from(s.salesInvoiceLines).where(eq(s.salesInvoiceLines.invoiceId, invoiceId));
     const charges = await tx.select().from(s.waybillExpenses).where(eq(s.waybillExpenses.invoiceId, invoiceId));
     await tx.insert(s.deletionLog).values({ entity: "sales_invoice", entityId: String(invoiceId), snapshot: { invoice: inv, lines, charges }, reason: opts.reason.trim(), userId: opts.userId });
+    // الشحنات التي حُوّلت لهذه المسودة لا تُحذف معها: تعود «معتمدة · بانتظار الفوترة»، وأرقامها تُذكر في رسالة الحذف
+    const waybillIds = [...new Set(lines.filter((l) => l.kind === "waybill" && l.waybillId != null).map((l) => l.waybillId as number))];
+    const waybills = waybillIds.length
+      ? (await tx.select({ number: s.waybills.number }).from(s.waybills).where(inArray(s.waybills.id, waybillIds)).orderBy(s.waybills.number)).map((w) => w.number)
+      : [];
     await dropInvoiceChargesTx(tx, charges.map((c) => c.id));
     await tx.delete(s.salesInvoices).where(eq(s.salesInvoices.id, invoiceId));
+    return { number: inv.number, waybills };
   });
+}
+
+/** رسالة حذف المسودة: رقمها، والشحنات التي جاءت منها وعادت «معتمدة · بانتظار الفوترة» (كل رقم يفتح شحنته). */
+export function deletedInvoiceMessage(r: { number: string; waybills: string[] }) {
+  if (!r.waybills.length) return `حُذفت الفاتورة المسودة ${r.number}`;
+  const one = r.waybills.length === 1;
+  return one
+    ? `حُذفت الفاتورة المسودة ${r.number}، وكانت من الشحنة ${r.waybills[0]}. الشحنة لم تُحذف وعادت «معتمدة · بانتظار الفوترة»؛ لحذفها افتحها من رقمها.`
+    : `حُذفت الفاتورة المسودة ${r.number}، وكانت من الشحنات ${r.waybills.join("، ")}. الشحنات لم تُحذف وعادت «معتمدة · بانتظار الفوترة»؛ لحذف أي منها افتحها من رقمها.`;
 }
 
 type LineRow = typeof s.salesInvoiceLines.$inferSelect;

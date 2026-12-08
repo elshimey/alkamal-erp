@@ -83,6 +83,11 @@ async function main() {
     await setWaybillStatus(db, w.id, "approved", { canOverride: true, overrideReason: "تجهيز اختبار الدمج" });
   }
 
+  // شحنة معتمدة لعميل مستقل: تُحوَّل لفاتورة مسودة تُحذف ثم تُحذف الشحنة المعتمدة بخطوة واحدة (delete-shipment.spec.ts)
+  const deleteCustomer = await createParty(db, { nameAr: E2E.deleteCustomer, roles: ["customer"] });
+  const dw = await createWaybill(db, { waybillDate: today, customerId: deleteCustomer.id, routeId: route.id, shipper: "مرسل الحذف", consignee: "مستلم الحذف", vehicleId: mergeVehicle.id, driverId: mergeDriver.id });
+  await setWaybillStatus(db, dw.id, "approved", { canOverride: true, overrideReason: "تجهيز اختبار الحذف" });
+
   // شركة ثانية ببيانات سرية: لا يجب أن تظهر لمستخدمي الكمال ولا العكس
   const tdb = drizzle(tenantClient(client), { schema: s }) as unknown as Db;
   await createTenant(client, tdb, { name: "شركة بيتا", slug: E2E.beta.code, trialDays: 15, adminName: "مدير بيتا", adminLogin: E2E.beta.login, adminPassword: E2E.beta.password });

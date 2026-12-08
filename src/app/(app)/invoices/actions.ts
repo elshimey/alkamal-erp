@@ -1,6 +1,7 @@
 "use server";
 
 import { localPath } from "@/lib/safe-path";
+import { setFlash } from "@/lib/flash-server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -18,6 +19,7 @@ import {
   createInvoice,
   currentTrip,
   deleteInvoice,
+  deletedInvoiceMessage,
   issueInvoice,
   mergeInvoices,
   removeInvoiceLine,
@@ -117,7 +119,7 @@ export async function revert(id: number): Promise<FormState> {
 export async function remove(id: number, _: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("sales_invoices", "delete");
   try {
-    await deleteInvoice(db, id, { reason: String(fd.get("reason") ?? ""), userId: user.id });
+    await setFlash(deletedInvoiceMessage(await deleteInvoice(db, id, { reason: String(fd.get("reason") ?? ""), userId: user.id })));
   } catch (err) {
     return { error: errorMessage(err) };
   }
@@ -215,7 +217,7 @@ export async function revertFromMenu(id: number): Promise<FormState> {
 export async function removeFromMenu(id: number, back: string, fd: FormData): Promise<FormState> {
   const user = await requirePermission("sales_invoices", "delete");
   try {
-    await deleteInvoice(db, id, { reason: String(fd.get("reason") ?? ""), userId: user.id });
+    await setFlash(deletedInvoiceMessage(await deleteInvoice(db, id, { reason: String(fd.get("reason") ?? ""), userId: user.id })));
   } catch (err) {
     return { error: errorMessage(err) };
   }
@@ -420,12 +422,17 @@ export async function bulkInvoiceOps(_: FormState, fd: FormData): Promise<FormSt
   const user = await requirePermission("sales_invoices", perm);
   const done: string[] = [];
   const errors: string[] = [];
+  // شحنات المسودات المحذوفة: تعود «معتمدة · بانتظار الفوترة» وتُذكر أرقامها لمن يريد حذفها
+  const returned: string[] = [];
   const rows = await db.select({ id: s.salesInvoices.id, number: s.salesInvoices.number }).from(s.salesInvoices).where(inArray(s.salesInvoices.id, ids));
   for (const r of rows) {
     try {
       if (op === "revert") await revertInvoice(db, r.id);
       else if (op === "unmerge") await unmergeInvoice(db, r.id, user.id);
-      else await deleteInvoice(db, r.id, { reason: str(fd, "reason") || "حذف من قائمة الفواتير", userId: user.id });
+      else {
+        const d = await deleteInvoice(db, r.id, { reason: str(fd, "reason") || "حذف من قائمة الفواتير", userId: user.id });
+        returned.push(...d.waybills);
+      }
       done.push(r.number);
     } catch (err) {
       errors.push(errorMessage(err));
@@ -433,7 +440,8 @@ export async function bulkInvoiceOps(_: FormState, fd: FormData): Promise<FormSt
   }
   refresh();
   const verb = { revert: "أُرجعت لمسودة", unmerge: "فُك دمج", delete: "حُذفت" }[op as "revert" | "unmerge" | "delete"];
-  const msg = done.length ? `${verb} ${done.length} فاتورة: ${done.join("، ")}` : "";
+  const tail = op === "delete" && returned.length ? `\nوكانت من الشحنات ${returned.join("، ")}؛ لم تُحذف وعادت «معتمدة · بانتظار الفوترة»، ولحذف أي منها افتحها من رقمها.` : "";
+  const msg = done.length ? `${verb} ${done.length} فاتورة: ${done.join("، ")}${tail}` : "";
   if (!done.length) return { error: errors.join("\n") };
   return errors.length ? { ok: msg, error: `ولم يُنفذ:\n${errors.join("\n")}` } : { ok: msg };
 }
