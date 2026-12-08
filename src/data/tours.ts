@@ -123,6 +123,7 @@ const wb = at("/waybills", "الشحنات");
 const wbNew = at("/waybills", "شحنة جديدة", "/waybills?new=1");
 const wbReq = at("/waybills/driver-requests", "رحلات بدأها السائقون", "/waybills/driver-requests?status=pending");
 const inv = at("/invoices", "فواتير المبيعات");
+const claims = at("/claims", "المطالبة المالية");
 const invNew = at("/invoices", "فاتورة مبيعات جديدة", "/invoices?new=1");
 const invOne = at("/invoices/[id]", "الفاتورة");
 const invRows = at("/invoices", "إدخال عدة فواتير", "/invoices?add=1");
@@ -649,6 +650,22 @@ export const TOURS: Tour[] = [
       }),
     ],
     entries: [{ title: "سند القبض", lines: [dr("البنك أو الصندوق"), cr("1103 العميل")] }],
+  },
+  {
+    id: "claim",
+    group: "المبيعات",
+    title: "مطالبة مالية",
+    icon: "invoice",
+    summary: "ما على العميل قبل الفاتورة الرسمية: المسودات والشحنات غير المفوترة ورصيده، تُطبع وتُرسل على واتساب.",
+    screens: ["/claims"],
+    steps: [
+      claims.fill("العميل", "العميل", "اختر العميل. تُجمع مسودات فواتيره وشحناته المعتمدة التي لم تُفوتر ورصيده في الدفتر."),
+      claims.fill("من تاريخ", "الفترة", "فارغ = كل ما لم يُفوتر حتى التاريخ الثاني.", { optional: true }),
+      claims.click(B("عرض المطالبة"), "اعرضها", "اضغط «عرض المطالبة» فتظهر معاينتها: ملخص، والرصيد، والمستحق الكلي، وتفصيل كل مسودة وشحنة ومصاريفها."),
+      claims.click(B("حفظ المطالبة برقم"), "احفظها", "الحفظ يعطيها رقم CLM ويجمّدها كما هي. لا قيد ولا تغيير في أي فاتورة.", { missing: "يظهر بعد «عرض المطالبة» لعميل." }),
+      claims.click(B("إرسال للعميل"), "أرسلها", "واتساب أو بريد برابط يفتحها العميل ويحمّلها PDF، أو «طباعة» و«تنزيل PDF».", { missing: "يظهر بعد حفظ المطالبة." }),
+    ],
+    entries: [],
   },
   {
     id: "credit-note",

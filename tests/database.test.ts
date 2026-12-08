@@ -86,6 +86,7 @@ import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import * as rec from "@/lib/reconciliation";
 import { accrualPreview, postRevenueAccrual, undoRevenueAccrual } from "@/lib/accruals";
 import { averageCost, createProduct, updateProduct, createStockDoc, createWarehouse, listProducts, onHand, postStockDoc, productCard, revertStockDoc, saveCount, stockDoc } from "@/lib/inventory";
+import { buildClaim, listClaims, saveClaim } from "@/lib/claims";
 import { createAsset, deleteAsset, depreciationPreview, disposeAsset, lifeMonthsFrom, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
 import { IMPORT_SPECS } from "@/data/import-specs";
 import * as hr from "@/lib/hr";
@@ -4775,6 +4776,44 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(vehicleCategoryPhoto("سطحة", false)).toBe("/images/vehicles/flat.webp");
       expect(vehicleCategoryPhoto("دينا", false)).toBe("/images/vehicles/dyna.webp");
       expect(vehicleCategoryPhoto("فئة جديدة", false)).toBe("/images/vehicles/semi.webp");
+    });
+  });
+
+  describe("المطالبة المالية (ملف المختبر 2026-12-08، البند 6)", () => {
+    it("تجمع المسودات والشحنات غير المفوترة والرصيد بتعريف واحد، وتُحفظ برقم CLM دون أي قيد", async () => {
+      const D = `${YEAR + 5}-12-31`;
+      // كل عميل له مسودة أو شحنة معتمدة غير مفوترة أو رصيد
+      const custs = (await db.execute(sql`select distinct customer_id as id from (
+          select customer_id from sales_invoices where status = 'draft'
+          union select customer_id from waybills where status = 'approved' and source_invoice_id is null) x`)) as unknown as { id: number }[];
+      expect(custs.length).toBeGreaterThan(0);
+      let unbilled = 0;
+      let target = 0;
+      for (const { id } of custs) {
+        const c = await buildClaim(db, { customerId: Number(id), to: D });
+        if (!target && c.drafts.length + c.waybills.length > 0) target = Number(id);
+        const items = [...c.drafts, ...c.waybills];
+        const sum = items.reduce((t2, x) => t2 + x.total + x.charges.reduce((u, ch) => u + ch.total, 0), 0);
+        expect(c.totals.pending).toBeCloseTo(sum, 2);
+        expect(c.totals.due).toBeCloseTo(c.ledger.balance + c.totals.pending, 2);
+        for (const x of items) expect(x.total).toBeCloseTo(x.amount + x.vat, 2);
+        // مستند بلا سعر لا يدخل الإجمالي
+        expect(items.some((x) => c.unpriced.some((u) => u.number === x.number))).toBe(false);
+        unbilled += c.waybills.length + c.unpriced.filter((u) => u.kind === "waybill").length;
+      }
+      // الشحنات غير المفوترة = تعريف تنبيه الرئيسية نفسه
+      const [{ n: dash }] = (await db.execute(sql`select count(*)::int as n from waybills w where w.status = 'approved' and w.source_invoice_id is null
+          and not exists (select 1 from sales_invoice_lines l where l.waybill_id = w.id and l.kind = 'waybill')`)) as unknown as { n: number }[];
+      expect(unbilled).toBe(dash);
+
+      expect(target).toBeGreaterThan(0);
+      const [{ n: before }] = (await db.execute(sql`select count(*)::int as n from journal_entries`)) as unknown as { n: number }[];
+      const row = await saveClaim(db, { customerId: target, to: D, claimDate: `${YEAR}-12-08` });
+      expect(row.number).toMatch(/^CLM-/);
+      expect(Number(row.total)).toBeCloseTo(row.snapshot.totals.due, 2);
+      const [{ n: after }] = (await db.execute(sql`select count(*)::int as n from journal_entries`)) as unknown as { n: number }[];
+      expect(after).toBe(before);
+      expect((await listClaims(db, target)).some((x) => x.c.id === row.id)).toBe(true);
     });
   });
 });
