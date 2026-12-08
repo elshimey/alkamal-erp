@@ -386,6 +386,20 @@
       "when": 1793700000000,
       "tag": "0054_diesel_charge_vat",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1793800000000,
+      "tag": "0055_customer_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1793810000000,
+      "tag": "0056_merge_diesel_charge_types",
+      "breakpoints": true
     }
   ]
 }

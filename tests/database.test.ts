@@ -25,7 +25,8 @@ import { splitCustom } from "@/data/custom-lists";
 import { buildAlerts, markAlertsRead, withReadState } from "@/lib/alerts";
 import { joinPlate, splitPlate } from "@/lib/plates";
 import { addDocument, alertKindsFor, documentRows, saveOwnerDocumentFields, approveSubmission, blockingDocumentIssues, dailySummary, documentRegister, expiringDocuments, listSubmissions, ownerDocuments, rejectSubmission, submitRenewal, summaryText } from "@/lib/documents";
-import { addSubAccount } from "@/lib/accounts";
+import { addSubAccount, assertNewAccountName } from "@/lib/accounts";
+import { isSystemCostAccount } from "@/data/charge-cost-accounts";
 import { activeContract, createContract, createLocation, createParty, createRoute, priceTrip, setContractStatus } from "@/lib/operations";
 import {
   createDirectInvoice,
@@ -86,7 +87,8 @@ import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import * as rec from "@/lib/reconciliation";
 import { accrualPreview, postRevenueAccrual, undoRevenueAccrual } from "@/lib/accruals";
 import { averageCost, createProduct, updateProduct, createStockDoc, createWarehouse, listProducts, onHand, postStockDoc, productCard, revertStockDoc, saveCount, stockDoc } from "@/lib/inventory";
-import { createAsset, deleteAsset, disposeAsset, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
+import { buildClaim, listClaims, saveClaim } from "@/lib/claims";
+import { createAsset, deleteAsset, depreciationPreview, disposeAsset, lifeMonthsFrom, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
 import { IMPORT_SPECS } from "@/data/import-specs";
 import * as hr from "@/lib/hr";
 import * as platform from "@/lib/platform";
@@ -2560,6 +2562,12 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     it("الأصول الثابتة: إهلاك شهري على مركز المركبة، وإعادة بناء الشهر لأصل متأخر، والاستبعاد بربح", async () => {
       const [vehicle] = await db.select().from(s.vehicles).where(eq(s.vehicles.costCenterId, vehicleCc));
       await expect(createAsset(db, { nameAr: "شاحنة", assetAccountId: acc["120101"], acquisitionDate: `${YEAR}-07-10`, cost: 120000, usefulLifeMonths: 60 })).rejects.toThrow("مركبة");
+      // العمر بالسنوات أو بالنسبة، والأصل بلا عمر يُرفض
+      expect(lifeMonthsFrom({ years: 5 })).toBe(60);
+      expect(lifeMonthsFrom({ ratePct: 20 })).toBe(60);
+      expect(lifeMonthsFrom({ ratePct: 12.5 })).toBe(96);
+      expect(lifeMonthsFrom({})).toBe(0);
+      await expect(createAsset(db, { nameAr: "بلا عمر", assetAccountId: acc["120105"], acquisitionDate: `${YEAR}-07-10`, cost: 100, usefulLifeMonths: 0 })).rejects.toThrow("العمر الإنتاجي");
       await expect(createAsset(db, { nameAr: "x", assetAccountId: acc["5110"], acquisitionDate: `${YEAR}-07-10`, cost: 1, usefulLifeMonths: 6 })).rejects.toThrow("حساب أصل");
       const truck = await createAsset(db, { nameAr: "شاحنة أكتروس", assetAccountId: acc["120101"], vehicleId: vehicle.id, acquisitionDate: `${YEAR}-07-10`, cost: 120000, usefulLifeMonths: 60, offsetAccountId: acc["3104"] });
       expect(truck.costCenterId).toBe(vehicleCc);
@@ -2573,7 +2581,18 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
 
       // أصل إداري أُضيف لاحقاً بتاريخ أغسطس: يُعاد بناء قيد أغسطس شاملاً الأصلين
       const laptop = await createAsset(db, { nameAr: "أجهزة حاسب", assetAccountId: acc["120105"], acquisitionDate: `${YEAR}-08-03`, cost: 12000, usefulLifeMonths: 12 });
+      // المعاينة قبل الترحيل (ملف المختبر 2026-12-08): أغسطس متأخر للأصل الجديد وسبتمبر للأصلين، ولا تكتب شيئاً
+      const before = (await db.select().from(s.assetDepreciation)).length;
+      const pv = await depreciationPreview(db, `${YEAR}-09`);
+      expect(pv.months.map((m) => [m.periodEnd, m.assets, m.total])).toEqual([[`${YEAR}-08-31`, 1, 1000], [`${YEAR}-09-30`, 2, 3000]]);
+      expect(pv.total).toBe(4000);
+      expect(pv.lines.reduce((x, l) => x + l.debit, 0)).toBe(4000);
+      expect(pv.lines.reduce((x, l) => x + l.credit, 0)).toBe(4000);
+      expect(pv.lines.find((l) => l.code === "5110")!.debit).toBe(2000);
+      expect(pv.lines.find((l) => l.code === "6110")!.debit).toBe(2000);
+      expect((await db.select().from(s.assetDepreciation)).length).toBe(before);
       const second = await runDepreciation(db, `${YEAR}-09-30`);
+      expect((await depreciationPreview(db, `${YEAR}-09`)).months).toEqual([]);
       expect(second.map((x) => [x.periodEnd, x.amount])).toEqual([[`${YEAR}-08-31`, 3000], [`${YEAR}-09-30`, 3000]]);
       const aug = await db.select().from(s.assetDepreciation).where(eq(s.assetDepreciation.periodEnd, `${YEAR}-08-31`));
       expect(new Set(aug.map((d) => d.entryId)).size).toBe(1);
@@ -4758,6 +4777,54 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(vehicleCategoryPhoto("سطحة", false)).toBe("/images/vehicles/flat.webp");
       expect(vehicleCategoryPhoto("دينا", false)).toBe("/images/vehicles/dyna.webp");
       expect(vehicleCategoryPhoto("فئة جديدة", false)).toBe("/images/vehicles/semi.webp");
+    });
+  });
+
+  describe("حساب بند المصروف (ملف المختبر 2026-12-08، البند 10)", () => {
+    it("حسابات النظام لا تُختار، واسم الحساب المكرر يُرفض بذكر الموجود", async () => {
+      for (const c of ["5102", "5103", "5110", "5111", "5113", "511001"]) expect(isSystemCostAccount(c)).toBe(true);
+      for (const c of ["5101", "5104", "5108", "5115"]) expect(isSystemCostAccount(c)).toBe(false);
+      const [a] = await db.select({ nameAr: s.accounts.nameAr, code: s.accounts.code }).from(s.accounts).where(eq(s.accounts.code, "5101"));
+      await expect(assertNewAccountName(db, `  ${a.nameAr} `)).rejects.toThrow(new RegExp(`يوجد حساب بالاسم نفسه: ${a.code}`));
+      await expect(assertNewAccountName(db, "حساب لا يوجد مثله أبداً")).resolves.toBeUndefined();
+    });
+  });
+
+  describe("المطالبة المالية (ملف المختبر 2026-12-08، البند 6)", () => {
+    it("تجمع المسودات والشحنات غير المفوترة والرصيد بتعريف واحد، وتُحفظ برقم CLM دون أي قيد", async () => {
+      const D = `${YEAR + 5}-12-31`;
+      // كل عميل له مسودة أو شحنة معتمدة غير مفوترة أو رصيد
+      const custs = (await db.execute(sql`select distinct customer_id as id from (
+          select customer_id from sales_invoices where status = 'draft'
+          union select customer_id from waybills where status = 'approved' and source_invoice_id is null) x`)) as unknown as { id: number }[];
+      expect(custs.length).toBeGreaterThan(0);
+      let unbilled = 0;
+      let target = 0;
+      for (const { id } of custs) {
+        const c = await buildClaim(db, { customerId: Number(id), to: D });
+        if (!target && c.drafts.length + c.waybills.length > 0) target = Number(id);
+        const items = [...c.drafts, ...c.waybills];
+        const sum = items.reduce((t2, x) => t2 + x.total + x.charges.reduce((u, ch) => u + ch.total, 0), 0);
+        expect(c.totals.pending).toBeCloseTo(sum, 2);
+        expect(c.totals.due).toBeCloseTo(c.ledger.balance + c.totals.pending, 2);
+        for (const x of items) expect(x.total).toBeCloseTo(x.amount + x.vat, 2);
+        // مستند بلا سعر لا يدخل الإجمالي
+        expect(items.some((x) => c.unpriced.some((u) => u.number === x.number))).toBe(false);
+        unbilled += c.waybills.length + c.unpriced.filter((u) => u.kind === "waybill").length;
+      }
+      // الشحنات غير المفوترة = تعريف تنبيه الرئيسية نفسه
+      const [{ n: dash }] = (await db.execute(sql`select count(*)::int as n from waybills w where w.status = 'approved' and w.source_invoice_id is null
+          and not exists (select 1 from sales_invoice_lines l where l.waybill_id = w.id and l.kind = 'waybill')`)) as unknown as { n: number }[];
+      expect(unbilled).toBe(dash);
+
+      expect(target).toBeGreaterThan(0);
+      const [{ n: before }] = (await db.execute(sql`select count(*)::int as n from journal_entries`)) as unknown as { n: number }[];
+      const row = await saveClaim(db, { customerId: target, to: D, claimDate: `${YEAR}-12-08` });
+      expect(row.number).toMatch(/^CLM-/);
+      expect(Number(row.total)).toBeCloseTo(row.snapshot.totals.due, 2);
+      const [{ n: after }] = (await db.execute(sql`select count(*)::int as n from journal_entries`)) as unknown as { n: number }[];
+      expect(after).toBe(before);
+      expect((await listClaims(db, target)).some((x) => x.c.id === row.id)).toBe(true);
     });
   });
 });

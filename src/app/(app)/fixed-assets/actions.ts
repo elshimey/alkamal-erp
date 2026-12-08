@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { createAsset, deleteAsset, disposeAsset, runDepreciation, undoLastDepreciation } from "@/lib/assets";
+import { createAsset, deleteAsset, disposeAsset, lifeMonthsFrom, runDepreciation, undoLastDepreciation } from "@/lib/assets";
+import { todayRiyadh } from "@/lib/dates";
 import type { FormState } from "@/components/action-form";
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
@@ -19,7 +20,6 @@ const refresh = () => {
 export async function addAsset(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("fixed_assets", "create");
   try {
-    const years = n(fd, "lifeYears");
     const a = await createAsset(db, {
       nameAr: str(fd, "nameAr"),
       assetAccountId: Number(str(fd, "assetAccountId")),
@@ -29,7 +29,8 @@ export async function addAsset(_: FormState, fd: FormData): Promise<FormState> {
       depreciationStart: str(fd, "depreciationStart") || null,
       cost: n(fd, "cost"),
       salvageValue: n(fd, "salvageValue"),
-      usefulLifeMonths: Math.round(years * 12),
+      // العمر بالسنوات أو نسبة الإهلاك السنوية: يكتب أيهما فيُحسب الآخر (قرار أحمد 2026-12-08)
+      usefulLifeMonths: lifeMonthsFrom({ years: n(fd, "lifeYears"), ratePct: n(fd, "ratePct") }),
       openingDepreciation: n(fd, "openingDepreciation"),
       offsetAccountId: id(fd, "offsetAccountId"),
       notes: str(fd, "notes"),
@@ -45,7 +46,11 @@ export async function addAsset(_: FormState, fd: FormData): Promise<FormState> {
 export async function depreciate(_: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("fixed_assets", "approve");
   try {
-    const done = await runDepreciation(db, str(fd, "upTo"), user.id);
+    const upTo = str(fd, "upTo");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(upTo)) throw new Error("اختر الشهر");
+    // الشهر الذي لم ينتهِ بعد يُهلك كاملاً، فلا يُرحَّل إلا بعد تأكيد صريح في النافذة
+    if (upTo >= todayRiyadh().slice(0, 7) && str(fd, "partial") !== "1") throw new Error(`شهر ${upTo} لم ينتهِ بعد؛ أكّد إهلاكه كاملاً من النافذة`);
+    const done = await runDepreciation(db, upTo, user.id);
     refresh();
     if (!done.length) return { ok: "لا يوجد إهلاك مستحق حتى هذا الشهر" };
     return { ok: `رُحّل ${done.length} قيد إهلاك: ${done.map((d) => `${d.periodEnd.slice(0, 7)} (${d.number})`).join("، ")}` };

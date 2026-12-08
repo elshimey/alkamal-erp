@@ -436,7 +436,11 @@ export async function alertCounts(db: Db, today: string, docKinds?: OwnerKind[])
             where i.status = 'open' and i.due_date < ${today}::date and ${INSTALLMENT_REMAINING_SQL} > 0.004)::int as installments_overdue,
           (select count(*) from installments i join installment_plans ip on ip.id = i.plan_id and ip.status = 'active'
             where i.status = 'open' and i.due_date between ${today}::date and ${today}::date + 3 and ${INSTALLMENT_REMAINING_SQL} > 0.004)::int as installments_due,
-          (select count(*) from payroll_runs where month = date_trunc('month', ${today}::date - interval '1 month')::date)::int as last_month_run`,
+          (select count(*) from payroll_runs where month = date_trunc('month', ${today}::date - interval '1 month')::date)::int as last_month_run,
+          (select count(*) from fixed_assets a where a.status = 'active'
+            and a.depreciation_start <= (date_trunc('month', ${today}::date) - interval '1 day')::date
+            and not exists (select 1 from asset_depreciation d where d.asset_id = a.id and d.period_end = (date_trunc('month', ${today}::date) - interval '1 day')::date)
+            and a.cost - a.salvage_value - a.opening_depreciation - coalesce((select sum(d.amount) from asset_depreciation d where d.asset_id = a.id), 0) > 0.004)::int as depreciation_due`,
   );
   return {
     toApprove: n(r.to_approve),
@@ -471,6 +475,8 @@ export async function alertCounts(db: Db, today: string, docKinds?: OwnerKind[])
     installmentsOverdue: n(r.installments_overdue),
     installmentsDue: n(r.installments_due),
     lastMonthRunMissing: n(r.last_month_run) === 0,
+    // إهلاك الشهر الماضي لم يُرحَّل: يظهر من أول يوم في الشهر التالي (قرار أحمد 2026-12-08)
+    depreciationDue: n(r.depreciation_due),
   };
 }
 

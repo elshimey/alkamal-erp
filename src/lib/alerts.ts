@@ -9,8 +9,16 @@ import { alertKindsFor } from "@/lib/documents";
 import { alertCounts, balances } from "@/lib/dashboard";
 import type { IconName } from "@/components/icons";
 import { officeEvents } from "@/lib/office-notify";
+import { MONTHS_AR } from "@/data/payroll";
 
 // التنبيهات المحسوبة لكل مستخدم حسب صلاحياته: تظهر في لوحة القيادة وفي جرس التنبيهات أعلى الصفحة.
+
+/** اسم الشهر الماضي بالعربي («نوفمبر 2026»). */
+export function lastMonthName(today: string) {
+  const [y, m] = today.split("-").map(Number);
+  const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
+  return `${MONTHS_AR[pm - 1]} ${py}`;
+}
 
 const money = (v: number) => Math.round(v).toLocaleString("en");
 
@@ -198,6 +206,14 @@ export function buildAlerts(
       icon: "calendar",
       text: "لم يُنشأ مسير رواتب الشهر الماضي",
       href: "/payroll",
+    },
+    {
+      key: "depreciation_due",
+      show: can(user.perms, "fixed_assets", "approve") && alerts.depreciationDue > 0,
+      tone: "amber",
+      icon: "calendar",
+      text: `إهلاك شهر ${lastMonthName(today)} لم يُرحَّل (${alerts.depreciationDue} أصل)`,
+      href: "/fixed-assets",
     },
     {
       key: "payroll_unpaid",

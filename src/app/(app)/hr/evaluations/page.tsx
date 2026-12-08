@@ -1,4 +1,5 @@
 import { db } from "@/db";
+import { MonthInput } from "@/components/date-input";
 import { fmtDate } from "@/lib/format";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -50,7 +51,7 @@ export default async function EvaluationsPage({ searchParams }: { searchParams: 
       />
 
       <form className="mb-4 flex items-center gap-2 text-sm">
-        <Input type="month" name="month" defaultValue={month} className="w-44" />
+        <MonthInput name="month" defaultValue={month} className="w-44" />
         <button className="rounded-lg border border-gray-300 bg-white px-3 py-2 hover:bg-gray-50">عرض الشهر</button>
       </form>
 

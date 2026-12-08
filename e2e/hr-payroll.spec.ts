@@ -21,7 +21,11 @@ test("نافذة الإجازة لموظفين معاً، وتعديل سطر ا
 
   // مسير شهر لا تمسه اختبارات أخرى
   await page.goto("/payroll");
-  await page.locator("input[name=month]").fill("2026-07");
+  // خانة الشهر بالعربي (MonthInput): يُختار الشهر من التقويم
+  await page.getByRole("button", { name: "الشهر" }).click();
+  const cal = page.getByRole("dialog", { name: "التقويم" });
+  await cal.getByRole("option", { name: "يوليو" }).click();
+  await expect(page.locator("input[name=month]")).toHaveValue("2026-07");
   await page.getByRole("button", { name: "إنشاء المسير" }).click();
   await expect.poll(async () => (await sql`select count(*)::int as n from payroll_runs where month = '2026-07-01'`)[0].n).toBe(1);
   const [run] = await sql`select id from payroll_runs where month = '2026-07-01'`;

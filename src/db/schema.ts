@@ -1174,6 +1174,24 @@ export const receipts = pgTable(
   ],
 );
 
+// المطالبة المالية: نسخة مجمّدة بما على العميل قبل الفاتورة الرسمية (مسودات، شحنات غير مفوترة، رصيد الدفتر). لا قيد لها (الترحيل 0055)
+export const customerClaims = pgTable(
+  "customer_claims",
+  {
+    id: id(),
+    number: varchar("number", { length: 30 }).notNull().unique(),
+    claimDate: date("claim_date").notNull(),
+    customerId: ref("customer_id").notNull().references(() => parties.id),
+    fromDate: date("from_date"),
+    toDate: date("to_date").notNull(),
+    total: money("total").notNull(),
+    snapshot: jsonb("snapshot").$type<import("@/data/claims").ClaimSnapshot>().notNull(),
+    createdBy: ref("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("customer_claims_customer_idx").on(t.customerId, t.claimDate)],
+);
+
 // تخصيص القبض على الفواتير (يُغذي تقرير الأعمار)
 export const receiptAllocations = pgTable(
   "receipt_allocations",

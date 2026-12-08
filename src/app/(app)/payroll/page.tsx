@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthInput } from "@/components/date-input";
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
@@ -43,7 +44,7 @@ export default async function PayrollPage() {
         <Card title="مسير جديد" className="mb-6">
           <ActionForm action={createRun} className="flex flex-wrap items-end gap-3">
             <Field label="الشهر">
-              <Input name="month" type="month" defaultValue={today.slice(0, 7)} />
+              <MonthInput name="month" defaultValue={today.slice(0, 7)} />
             </Field>
             <SubmitButton>إنشاء المسير</SubmitButton>
           </ActionForm>

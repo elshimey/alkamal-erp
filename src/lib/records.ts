@@ -12,6 +12,7 @@ import { PARTY_ROLES } from "@/data/operations";
 import { deleteDriver, updateDriver } from "@/lib/fleet";
 import { OWNER_KINDS } from "@/lib/documents";
 import { accountOptions } from "@/lib/lookups";
+import { isSystemCostAccount } from "@/data/charge-cost-accounts";
 import { assertPlateFree, createVehicle } from "@/lib/fleet";
 import { normalizePlate } from "@/lib/plates";
 import { checkPartyFields } from "@/lib/party-fields";
@@ -550,7 +551,7 @@ export const RECORDS: Record<string, RecordDef> = {
       // رسوم تُدفع باسم العميل (جمارك، رسوم ميناء) تُفوتر «غير خاضع للضريبة»
       { key: "onBehalf", label: "يُدفع باسم العميل (غير خاضع للضريبة)", ...yesNo },
       // حين يكون على الشركة: الديزل 5101 فيظهر في ربحية المركبة والسائق (الترحيل 0054)
-      { key: "costAccountId", label: "يُقيد على الشركة في حساب", type: "select", numeric: true, options: () => accountOptions("5") },
+      { key: "costAccountId", label: "يُقيد على الشركة في حساب", hint: "الرواتب والعمولات والإهلاك والمخالفات تُقيد من شاشاتها فلا تظهر هنا", type: "select", numeric: true, create: "account", scope: "5", options: async () => (await accountOptions("5")).filter((o) => !isSystemCostAccount(o.code ?? "")) },
       {
         key: "vatRate",
         label: "نوع الضريبة الافتراضي",
@@ -858,7 +859,7 @@ const AUDIT_FIELDS_MORE: Record<string, string> = {
   basic: "الراتب الأساسي", behavior: "يتصرف مثل", bill_to: "على من", bill_to_customer: "على العميل", birth_date: "تاريخ الميلاد", blocking: "حاجبة",
   body: "النص", breakdown_request_id: "طلب العطل", carried_commissions: "عمولات أشهر سابقة", carrier_driver_mobile: "جوال سائق الناقل",
   cash_account_id: "حساب الدفع", certificate: "الشهادة", certificate_expires_at: "انتهاء الشهادة", changes: "التغييرات", charge_to: "على من",
-  charge_type_id: "نوع المصروف", class_id: "يتصرف مثل", cleared_xml: "ملف الفاتورة المعتمد", close_date: "تاريخ الإغلاق", close_entry_id: "قيد الإغلاق",
+  charge_type_id: "نوع المصروف", claim_date: "تاريخ المطالبة", class_id: "يتصرف مثل", cleared_xml: "ملف الفاتورة المعتمد", close_date: "تاريخ الإغلاق", close_entry_id: "قيد الإغلاق",
   close_notes: "ملاحظات الإغلاق", closed_assignment_id: "الإسناد المغلق", closed_at: "وقت الإغلاق", closed_by: "أغلقه", closing_balance: "الرصيد الختامي",
   collector: "المحصّل", commissions: "العمولات", company_rep: "مندوب الشركة", compliance_request_id: "رقم طلب الامتثال", compliance_secret: "سر الامتثال",
   compliance_token: "رمز الامتثال", condition: "الحالة العامة", consignee: "المستلم", consignee_city: "مدينة المستلم", consignee_notes: "ملاحظات المستلم",

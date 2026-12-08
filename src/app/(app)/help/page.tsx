@@ -1,10 +1,11 @@
 import Link from "next/link";
+import { SUPPORT_NUMBERS, SUPPORT_PHONE, supportLabel, waLink } from "@/data/support";
 import { requireUser } from "@/lib/auth";
 import { Icon, type IconName } from "@/components/icons";
 import { PageHeader } from "@/components/ui";
 import { TourCards } from "./tour-cards";
 
-const SUPPORT = "966535443598";
+const SUPPORT = SUPPORT_PHONE;
 
 // ترتيب البدء: ما يُدخل أولاً حتى تعمل بقية الشاشات
 const START: { title: string; href: string; text: string }[] = [
@@ -97,7 +98,7 @@ export default async function HelpPage() {
           </span>
           <span>
             <span className="block font-semibold">الدعم الفني على واتساب</span>
-            <span className="ltr-nums mt-0.5 block text-sm text-white/60">+{SUPPORT}</span>
+            <span className="ltr-nums mt-0.5 block text-sm text-white/60">{supportLabel(SUPPORT)}</span>
           </span>
         </a>
         <a href={`tel:+${SUPPORT}`} className="flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm transition hover:-translate-y-0.5">
@@ -106,7 +107,7 @@ export default async function HelpPage() {
           </span>
           <span>
             <span className="block font-semibold text-gray-800">اتصال مباشر</span>
-            <span className="ltr-nums mt-0.5 block text-sm text-gray-500">+{SUPPORT}</span>
+            <span className="ltr-nums mt-0.5 block text-sm text-gray-500">{supportLabel(SUPPORT)}</span>
           </span>
         </a>
         <a
@@ -123,6 +124,15 @@ export default async function HelpPage() {
             <span className="mt-0.5 block text-sm text-gray-500">اقترح ما تحتاجه في النظام</span>
           </span>
         </a>
+      </div>
+
+      <div className="-mt-4 mb-8 flex flex-wrap items-center gap-2 text-sm" data-testid="support-numbers">
+        <span className="text-gray-500">أرقام الدعم الفني على واتساب:</span>
+        {SUPPORT_NUMBERS.map((n) => (
+          <a key={n} href={waLink(n, "مرحباً، أحتاج مساعدة في البرنامج")} target="_blank" rel="noopener noreferrer" className="ltr-nums rounded-full bg-white px-3 py-1 font-medium text-brand-700 shadow-sm hover:bg-brand-50">
+            {supportLabel(n)}
+          </a>
+        ))}
       </div>
 
       <h2 className="mb-1 text-base font-semibold text-brand-900">جولات تفاعلية: جولة لكل مهمة</h2>

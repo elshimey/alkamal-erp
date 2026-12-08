@@ -65,7 +65,7 @@ export async function createAsset(db: Db | Tx, input: AssetInput) {
     const opening = input.openingDepreciation ?? 0;
     if (salvage < 0 || salvage >= input.cost) throw new Error("قيمة الخردة أقل من التكلفة");
     if (opening < 0 || opening > input.cost - salvage) throw new Error("الإهلاك السابق أكبر من القيمة القابلة للإهلاك");
-    if (!Number.isInteger(input.usefulLifeMonths) || input.usefulLifeMonths < 1 || input.usefulLifeMonths > 600) throw new Error("العمر الإنتاجي بالأشهر من 1 إلى 600");
+    if (!Number.isInteger(input.usefulLifeMonths) || input.usefulLifeMonths < 1 || input.usefulLifeMonths > 600) throw new Error("اكتب العمر الإنتاجي بالسنوات أو نسبة الإهلاك السنوية (العمر من شهر إلى 50 سنة)");
     const [asset] = await tx.select().from(s.accounts).where(eq(s.accounts.id, input.assetAccountId));
     if (!asset || !asset.isPostable || !asset.code.startsWith("12") || asset.code.startsWith("1202")) throw new Error("اختر حساب أصل تفصيلياً من الأصول غير المتداولة");
     const suggested = await suggestAccounts(tx, asset.id);
@@ -125,30 +125,87 @@ export async function createAsset(db: Db | Tx, input: AssetInput) {
 
 const monthly = (a: typeof s.fixedAssets.$inferSelect) => round2((num(a.cost) - num(a.salvageValue)) / a.usefulLifeMonths);
 
-/** يُهلك كل الأشهر المستحقة حتى نهاية الشهر المحدد. يعيد قيود الأشهر التي أُنشئت. */
+/** العمر بالأشهر من العمر بالسنوات أو من نسبة الإهلاك السنوية (يكتب المستخدم أيهما): 20% = 5 سنوات = 60 شهراً. */
+export function lifeMonthsFrom(input: { years?: number; ratePct?: number }) {
+  const years = input.years && input.years > 0 ? input.years : input.ratePct && input.ratePct > 0 ? 100 / input.ratePct : 0;
+  return Math.round(years * 12);
+}
+
+type AssetRow = typeof s.fixedAssets.$inferSelect;
+type DueMonth = { periodEnd: string; due: { a: AssetRow; amount: number }[]; existing: (typeof s.assetDepreciation.$inferSelect)[] };
+
+/** الأشهر المستحقة حتى نهاية الشهر المحدد (ومنها المتأخرة)، ولكل شهر الأصول ومبالغها. لا يكتب شيئاً. */
+async function dueMonths(tx: Db | Tx, target: string) {
+  const assets = await tx.select().from(s.fixedAssets).where(and(lte(s.fixedAssets.depreciationStart, target))).orderBy(asc(s.fixedAssets.id));
+  if (!assets.length) return { assets, done: [] as (typeof s.assetDepreciation.$inferSelect)[], months: [] as DueMonth[] };
+  const done = await tx.select().from(s.assetDepreciation).where(inArray(s.assetDepreciation.assetId, assets.map((a) => a.id)));
+  const posted = new Map<number, number>();
+  for (const d of done) posted.set(d.assetId, round2((posted.get(d.assetId) ?? 0) + num(d.amount)));
+  const has = new Set(done.map((d) => `${d.assetId}|${d.periodEnd}`));
+  const start = assets.reduce((m, a) => (monthEnd(a.depreciationStart) < m ? monthEnd(a.depreciationStart) : m), target);
+  const months: DueMonth[] = [];
+  for (let end = start; end <= target; end = nextMonthEnd(end)) {
+    const due = assets
+      .filter((a) => monthEnd(a.depreciationStart) <= end && !has.has(`${a.id}|${end}`))
+      .filter((a) => !(a.status === "disposed" && a.disposalDate && a.disposalDate < monthStart(end)))
+      .map((a) => {
+        const left = round2(num(a.cost) - num(a.salvageValue) - num(a.openingDepreciation) - (posted.get(a.id) ?? 0));
+        return { a, amount: round2(Math.min(monthly(a), left)) };
+      })
+      .filter((x) => x.amount > 0);
+    if (!due.length) continue;
+    for (const { a, amount } of due) posted.set(a.id, round2((posted.get(a.id) ?? 0) + amount));
+    months.push({ periodEnd: end, due, existing: done.filter((d) => d.periodEnd === end) });
+  }
+  return { assets, done, months };
+}
+
+/**
+ * معاينة الإهلاك قبل ترحيله (ملف المختبر 2026-12-08، البند 5): كل شهر مستحق حتى الشهر المحدد ومعه المتأخر،
+ * وسطور القيد مجمّعة بالحساب ومركز التكلفة. المجموع مدين = دائن.
+ */
+export async function depreciationPreview(db: Db | Tx, upTo: string) {
+  const target = monthEnd(upTo);
+  const { months } = await dueMonths(db, target);
+  const ids = [...new Set(months.flatMap((m) => m.due.flatMap(({ a }) => [a.expenseAccountId, a.accumulatedAccountId])))];
+  const accs = ids.length ? await db.select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr }).from(s.accounts).where(inArray(s.accounts.id, ids)) : [];
+  const byId = new Map(accs.map((a) => [a.id, a]));
+  const lines = new Map<string, { code: string; nameAr: string; debit: number; credit: number }>();
+  const add = (accountId: number, debit: number, credit: number) => {
+    const acc = byId.get(accountId);
+    const key = String(accountId);
+    const cur = lines.get(key) ?? { code: acc?.code ?? "", nameAr: acc?.nameAr ?? "", debit: 0, credit: 0 };
+    cur.debit = round2(cur.debit + debit);
+    cur.credit = round2(cur.credit + credit);
+    lines.set(key, cur);
+  };
+  for (const m of months) for (const { a, amount } of m.due) {
+    add(a.expenseAccountId, amount, 0);
+    add(a.accumulatedAccountId, 0, amount);
+  }
+  const perAsset = new Map<number, { id: number; number: string; nameAr: string; cost: number; lifeMonths: number; monthly: number; months: number; amount: number }>();
+  for (const m of months) for (const { a, amount } of m.due) {
+    const cur = perAsset.get(a.id) ?? { id: a.id, number: a.number, nameAr: a.nameAr, cost: num(a.cost), lifeMonths: a.usefulLifeMonths, monthly: monthly(a), months: 0, amount: 0 };
+    cur.months += 1;
+    cur.amount = round2(cur.amount + amount);
+    perAsset.set(a.id, cur);
+  }
+  return {
+    assets: [...perAsset.values()],
+    months: months.map((m) => ({ periodEnd: m.periodEnd, assets: m.due.length, total: round2(m.due.reduce((t, x) => t + x.amount, 0)) })),
+    lines: [...lines.values()].sort((x, y) => x.code.localeCompare(y.code)),
+    total: round2(months.reduce((t, m) => t + m.due.reduce((u, x) => u + x.amount, 0), 0)),
+  };
+}
+
+/** يُهلك كل الأشهر المستحقة حتى نهاية الشهر المحدد. يعيد قيود الأشهر التي أُنشئت. قيد واحد لكل شهر. */
 export async function runDepreciation(db: Db, upTo: string, userId?: number) {
   const target = monthEnd(upTo);
   return db.transaction(async (tx) => {
-    const assets = await tx.select().from(s.fixedAssets).where(and(lte(s.fixedAssets.depreciationStart, target))).orderBy(asc(s.fixedAssets.id));
-    if (!assets.length) return [];
-    const done = await tx.select().from(s.assetDepreciation).where(inArray(s.assetDepreciation.assetId, assets.map((a) => a.id)));
-    const posted = new Map<number, number>();
-    for (const d of done) posted.set(d.assetId, round2((posted.get(d.assetId) ?? 0) + num(d.amount)));
-    const has = new Set(done.map((d) => `${d.assetId}|${d.periodEnd}`));
-    const start = assets.reduce((m, a) => (monthEnd(a.depreciationStart) < m ? monthEnd(a.depreciationStart) : m), target);
+    const { assets, months } = await dueMonths(tx, target);
     const created: { periodEnd: string; number: string; amount: number }[] = [];
-    for (let end = start; end <= target; end = nextMonthEnd(end)) {
-      const due = assets
-        .filter((a) => monthEnd(a.depreciationStart) <= end && !has.has(`${a.id}|${end}`))
-        .filter((a) => !(a.status === "disposed" && a.disposalDate && a.disposalDate < monthStart(end)))
-        .map((a) => {
-          const left = round2(num(a.cost) - num(a.salvageValue) - num(a.openingDepreciation) - (posted.get(a.id) ?? 0));
-          return { a, amount: round2(Math.min(monthly(a), left)) };
-        })
-        .filter((x) => x.amount > 0);
-      if (!due.length) continue;
-      // إن وُجد قيد لهذا الشهر (لأصول أخرى) يُلغى ويُعاد بناؤه شاملاً الجميع
-      const existing = done.filter((d) => d.periodEnd === end);
+    for (const { periodEnd: end, due, existing } of months) {
+      // إن وُجد قيد لهذا الشهر (لأصول أخرى) يُلغى ويُعاد بناؤه شاملاً الجميع، فيبقى قيد واحد للشهر
       const all = [...existing.map((d) => ({ a: assets.find((x) => x.id === d.assetId)!, amount: num(d.amount) })), ...due];
       for (const id of new Set(existing.map((d) => d.entryId))) {
         await tx.delete(s.assetDepreciation).where(eq(s.assetDepreciation.entryId, id));
@@ -161,10 +218,6 @@ export async function runDepreciation(db: Db, upTo: string, userId?: number) {
       // المصدر «إهلاك شهري» برقم الشهر (202612) فلا يظهر القيد «يدوياً»، ويُلغى من شاشة الأصول لا من القيود
       const entry = await createJournalEntryTx(tx, { entryDate: end, description: `إهلاك الأصول الثابتة لشهر ${end.slice(0, 7)}`, source: { type: "depreciation", id: Number(end.slice(0, 4) + end.slice(5, 7)) }, post: true, userId, lines });
       await tx.insert(s.assetDepreciation).values(all.map(({ a, amount }) => ({ assetId: a.id, periodEnd: end, amount: String(amount), entryId: entry.id })));
-      for (const { a, amount } of due) {
-        posted.set(a.id, round2((posted.get(a.id) ?? 0) + amount));
-        has.add(`${a.id}|${end}`);
-      }
       created.push({ periodEnd: end, number: entry.number, amount: round2(all.reduce((t, x) => t + x.amount, 0)) });
     }
     return created;

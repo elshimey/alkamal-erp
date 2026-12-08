@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthInput } from "@/components/date-input";
 import { db } from "@/db";
 import { listCriteria, listLeaveTypes } from "@/lib/hr";
 import { employeeOptions } from "@/lib/lookups";
@@ -182,7 +183,7 @@ export async function EvaluationPanel({ closeHref, month }: { closeHref: string;
       <Employees options={employees} />
       <PanelSection title="الشهر والدرجات" hint="كل معيار من 0 إلى 10 بوزنه">
         <PanelField label="الشهر" required>
-          <Input name="month" type="month" required defaultValue={month} className="w-full" />
+          <MonthInput name="month" required defaultValue={month} className="w-full" />
         </PanelField>
         {criteria.map((c) => (
           <PanelField key={c.id} label={c.nameAr} hint={`الوزن ${c.weight}`}>

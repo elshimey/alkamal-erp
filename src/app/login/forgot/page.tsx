@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SUPPORT_NUMBERS, supportLabel, waLink } from "@/data/support";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Field, Input } from "@/components/ui";
 import { Logo } from "@/components/logo";
@@ -7,7 +8,6 @@ import { mailConfigured } from "@/lib/mailer";
 import { requestAccess, requestResetLink } from "../actions";
 import { lastCompanyCode } from "../company-code";
 
-const SUPPORT_PHONE = "966535443598";
 
 /** نسيت كلمة المرور أو اسم الدخول: طلب لمدير النظام في الشركة، أو تواصل مباشر مع الدعم. */
 export default async function ForgotPage() {
@@ -19,7 +19,7 @@ export default async function ForgotPage() {
       <Input name="company" required dir="ltr" defaultValue={code} className="py-2.5" />
     </Field>
   );
-  const wa = `https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent(`السلام عليكم، نسيت بيانات الدخول إلى ${brand.name}. اسمي: `)}`;
+  const waText = `السلام عليكم، نسيت بيانات الدخول إلى ${brand.name}. اسمي: `;
   return (
     <main className="flex min-h-screen items-center justify-center bg-concrete p-6">
       <div className="animate-page-in w-full max-w-md">
@@ -62,9 +62,13 @@ export default async function ForgotPage() {
             أو
             <span className="h-px flex-1 bg-gray-200" />
           </div>
-          <a href={wa} target="_blank" rel="noopener noreferrer" className="flex w-full items-center justify-center gap-2 rounded-lg border border-green-600/30 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-100">
-            تواصل مع الدعم عبر واتساب
-          </a>
+          <div className="flex flex-col gap-2">
+            {SUPPORT_NUMBERS.map((n) => (
+              <a key={n} href={waLink(n, waText)} target="_blank" rel="noopener noreferrer" className="flex w-full items-center justify-center gap-2 rounded-lg border border-green-600/30 bg-green-50 px-4 py-2.5 text-sm font-semibold text-green-800 hover:bg-green-100">
+                تواصل مع الدعم عبر واتساب <span className="ltr-nums font-normal">{supportLabel(n)}</span>
+              </a>
+            ))}
+          </div>
         </div>
         <Link href="/login" className="mt-5 block text-center text-sm text-brand-700 hover:underline">
           ← العودة لتسجيل الدخول

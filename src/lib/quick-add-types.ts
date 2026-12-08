@@ -54,6 +54,8 @@ export interface QuickField {
   required?: boolean;
   /** زر + بجانب القائمة لإضافة عنصر من نوع آخر (مثل مدينة داخل نافذة المسار) */
   create?: QuickKind;
+  /** نطاق «+ إضافة حساب» (الآباء المقترحون) حين create = account */
+  scope?: string;
   default?: string;
   ltr?: boolean;
   hint?: string;

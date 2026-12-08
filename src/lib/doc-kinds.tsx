@@ -6,6 +6,8 @@ import { getCompany, getInvoiceTemplate } from "@/lib/company";
 import { salesInvoiceDoc } from "@/lib/invoices";
 import { purchaseInvoiceDoc } from "@/lib/purchases";
 import { receiptDoc } from "@/lib/receipts";
+import { claimDoc } from "@/lib/claims";
+import { ClaimDocument } from "@/components/claim-document";
 import { noteDoc } from "@/lib/notes";
 import { entryDoc } from "@/lib/journal";
 import { violationDoc } from "@/lib/violations";
@@ -80,6 +82,14 @@ export const DOC_KINDS: Record<string, DocKind> = {
     render: async (id, c, t) => {
       const d = await receiptDoc(db, id);
       return d && { name: d.r.number, node: <ReceiptVoucher company={c} doc={d} template={t} /> };
+    },
+  },
+  claims: {
+    title: "المطالبات المالية",
+    entity: "sales_invoices",
+    render: async (id, c, t) => {
+      const d = await claimDoc(db, id);
+      return d && { name: d.number, node: <ClaimDocument company={c} number={d.number} date={d.claimDate} snap={d.snapshot} template={t} /> };
     },
   },
   notes: {

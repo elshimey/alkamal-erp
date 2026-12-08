@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthInput } from "@/components/date-input";
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
@@ -110,7 +111,7 @@ export default async function HrDashboard({ searchParams }: { searchParams: Prom
         <Card title={`تكلفة الموظف على الشركة – ${monthLabel(costMonth)}`} className="lg:col-span-2">
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <form className="flex items-center gap-2">
-              <input type="month" name="month" defaultValue={costMonth} className="h-9 rounded-lg border border-gray-200 px-2" />
+              <MonthInput name="month" defaultValue={costMonth} />
               <button className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 hover:bg-gray-50">عرض</button>
             </form>
             {cost.run && (

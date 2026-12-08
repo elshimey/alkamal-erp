@@ -90,6 +90,12 @@ h3 {
   unicode-bidi: isolate;
   font-variant-numeric: tabular-nums;
 }
+/* خانة جدول برقم أو رمز (اتجاهها ltr) تبقى محاذاة لليمين تحت عنوانها العربي، لا لليسار
+   (ملاحظة المختبر 2026-12-08: الرمز والتاريخ والعداد كانت تحت يسار العمود وعنوانه يمينه) */
+td.ltr-nums:not(.text-center),
+th.ltr-nums:not(.text-center) {
+  text-align: right;
+}
 
 /* خط الطريق المتقطع */
 .road-line {

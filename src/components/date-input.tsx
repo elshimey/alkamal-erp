@@ -228,11 +228,11 @@ export function DatePickButton({ value, onPick, className, autoOpen = false, ope
   );
 }
 
-function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anchor: RefObject<HTMLSpanElement | null>; value: string; min?: string; max?: string; onPick: (iso: string) => void; onClose: () => void }) {
-  const start = value || todayIso();
+function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose, monthOnly = false }: { anchor: RefObject<HTMLSpanElement | null>; value: string; min?: string; max?: string; onPick: (iso: string) => void; onClose: () => void; monthOnly?: boolean }) {
+  const start = (monthOnly && /^\d{4}-\d{2}$/.test(value) ? `${value}-01` : value) || todayIso();
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
   // days: أيام الشهر، months: اختيار الشهر، years: اختيار السنة (بالنقر على اسم الشهر أو السنة)
-  const [mode, setMode] = useState<"days" | "months" | "years">("days");
+  const [mode, setMode] = useState<"days" | "months" | "years">(monthOnly ? "months" : "days");
   const [yearPage, setYearPage] = useState(Number(start.slice(0, 4)) - 5);
   const [pos, setPos] = useState<{ top: number; left: number; host: HTMLElement; fixed: boolean } | null>(null);
   const ref = useRef<HTMLDivElement>(null);
@@ -346,15 +346,15 @@ function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anc
           ›
         </button>
         <div className="flex items-center gap-1 font-display font-semibold text-brand-900">
-          <button type="button" onClick={() => setMode((m) => (m === "months" ? "days" : "months"))} aria-label="اختر الشهر" aria-expanded={mode === "months"} className={headBtn(mode === "months")}>
+          {!monthOnly && <button type="button" onClick={() => setMode((m) => (m === "months" ? "days" : "months"))} aria-label="اختر الشهر" aria-expanded={mode === "months"} className={headBtn(mode === "months")}>
             {MONTHS[view.m]}
             {caret(mode === "months")}
-          </button>
+          </button>}
           <button
             type="button"
             onClick={() => {
               setYearPage(view.y - 5);
-              setMode((m) => (m === "years" ? "days" : "years"));
+              setMode((m) => (m === "years" ? (monthOnly ? "months" : "days") : "years"));
             }}
             aria-label="اختر السنة"
             aria-expanded={mode === "years"}
@@ -375,12 +375,13 @@ function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anc
               key={n}
               type="button"
               role="option"
-              aria-selected={i === view.m}
+              aria-selected={monthOnly ? `${view.y}-${String(i + 1).padStart(2, "0")}` === value : i === view.m}
               onClick={() => {
+                if (monthOnly) return onPick(`${view.y}-${String(i + 1).padStart(2, "0")}`);
                 setView((v) => ({ ...v, m: i }));
                 setMode("days");
               }}
-              className={pickBtn(i === view.m, i === curM && view.y === curY)}
+              className={pickBtn(monthOnly ? `${view.y}-${String(i + 1).padStart(2, "0")}` === value : i === view.m, i === curM && view.y === curY)}
             >
               {n}
             </button>
@@ -435,15 +436,56 @@ function Calendar({ anchor: anchorRef, value, min, max, onPick, onClose }: { anc
       </div>
       )}
       <div className="mt-2 flex items-center justify-between border-t border-gray-100 pt-2 text-xs">
-        <button type="button" disabled={!allowed(today)} onClick={() => onPick(today)} className="rounded-lg px-2 py-1 font-semibold text-brand-800 transition hover:bg-brand-50 disabled:opacity-40">
-          اليوم
+        <button type="button" disabled={!monthOnly && !allowed(today)} onClick={() => onPick(monthOnly ? today.slice(0, 7) : today)} className="rounded-lg px-2 py-1 font-semibold text-brand-800 transition hover:bg-brand-50 disabled:opacity-40">
+          {monthOnly ? "هذا الشهر" : "اليوم"}
         </button>
-        <span className="ltr-nums text-gray-400">{value ? isoToDmy(value) : "يوم/شهر/سنة"}</span>
+        <span className="ltr-nums text-gray-400">{monthOnly ? (value ? monthLabelAr(value) : "شهر/سنة") : value ? isoToDmy(value) : "يوم/شهر/سنة"}</span>
         <button type="button" onClick={() => onPick("")} className="rounded-lg px-2 py-1 text-gray-500 transition hover:bg-gray-100">
           مسح
         </button>
       </div>
     </div>,
     pos.host,
+  );
+}
+
+/** «ديسمبر 2026» من «2026-12». */
+export function monthLabelAr(ym: string) {
+  return /^\d{4}-\d{2}$/.test(ym) ? `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : "";
+}
+
+/**
+ * خانة الشهر بالعربي بدل `<input type="month">` الذي يظهر بالإنجليزية («December 2026») حسب لغة المتصفح
+ * (ملاحظة المختبر 2026-12-08). نفس تقويم التاريخ مفتوحاً على الشهور، والقيمة المرسلة «YYYY-MM» كما كانت.
+ */
+export function MonthInput({ name, defaultValue = "", required, className, id, "aria-label": ariaLabel }: { name: string; defaultValue?: string; required?: boolean; className?: string; id?: string; "aria-label"?: string }) {
+  const [value, setValue] = useState(defaultValue);
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const hidden = useRef<HTMLInputElement>(null);
+  const pick = (v: string) => {
+    setOpen(false);
+    if (!v && required) return;
+    setValue(v);
+    // النموذج (مؤشر «تعديلات لم تُحفظ» و✓ الخانة) يسمع تغيّر الخانة كأي خانة أخرى
+    requestAnimationFrame(() => hidden.current?.dispatchEvent(new Event("input", { bubbles: true })));
+  };
+  return (
+    <span ref={box} className={`relative inline-flex ${className ?? ""}`}>
+      <input ref={hidden} type="hidden" name={name} value={value} />
+      <button
+        type="button"
+        id={id}
+        aria-label={ariaLabel ?? "الشهر"}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        className="flex h-10 w-full min-w-36 items-center justify-between gap-2 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 transition hover:border-brand-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 focus:outline-none"
+      >
+        <span className={value ? "" : "text-gray-400"}>{value ? monthLabelAr(value) : "اختر الشهر"}</span>
+        <Icon name="calendar" className="size-4 text-gray-400" />
+      </button>
+      {open && <Calendar anchor={box} value={value} monthOnly onPick={pick} onClose={() => setOpen(false)} />}
+    </span>
   );
 }

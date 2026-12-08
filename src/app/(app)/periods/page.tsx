@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MonthInput } from "@/components/date-input";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
@@ -11,6 +12,7 @@ import { accrualMonth, accrualPreview, listAccruals } from "@/lib/accruals";
 import { errorMessage } from "@/lib/errors";
 import { addYear, closeYearAction, postAccrualAction, reopenYearAction, togglePeriod, undoAccrualAction } from "./actions";
 import { fmt } from "@/lib/format";
+import { depreciationPreview } from "@/lib/assets";
 
 const previousMonth = (today: string) => {
   const [y, m] = today.split("-").map(Number);
@@ -44,6 +46,9 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
   const canYear = can(user.perms, "fiscal_periods", "approve");
   const canCreate = can(user.perms, "fiscal_periods", "create");
   const nextYear = (years[0]?.year ?? Number(todayRiyadh().slice(0, 4)) - 1) + 1;
+  // تذكير الإهلاك قبل قفل الشهر: من أول يوم في الشهر التالي (ملف المختبر 2026-12-08، البند 5)
+  const lastMonth = previousMonth(today);
+  const dep = can(user.perms, "fixed_assets", "approve") ? await depreciationPreview(db, lastMonth) : null;
   const previews = new Map(await Promise.all(years.filter((y) => !y.closing).map(async (y) => [y.year, await yearClosePreview(db, y.year)] as const)));
 
   return (
@@ -56,6 +61,18 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
         )}
       </PageHeader>
 
+      {dep && dep.months.length > 0 && (
+        <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <span>
+            إهلاك {dep.months.map((m) => `${MONTHS_AR[Number(m.periodEnd.slice(5, 7)) - 1]} ${m.periodEnd.slice(0, 4)}`).join("، ")} لم يُرحَّل بعد (
+            <span className="ltr-nums">{fmt(dep.total)}</span> ريال). رحّله قبل قفل الشهر.
+          </span>
+          <Link href={`/fixed-assets?month=${lastMonth}`} className="font-medium text-brand-700 underline">
+            إهلاك الأصول
+          </Link>
+        </div>
+      )}
+
       <Card title="الإيراد المستحق غير المفوتر (1112)" className="mb-6">
         <p className="mb-4 text-sm text-gray-500">
           الرحلات المعتمدة حتى آخر الشهر التي لم تصدر فاتورتها بعد تُعترف كإيراد في شهرها: مدين 1112 لكل عميل ودائن الإيراد لكل مركبة، ويُعكس القيد تلقائياً أول الشهر التالي فلا يتكرر الإيراد عند الفوترة.
@@ -64,7 +81,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
           <form className="flex items-end gap-2">
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-gray-600">الشهر</span>
-              <input key={month} type="month" name="accrual" defaultValue={month} className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm" />
+              <MonthInput key={month} name="accrual" defaultValue={month} />
             </label>
             <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
               عرض

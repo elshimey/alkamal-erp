@@ -87,3 +87,40 @@ test("نافذة الشحنة: مصروف ديزل على الشركة بضري�
   const [e] = await sql`select e.bill_to, e.amount::float, e.vat_amount::float, a.code from waybill_expenses e join charge_types c on c.id = e.charge_type_id join accounts a on a.id = c.cost_account_id where e.waybill_id = ${openId(page)}`;
   expect(e).toMatchObject({ bill_to: "company", amount: 1000, vat_amount: 150, code: "5101" });
 });
+
+// ملف المختبر 2026-12-08 (البند 10): «يُقيد على الشركة في حساب» مجمّع بالبحث دون حسابات النظام، و«+ إضافة» يفتح حساباً
+// جديداً تحت التكاليف ويختاره فوراً في نافذة البند، ثم يُستخدم البند في مصروف الشحنة.
+test("بند مصروف جديد: حساب تكلفة جديد من النافذة نفسها دون حسابات النظام", async ({ page }) => {
+  await officeLogin(page);
+  await page.goto("/waybills?new=1");
+  const form = page.getByRole("dialog").first();
+  await form.getByRole("navigation", { name: "فهرس الأقسام" }).getByRole("button", { name: /المصاريف/ }).click();
+  await form.getByRole("button", { name: "+ إضافة مصروف" }).click();
+  const type = form.getByPlaceholder("النوع: ديزل، تخليص، رسوم ميناء، مبيت…");
+  await type.click();
+  await type.fill("رسوم ميناء التجربة");
+  await page.getByRole("option", { name: /\+ إضافة «رسوم ميناء التجربة»/ }).click();
+  const quick = page.getByRole("dialog", { name: "بند مصروف جديد" });
+  await expect(quick).toBeVisible();
+
+  const acc = quick.getByRole("combobox", { name: /يُقيد على الشركة في حساب/ });
+  await acc.click();
+  const list = page.getByRole("listbox");
+  await expect(list.getByRole("option").filter({ hasText: "5101" })).toBeVisible();
+  // حسابات النظام لا تظهر
+  for (const code of ["5102", "5103", "5110", "5111", "5113"]) await expect(list.getByRole("option").filter({ hasText: code })).toHaveCount(0);
+  // الحساب الجديد يُضاف تحت «تكاليف التشغيل المباشرة»
+  await acc.fill("رسوم ميناء جديدة");
+  await page.getByRole("option", { name: /\+ إضافة «رسوم ميناء جديدة»/ }).click();
+  const addAcc = page.getByRole("dialog", { name: "حساب جديد في شجرة الحسابات" });
+  await addAcc.getByRole("radio", { name: /تكاليف التشغيل المباشرة/ }).click();
+  await addAcc.getByRole("button", { name: "إضافة واختيار" }).click();
+  await expect(addAcc).toBeHidden();
+  await expect(acc).toHaveValue(/رسوم ميناء جديدة/);
+  await quick.getByRole("button", { name: "إضافة واختيار" }).click();
+  await expect(quick).toBeHidden();
+
+  const [row] = await sql`select a.code, a.name_ar from charge_types c join accounts a on a.id = c.cost_account_id where c.name_ar = 'رسوم ميناء التجربة'`;
+  expect(row.name_ar).toBe("رسوم ميناء جديدة");
+  expect(row.code).toMatch(/^51\d\d$/);
+});

@@ -31,6 +31,7 @@ export const NAV: { title: string; icon: IconName; items: NavItem[] }[] = [
       { href: "/quotations", label: "عروض الأسعار", icon: "contract", entity: "sales_invoices", sec: "المستندات" },
       { href: "/waybills", label: "الشحنات", icon: "waybill", entity: "waybills", sec: "المستندات" },
       { href: "/invoices", label: "الفواتير", icon: "invoice", entity: "sales_invoices", sec: "المستندات" },
+      { href: "/claims", label: "المطالبة المالية", icon: "invoice", entity: "sales_invoices", sec: "المستندات" },
       { href: "/receipts", label: "سندات العملاء", icon: "cash", entity: "receipts", sec: "المستندات" },
       { href: "/notes/sales", label: "إشعارات العملاء", icon: "document", entity: "sales_invoices", sec: "المستندات" },
       { href: "/customers", label: "العملاء", icon: "people", entity: "parties", sec: "البيانات" },
