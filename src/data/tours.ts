@@ -49,6 +49,8 @@ export const TOUR_GROUPS: TourGroup[] = ["البداية", "الأسطول", "ا
 
 export interface Tour {
   id: string;
+  /** آخر مراجعة لنصوص الجولة وبنودها على الشاشة الحالية (سنة-شهر-يوم). أي تعديل في شاشتها يُراجع جولتها ويحدّث التاريخ */
+  reviewed: string;
   group: TourGroup;
   title: string;
   icon: IconName;
@@ -178,6 +180,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ البداية ═══════════════
   {
     id: "company",
+    reviewed: "2026-12-08",
     group: "البداية",
     title: "بيانات الشركة والشعار",
     icon: "building",
@@ -200,6 +203,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "user",
+    reviewed: "2026-12-08",
     group: "البداية",
     title: "إضافة مستخدم ودوره",
     icon: "user",
@@ -219,6 +223,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "setup",
+    reviewed: "2026-12-08",
     group: "البداية",
     title: "معالج إعداد الشركة",
     icon: "sparkle",
@@ -239,6 +244,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ الأسطول ═══════════════
   {
     id: "vehicle",
+    reviewed: "2026-12-08",
     group: "الأسطول",
     title: "إضافة مركبة",
     icon: "truck",
@@ -246,7 +252,7 @@ export const TOURS: Tour[] = [
     screens: ["/vehicles"],
     steps: [
       vehicles.click(L("+ إضافة مركبة"), "إضافة مركبة", "اضغط «+ إضافة مركبة». السهم بجانبه للإضافة الجماعية أو الاستيراد من Excel."),
-      vehicleNew.fill("الأحرف", "اللوحة: الأحرف", "اكتب الأحرف الثلاثة كما في اللوحة، مثل «ا ب ج».", { group: "البيانات الأساسية" }),
+      vehicleNew.fill("الأحرف", "اللوحة: الأحرف", "اكتب الأحرف الثلاثة كما في اللوحة، مثل «ا ب ج». أقسام النافذة مرقمة في الفهرس بجانبها (وفي شريط أعلاها على الجوال)، والضغط على رقم القسم ينقلك إليه. × أعلى النافذة أو Esc يغلقها.", { group: "البيانات الأساسية" }),
       vehicleNew.fill("الأرقام", "اللوحة: الأرقام", "اكتب أرقام اللوحة. البرنامج يرفض اللوحة المكررة.", { group: "البيانات الأساسية" }),
       vehicleNew.fill("نوع الأصل", "نوع الأصل", "رأس (شاحنة) أو مقطورة. المقطورة تُختار لاحقاً في الشحنة.", { group: "البيانات الأساسية" }),
       vehicleNew.fill("رقم الشاسيه", "رقم الشاسيه", "اختياري.", { optional: true, group: "البيانات الأساسية" }),
@@ -266,6 +272,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "driver",
+    reviewed: "2026-12-08",
     group: "الأسطول",
     title: "إضافة سائق وتطبيقه",
     icon: "driver",
@@ -291,6 +298,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "assignment",
+    reviewed: "2026-12-08",
     group: "الأسطول",
     title: "الإسناد والتسليم ومحضره",
     icon: "handover",
@@ -316,6 +324,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "document",
+    reviewed: "2026-12-08",
     group: "الأسطول",
     title: "وثيقة وتجديدها",
     icon: "document",
@@ -336,6 +345,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "violation",
+    reviewed: "2026-12-08",
     group: "الأسطول",
     title: "مخالفة مرورية وسدادها",
     icon: "ticket",
@@ -362,6 +372,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ الصيانة ═══════════════
   {
     id: "breakdown",
+    reviewed: "2026-12-08",
     group: "الصيانة",
     title: "طلب عطل ثم أمر صيانة",
     icon: "wrench",
@@ -389,6 +400,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "driver-maintenance",
+    reviewed: "2026-12-08",
     group: "الصيانة",
     title: "طلب صيانة من السائق واعتماده",
     icon: "wrench",
@@ -407,6 +419,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "maintenance-plan",
+    reviewed: "2026-12-08",
     group: "الصيانة",
     title: "الصيانة الدورية",
     icon: "calendar",
@@ -429,6 +442,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ المبيعات ═══════════════
   {
     id: "customer-contract",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "عميل ومسار وعقد بالأسعار",
     icon: "contract",
@@ -461,6 +475,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "quotation",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "عرض سعر",
     icon: "invoice",
@@ -479,14 +494,15 @@ export const TOURS: Tour[] = [
   },
   {
     id: "shipment",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "شحنة كاملة: من الإنشاء إلى الاعتماد",
     icon: "waybill",
     summary: "شحنة بالعميل والمسار والمركبة، ومكونات السعر ومصاريف العميل، ثم إرسالها للسائق، ثم اعتمادها بعد التسليم.",
     screens: ["/waybills", "/waybills/[id]"],
     steps: [
-      wb.click(L("+ إنشاء"), "شحنة جديدة", "اضغط «+ إنشاء». النافذة تملأ الشاشة والمعاينة بجانبها. السهم بجانبه للإضافة الجماعية (شيت) أو الاستيراد من Excel."),
-      wbNew.fill("التاريخ", "التاريخ", "اكتب الأرقام فقط (18112026)، أو 18/11 للسنة الحالية، أو اختر من التقويم.", { group: "بيانات الشحنة" }),
+      wb.click(L("+ إنشاء"), "شحنة جديدة", "اضغط «+ إنشاء». النافذة تملأ الشاشة والمعاينة بجانبها. لعدة شحنات دفعة واحدة: زر النقاط «⋮» بجانب «الجدول / الورقة» ثم «إدخال عدة شحنات» أو «الاستيراد من Excel»."),
+      wbNew.fill("التاريخ", "التاريخ", "اكتب الأرقام فقط (18112026)، أو 18/11 للسنة الحالية، أو اختر من التقويم. أقسام النافذة مرقمة في الفهرس بجانبها (وفي شريط أعلاها على الجوال): الضغط على رقم القسم ينقلك إليه، ويصير ✓ حين تكتمل خاناته. × أعلى النافذة أو Esc يغلقها.", { group: "بيانات الشحنة" }),
       wbNew.fill("العميل", "العميل", "اكتب جزءاً من الاسم واختر. «+ إضافة» لعميل جديد.", { group: "بيانات الشحنة" }),
       wbNew.fill("المسار", "المسار", "يحدد الضريبة (الدولي صفر) وعمولة السائق والسعر من العقد.", { group: "بيانات الشحنة" }),
       wbNew.fill("المرسل", "المرسل", "اسم المرسل، أو اختر من المسجلين.", { group: "بيانات الشحنة" }),
@@ -534,6 +550,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "driver-trip",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "رحلة بدأها السائق",
     icon: "send",
@@ -553,6 +570,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "invoice",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "فاتورة من الشحنات",
     icon: "invoice",
@@ -581,13 +599,14 @@ export const TOURS: Tour[] = [
   },
   {
     id: "direct-invoice",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "فاتورة مباشرة",
     icon: "invoice",
     summary: "فاتورة دون شحنة مسبقة: نقل بنفس أقسام الشحنة (المسار والتنفيذ والسعر والإرسال للسائق)، أو خدمة أو إيجار أو بيع ببنودها.",
     screens: ["/invoices"],
     steps: [
-      inv.click(L("+ إنشاء فاتورة"), "فاتورة جديدة", "اضغط «+ إنشاء فاتورة». لعدة فواتير دفعة واحدة: «إدخال عدة فواتير» (لها جولة خاصة)."),
+      inv.click(L("+ إنشاء فاتورة"), "فاتورة جديدة", "اضغط «+ إنشاء فاتورة». لعدة فواتير دفعة واحدة: زر «إضافة» بجانبه ثم «إدخال عدة فواتير» (لها جولة خاصة) أو «الاستيراد من Excel»."),
       invNew.fill("العميل", "العميل", "", { group: "البيانات" }),
       invNew.fill("المسار", "المسار", "لفاتورة نقل: اختر المسار فتظهر أقسام الشحنة نفسها، ويحدد الضريبة وسعر العقد. اتركه فارغاً لفاتورة بنود حرة (خدمة، إيجار، بيع).", { optional: true, group: "البيانات" }),
       invNew.fill("تاريخ الفاتورة", "التاريخ", "", { group: "البيانات" }),
@@ -618,6 +637,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "bulk-invoices",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "إدخال عدة فواتير دفعة واحدة",
     icon: "grid",
@@ -633,6 +653,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "receipt",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "سند قبض",
     icon: "cash",
@@ -653,6 +674,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "claim",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "مطالبة مالية",
     icon: "invoice",
@@ -669,6 +691,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "credit-note",
+    reviewed: "2026-12-08",
     group: "المبيعات",
     title: "إشعار دائن أو مدين",
     icon: "invoice",
@@ -688,6 +711,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ المشتريات ═══════════════
   {
     id: "purchase",
+    reviewed: "2026-12-08",
     group: "المشتريات",
     title: "طلب شراء ثم أمر شراء ثم فاتورة مورد",
     icon: "invoice",
@@ -716,6 +740,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "expense",
+    reviewed: "2026-12-08",
     group: "المشتريات",
     title: "مصروف من الصندوق أو عهدة السائق",
     icon: "fuel",
@@ -739,6 +764,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "payment",
+    reviewed: "2026-12-08",
     group: "المشتريات",
     title: "سند صرف لمورد أو تعبئة عهدة",
     icon: "cash",
@@ -759,6 +785,7 @@ export const TOURS: Tour[] = [
 
   {
     id: "unpaid",
+    reviewed: "2026-12-08",
     group: "المشتريات",
     title: "مصروف «لم يُدفع بعد»: اعتماده ثم سداده",
     icon: "alert",
@@ -766,7 +793,7 @@ export const TOURS: Tour[] = [
     screens: ["/payments/review"],
     steps: [
       review.info(L("تحت المراجعة"), "تحت المراجعة", "تبويب داخل «سندات الصرف». يصل إليه كل ما سُجّل «لم يُدفع بعد» في الشحنة أو الفاتورة أو المصروفات."),
-      review.info(C('nav[aria-label="الأقسام"]'), "الأقسام", "مصاريف على العميل، والمصروفات والصيانة، وعهد لم تُصرف، وبجانب كل منها عدده."),
+      review.info(C('nav[aria-label="الأقسام"]'), "التبويبات", "تبويبات: مصاريف على العميل، والمصروفات والصيانة، وعهد لم تُصرف، وبجانب كل منها عدده."),
       review.info(B("اعتماد"), "الاعتماد", "«اعتماد» يقيد الالتزام على المستفيد (أو المصروفات المستحقة 2106 إن لم يُعرف). الفاتورة لا تصدر قبل اعتماد مصاريفها على العميل، وتصدر بعده ولو لم يُسدد.", {
         missing: "لا توجد مصاريف بانتظار الاعتماد الآن.",
         entry: [dr("1114 أو المصروف"), cr("ذمة المستفيد 210x أو 2106")],
@@ -787,6 +814,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "installments",
+    reviewed: "2026-12-08",
     group: "المشتريات",
     title: "جدول أقساط قرض أو دائن وسداده",
     icon: "calendar",
@@ -824,6 +852,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ المخزون ═══════════════
   {
     id: "product",
+    reviewed: "2026-12-08",
     group: "المخزون",
     title: "إضافة صنف",
     icon: "list",
@@ -845,6 +874,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "stock",
+    reviewed: "2026-12-08",
     group: "المخزون",
     title: "رصيد افتتاحي وتحويل وجرد",
     icon: "grid",
@@ -866,6 +896,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ الموارد البشرية ═══════════════
   {
     id: "employee",
+    reviewed: "2026-12-08",
     group: "الموارد البشرية",
     title: "إضافة موظف",
     icon: "people",
@@ -884,6 +915,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "advance",
+    reviewed: "2026-12-08",
     group: "الموارد البشرية",
     title: "سلفة موظف",
     icon: "cash",
@@ -900,6 +932,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "leave",
+    reviewed: "2026-12-08",
     group: "الموارد البشرية",
     title: "إجازة وحضور",
     icon: "calendar",
@@ -916,6 +949,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "discipline",
+    reviewed: "2026-12-08",
     group: "الموارد البشرية",
     title: "جزاء أو حافز",
     icon: "alert",
@@ -932,6 +966,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "payroll",
+    reviewed: "2026-12-08",
     group: "الموارد البشرية",
     title: "مسير الرواتب من الإعداد إلى الصرف",
     icon: "people",
@@ -955,6 +990,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ المحاسبة ═══════════════
   {
     id: "account",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "إضافة حساب في الشجرة",
     icon: "tree",
@@ -972,6 +1008,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "bank",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "بنك أو صندوق جديد",
     icon: "building",
@@ -989,6 +1026,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "transfer",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "تحويل بين الحسابات",
     icon: "exchange",
@@ -1006,6 +1044,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "journal",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "قيد يومية",
     icon: "ledger",
@@ -1023,6 +1062,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "fixed-asset",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "أصل ثابت وإهلاكه",
     icon: "building",
@@ -1048,6 +1088,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "cost-center",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "مركز تكلفة يدوي",
     icon: "grid",
@@ -1065,6 +1106,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "reconcile",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "تسوية بنكية",
     icon: "check",
@@ -1082,6 +1124,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "close",
+    reviewed: "2026-12-08",
     group: "المحاسبة",
     title: "الإقفال الشهري والسنوي",
     icon: "lock",
@@ -1107,6 +1150,7 @@ export const TOURS: Tour[] = [
   // ═══════════════ التقارير ═══════════════
   {
     id: "reports",
+    reviewed: "2026-12-08",
     group: "التقارير",
     title: "مركز التقارير والطباعة",
     icon: "chart",
@@ -1123,6 +1167,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: "fleet-profit",
+    reviewed: "2026-12-08",
     group: "التقارير",
     title: "ربحية المركبات والسائقين",
     icon: "truck",
