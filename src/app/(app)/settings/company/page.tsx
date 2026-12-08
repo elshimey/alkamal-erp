@@ -109,7 +109,7 @@ export default async function CompanyPage() {
               <Field label="البريد الإلكتروني">
                 <Input name="email" type="email" defaultValue={v(c.email)} dir="ltr" />
               </Field>
-              <div className="sm:col-span-2">
+              <div className="min-w-0 sm:col-span-2">
                 <Field label="الموقع الإلكتروني">
                   <Input name="website" defaultValue={v(c.website)} dir="ltr" placeholder="www.example.com" />
                 </Field>

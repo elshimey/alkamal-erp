@@ -177,7 +177,7 @@ export default async function Dashboard({
               {activeAlerts.length ? ` · ${activeAlerts.length} تنبيه تشغيل يحتاج متابعة (الجرس يعدّ معها الوثائق وأحداث السائقين غير المقروءة)` : ""}
             </p>
           </div>
-          <div className="flex flex-col items-start gap-3 sm:items-end">
+          <div className="flex min-w-0 max-w-full flex-col items-start gap-3 sm:items-end">
             <div className="flex items-center gap-2 rounded-full bg-black/20 px-4 py-2 text-xs text-white/85 backdrop-blur-sm">
               <Icon name="calendar" className="size-4 text-brand-300" />
               {hijri}
@@ -552,10 +552,11 @@ function Kpi({ i, label, value, prev, icon, href, formula, unit, note, invert = 
     </div>
   );
   return (
-    <div className="animate-rise stagger" style={delay(i)}>
+    // عمود مرن: البطاقة تأخذ ما بقي من الارتفاع ورابط «مصدر الرقم» تحتها، فلا تمتد البطاقة فوقه (كانت h-full فتغطيه على الجوال)
+    <div className="animate-rise stagger flex flex-col" style={delay(i)}>
       {formula ? (
         <>
-          <FormulaDrill formula={formula} className="block h-full rounded-2xl" card>
+          <FormulaDrill formula={formula} className="block flex-1 rounded-2xl" card>
             {body}
           </FormulaDrill>
           {/* المعادلة تُفتح بالنقر على البطاقة، والرابط تحتها يفتح «مصدر الرقم» بكل قيوده مباشرة (ملاحظة العميل التجريبي 26) */}
@@ -814,7 +815,8 @@ function dashHref(period: Period, tab: Tab, over: { p?: string } = {}) {
 
 function PeriodPicker({ period, tab }: { period: Period; tab: Tab }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+    // max-w-full: الأب عمود items-start فيأخذ عرض محتواه، فدونه يتجاوز شريط الفترات حافة الشاشة على الجوال بدل أن يُسحب
+    <div className="flex max-w-full flex-wrap items-center gap-2 sm:justify-end">
       <nav className="flex max-w-full overflow-x-auto rounded-full bg-black/20 p-1 text-xs backdrop-blur-sm">
         {(Object.keys(PERIODS) as (keyof typeof PERIODS)[]).map((k) => (
           <Link key={k} href={dashHref(period, tab, { p: k })} aria-current={k === period.key ? "page" : undefined} className={`rounded-full px-2.5 py-1.5 whitespace-nowrap transition sm:px-3.5 ${k === period.key ? "bg-white font-semibold text-brand-700" : "text-white/80 hover:text-white"}`}>
