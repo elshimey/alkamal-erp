@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SUPPORT_NUMBERS, SUPPORT_PHONE, supportLabel, waLink } from "@/data/support";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { isDriverOnly } from "@/lib/driver-app";
@@ -26,7 +27,6 @@ import { NotificationBell } from "@/components/notification-bell";
 import { WELCOME_COOKIE, welcomeMessage } from "@/lib/welcome";
 
 // الدعم الفني (واتساب واتصال)
-const SUPPORT_PHONE = "966535443598";
 const FOOTER: NavGroup[] = [
   { title: "الإعدادات", icon: "settings", items: [{ href: "/settings", label: "الإعدادات", icon: "settings" }] },
   {
@@ -34,8 +34,8 @@ const FOOTER: NavGroup[] = [
     icon: "help",
     items: [
       { href: "/help", label: "دليل استخدام النظام", icon: "book" },
-      { href: `https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent("مرحباً، أحتاج مساعدة في البرنامج")}`, label: "الدعم الفني (واتساب)", icon: "chat", external: true },
-      { href: `tel:+${SUPPORT_PHONE}`, label: "اتصال بالدعم", icon: "phone", external: true, hint: `+${SUPPORT_PHONE}` },
+      ...SUPPORT_NUMBERS.map((n) => ({ href: waLink(n, "مرحباً، أحتاج مساعدة في البرنامج"), label: "الدعم الفني (واتساب)", icon: "chat" as const, external: true, hint: supportLabel(n) })),
+      { href: `tel:+${SUPPORT_PHONE}`, label: "اتصال بالدعم", icon: "phone", external: true, hint: supportLabel(SUPPORT_PHONE) },
       { href: `https://wa.me/${SUPPORT_PHONE}?text=${encodeURIComponent("اقتراح ميزة جديدة للبرنامج: ")}`, label: "طلب ميزة جديدة", icon: "sparkle", external: true },
     ],
   },

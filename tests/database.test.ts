@@ -86,7 +86,7 @@ import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import * as rec from "@/lib/reconciliation";
 import { accrualPreview, postRevenueAccrual, undoRevenueAccrual } from "@/lib/accruals";
 import { averageCost, createProduct, updateProduct, createStockDoc, createWarehouse, listProducts, onHand, postStockDoc, productCard, revertStockDoc, saveCount, stockDoc } from "@/lib/inventory";
-import { createAsset, deleteAsset, disposeAsset, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
+import { createAsset, deleteAsset, depreciationPreview, disposeAsset, lifeMonthsFrom, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
 import { IMPORT_SPECS } from "@/data/import-specs";
 import * as hr from "@/lib/hr";
 import * as platform from "@/lib/platform";
@@ -2560,6 +2560,12 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     it("الأصول الثابتة: إهلاك شهري على مركز المركبة، وإعادة بناء الشهر لأصل متأخر، والاستبعاد بربح", async () => {
       const [vehicle] = await db.select().from(s.vehicles).where(eq(s.vehicles.costCenterId, vehicleCc));
       await expect(createAsset(db, { nameAr: "شاحنة", assetAccountId: acc["120101"], acquisitionDate: `${YEAR}-07-10`, cost: 120000, usefulLifeMonths: 60 })).rejects.toThrow("مركبة");
+      // العمر بالسنوات أو بالنسبة، والأصل بلا عمر يُرفض
+      expect(lifeMonthsFrom({ years: 5 })).toBe(60);
+      expect(lifeMonthsFrom({ ratePct: 20 })).toBe(60);
+      expect(lifeMonthsFrom({ ratePct: 12.5 })).toBe(96);
+      expect(lifeMonthsFrom({})).toBe(0);
+      await expect(createAsset(db, { nameAr: "بلا عمر", assetAccountId: acc["120105"], acquisitionDate: `${YEAR}-07-10`, cost: 100, usefulLifeMonths: 0 })).rejects.toThrow("العمر الإنتاجي");
       await expect(createAsset(db, { nameAr: "x", assetAccountId: acc["5110"], acquisitionDate: `${YEAR}-07-10`, cost: 1, usefulLifeMonths: 6 })).rejects.toThrow("حساب أصل");
       const truck = await createAsset(db, { nameAr: "شاحنة أكتروس", assetAccountId: acc["120101"], vehicleId: vehicle.id, acquisitionDate: `${YEAR}-07-10`, cost: 120000, usefulLifeMonths: 60, offsetAccountId: acc["3104"] });
       expect(truck.costCenterId).toBe(vehicleCc);
@@ -2573,7 +2579,18 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
 
       // أصل إداري أُضيف لاحقاً بتاريخ أغسطس: يُعاد بناء قيد أغسطس شاملاً الأصلين
       const laptop = await createAsset(db, { nameAr: "أجهزة حاسب", assetAccountId: acc["120105"], acquisitionDate: `${YEAR}-08-03`, cost: 12000, usefulLifeMonths: 12 });
+      // المعاينة قبل الترحيل (ملف المختبر 2026-12-08): أغسطس متأخر للأصل الجديد وسبتمبر للأصلين، ولا تكتب شيئاً
+      const before = (await db.select().from(s.assetDepreciation)).length;
+      const pv = await depreciationPreview(db, `${YEAR}-09`);
+      expect(pv.months.map((m) => [m.periodEnd, m.assets, m.total])).toEqual([[`${YEAR}-08-31`, 1, 1000], [`${YEAR}-09-30`, 2, 3000]]);
+      expect(pv.total).toBe(4000);
+      expect(pv.lines.reduce((x, l) => x + l.debit, 0)).toBe(4000);
+      expect(pv.lines.reduce((x, l) => x + l.credit, 0)).toBe(4000);
+      expect(pv.lines.find((l) => l.code === "5110")!.debit).toBe(2000);
+      expect(pv.lines.find((l) => l.code === "6110")!.debit).toBe(2000);
+      expect((await db.select().from(s.assetDepreciation)).length).toBe(before);
       const second = await runDepreciation(db, `${YEAR}-09-30`);
+      expect((await depreciationPreview(db, `${YEAR}-09`)).months).toEqual([]);
       expect(second.map((x) => [x.periodEnd, x.amount])).toEqual([[`${YEAR}-08-31`, 3000], [`${YEAR}-09-30`, 3000]]);
       const aug = await db.select().from(s.assetDepreciation).where(eq(s.assetDepreciation.periodEnd, `${YEAR}-08-31`));
       expect(new Set(aug.map((d) => d.entryId)).size).toBe(1);

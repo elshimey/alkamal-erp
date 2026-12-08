@@ -5,7 +5,9 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { assetSchedule, listAssets } from "@/lib/assets";
+import { assetSchedule, depreciationPreview, listAssets } from "@/lib/assets";
+import { MONTHS_AR } from "@/data/payroll";
+import { LifeRateFields } from "./life-rate-fields";
 import { todayRiyadh } from "@/lib/dates";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Icon } from "@/components/icons";
@@ -15,9 +17,14 @@ import { fmt } from "@/lib/format";
 import { AccountField } from "@/components/account-field";
 import { toAccountOptions } from "@/lib/lookups";
 
-const life = (m: number) => (m % 12 === 0 ? `${m / 12} سنوات` : `${m} شهراً`);
+const life = (m: number) => `${m % 12 === 0 ? `${m / 12} سنوات` : `${m} شهراً`} · ${Math.round((1200 / m) * 100) / 100}%`;
+const monthName = (ym: string) => `${MONTHS_AR[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+const prevMonth = (today: string) => {
+  const [y, m] = today.split("-").map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+};
 
-export default async function FixedAssetsPage({ searchParams }: { searchParams: Promise<{ open?: string }> }) {
+export default async function FixedAssetsPage({ searchParams }: { searchParams: Promise<{ open?: string; month?: string }> }) {
   const user = await requirePermission("fixed_assets", "view");
   const sp = await searchParams;
   const openId = Number(sp.open) || null;
@@ -41,6 +48,10 @@ export default async function FixedAssetsPage({ searchParams }: { searchParams: 
   const canRun = can(user.perms, "fixed_assets", "approve");
   const canUpdate = can(user.perms, "fixed_assets", "update");
   const canDelete = can(user.perms, "fixed_assets", "delete");
+  // الشهر الافتراضي: آخر شهر انتهى (التنبيه يظهر من أول يوم في الشهر التالي)، والمعاينة تشمل كل شهر متأخر قبله
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(sp.month ?? "") ? sp.month! : prevMonth(today);
+  const preview = canRun ? await depreciationPreview(db, month) : null;
+  const partial = month >= today.slice(0, 7);
   const lastRun = rows.reduce<string | null>((m, r) => (r.lastPeriod && (!m || r.lastPeriod > m) ? r.lastPeriod : m), null);
 
   return (
@@ -52,25 +63,99 @@ export default async function FixedAssetsPage({ searchParams }: { searchParams: 
               استيراد الأصول من Excel
             </Link>
           )}
-          {canRun && (
-            <div className="flex flex-wrap items-end gap-2">
-              <ActionForm action={depreciate} resetOnSuccess={false} className="flex flex-wrap items-end gap-2">
-                <Field label="إهلاك حتى شهر">
-                  <MonthInput name="upTo" defaultValue={today.slice(0, 7)} className="w-40" />
-                </Field>
-                <SubmitButton pendingLabel="جارٍ الإهلاك…">تشغيل الإهلاك</SubmitButton>
-              </ActionForm>
-              {lastRun && (
-                <ActionForm action={undoDepreciation} resetOnSuccess={false}>
-                  <SubmitButton variant="secondary" pendingLabel="جارٍ الإلغاء…">
-                    إلغاء إهلاك {lastRun.slice(0, 7)}
-                  </SubmitButton>
-                </ActionForm>
-              )}
-            </div>
+          {canRun && lastRun && (
+            <ActionForm action={undoDepreciation} resetOnSuccess={false} confirm={{ text: `سيُلغى قيد إهلاك ${monthName(lastRun.slice(0, 7))} ليُصحَّح ثم يُعاد تشغيله. هل تريد الإلغاء؟`, yes: "نعم، ألغِه" }}>
+              <SubmitButton variant="secondary" pendingLabel="جارٍ الإلغاء…">
+                إلغاء إهلاك {monthName(lastRun.slice(0, 7))}
+              </SubmitButton>
+            </ActionForm>
           )}
         </div>
       </PageHeader>
+
+      {preview && (
+        <Card title="الإهلاك الشهري" className="mb-6">
+          <div className="flex flex-wrap items-end gap-3">
+            <form className="flex items-end gap-2">
+              <Field label="الشهر">
+                <MonthInput key={month} name="month" defaultValue={month} className="w-40" />
+              </Field>
+              <button type="submit" className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-50">
+                عرض
+              </button>
+            </form>
+            {preview.months.length > 0 ? (
+              <ActionForm
+                action={depreciate}
+                resetOnSuccess={false}
+                confirm={{
+                  text: `${partial ? `تنبيه: شهر ${monthName(month)} لم ينتهِ بعد وسيُهلك كاملاً. ` : ""}سيُرحَّل ${preview.months.length === 1 ? "قيد إهلاك واحد" : `${preview.months.length} قيود إهلاك (قيد لكل شهر)`} بمجموع ${fmt(preview.total)} ريال: ${preview.months.map((m) => monthName(m.periodEnd.slice(0, 7))).join("، ")}. هل تريد الترحيل؟`,
+                  yes: "نعم، رحّل",
+                }}
+              >
+                <input type="hidden" name="upTo" value={month} />
+                {partial && <input type="hidden" name="partial" value="1" />}
+                <SubmitButton pendingLabel="جارٍ الإهلاك…">
+                  إهلاك شهر {monthName(month)}
+                  {preview.months.length > 1 ? ` ومعه ${preview.months.length - 1} متأخر` : ""}
+                </SubmitButton>
+              </ActionForm>
+            ) : (
+              <p className="text-sm text-gray-500">لا إهلاك مستحق حتى نهاية {monthName(month)}: كل الأشهر مرحّلة.</p>
+            )}
+          </div>
+          {partial && preview.months.length > 0 && <p className="mt-3 text-sm text-red-700">شهر {monthName(month)} لم ينتهِ بعد. الإهلاك يُحسب للشهر كاملاً، فالأفضل ترحيله بعد نهايته.</p>}
+          {preview.months.length > 0 && (
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">الأشهر ({preview.months.length})</h3>
+                <table className="w-full text-sm" data-noserial>
+                  <tbody>
+                    {preview.months.map((m) => (
+                      <tr key={m.periodEnd} className="border-b border-gray-100">
+                        <td className="px-2 py-1.5">
+                          {monthName(m.periodEnd.slice(0, 7))}
+                          {m.periodEnd.slice(0, 7) < month && <span className="ms-2 rounded-full bg-red-50 px-2 py-0.5 text-xs text-red-700">متأخر</span>}
+                        </td>
+                        <td className="px-2 py-1.5 text-gray-500">{m.assets} أصل</td>
+                        <td className="ltr-nums px-2 py-1.5">{fmt(m.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div>
+                <h3 className="mb-2 text-sm font-semibold">معاينة القيد</h3>
+                <table className="w-full text-sm" data-noserial data-testid="depreciation-preview">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-xs text-gray-500">
+                      <th className="px-2 py-1.5 text-start font-medium">الحساب</th>
+                      <th className="ltr-nums px-2 py-1.5 font-medium">مدين</th>
+                      <th className="ltr-nums px-2 py-1.5 font-medium">دائن</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.lines.map((l) => (
+                      <tr key={l.code} className="border-b border-gray-100">
+                        <td className="px-2 py-1.5">
+                          {l.nameAr} <span className="ltr-nums text-xs text-gray-500">{l.code}</span>
+                        </td>
+                        <td className="ltr-nums px-2 py-1.5">{l.debit ? fmt(l.debit) : ""}</td>
+                        <td className="ltr-nums px-2 py-1.5">{l.credit ? fmt(l.credit) : ""}</td>
+                      </tr>
+                    ))}
+                    <tr className="font-semibold">
+                      <td className="px-2 py-1.5">المجموع</td>
+                      <td className="ltr-nums px-2 py-1.5">{fmt(preview.total)}</td>
+                      <td className="ltr-nums px-2 py-1.5">{fmt(preview.total)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </Card>
+      )}
 
       <div className="mb-6 grid gap-3 sm:grid-cols-4">
         {[
@@ -242,9 +327,7 @@ export default async function FixedAssetsPage({ searchParams }: { searchParams: 
             <Field label="قيمة الخردة">
               <Input name="salvageValue" inputMode="decimal" placeholder="0.00" />
             </Field>
-            <Field label="العمر الإنتاجي (سنوات)">
-              <Input name="lifeYears" required inputMode="decimal" defaultValue="5" />
-            </Field>
+            <LifeRateFields />
             <Field label="إهلاك سابق" hint="لأصل قديم: المجمع حتى بداية الإهلاك هنا">
               <Input name="openingDepreciation" inputMode="decimal" placeholder="0.00" />
             </Field>

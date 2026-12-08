@@ -64,5 +64,5 @@ test("خانة الشهر بالعربي بدل «December 2026» وتُرسل Y
   await cal.getByRole("option", { name: "مارس" }).click();
   await expect(cal).toHaveCount(0);
   await expect(btn).toContainText("مارس");
-  await expect(page.locator('input[name="upTo"]')).toHaveValue(/^\d{4}-03$/);
+  await expect(page.locator('input[name="month"]')).toHaveValue(/^\d{4}-03$/);
 });
