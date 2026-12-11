@@ -20,7 +20,10 @@ interface Item {
 const SECTIONS: { title: string; items: Item[] }[] = [
   {
     title: "إعدادات الملف الشخصي",
-    items: [{ href: "/account", title: "حسابي", description: "بياناتك وتغيير كلمة المرور.", icon: "user" }],
+    items: [
+      { href: "/account", title: "حسابي", description: "بياناتك وتغيير كلمة المرور.", icon: "user" },
+      { href: "/settings/ai", title: "ربط كلود وChatGPT", description: "اربط حسابك بمساعدك الذكي ليسجل لك مسودات ويستخرج التقارير بالكلام، وافصل الربط متى شئت.", icon: "sparkle" },
+    ],
   },
   {
     title: "إعدادات المنشأة",

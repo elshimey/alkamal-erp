@@ -151,6 +151,7 @@ export const EXTRA_PAGES: { href: string; label: string; group: string; entity?:
   { href: "/users", label: "المستخدمون وكلمات المرور", group: "الإعدادات", entity: "users", keywords: "حسابات دخول" },
   { href: "/roles", label: "الأدوار والصلاحيات", group: "الإعدادات", entity: "roles" },
   { href: "/account", label: "حسابي وتغيير كلمة المرور", group: "الإعدادات" },
+  { href: "/settings/ai", label: "ربط كلود وChatGPT (الذكاء الاصطناعي)", group: "الإعدادات", keywords: "ذكاء اصطناعي claude chatgpt mcp موصل ربط مساعد" },
   { href: "/owner", label: "الشركات المشتركة", group: "الإعدادات", admin: true },
   { href: "/settings/support", label: "أرقام وفئات الدعم الفني (واتساب)", group: "الإعدادات", admin: true, keywords: "دعم واتساب تواصل موظفين أوقات العمل" },
   { href: "/help", label: "دليل الاستخدام والجولات التفاعلية", group: "المساعدة", keywords: "شرح مساعدة" },

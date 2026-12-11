@@ -29,6 +29,7 @@ src/lib/                    منطق كل وحدة (خادم فقط)، ملف ل
 src/app/(app)/<شاشة>/       شاشات المكتب: page.tsx (خادم) + actions.ts (إجراءات الخادم) + *-panel.tsx (نوافذ)
 src/app/driver/             تطبيق السائق (جلسة منفصلة، 4 لغات، يعمل دون إنترنت)
 src/app/share/, files/      روابط المشاركة العامة والملفات
+src/lib/ai/, src/app/mcp/, src/app/oauth/   ربط كلود وChatGPT: موصل MCP (أدوات تستدعي دوال الشاشات نفسها داخل runInTenant وrunAsUser) ودخول OAuth بـ PKCE؛ أي أداة جديدة تُضاف لـ tools-read أو tools-write أو tools-approve بصلاحيتها
 src/components/             المكونات المشتركة (انظر القسم 5)
 src/data/                   بيانات ثابتة: nav.ts (القائمة والبحث)، reports.ts (مركز التقارير)، tours.ts (جولات الدليل)، journal.ts (مصادر القيود)، tax-codes.ts
 tests/                      Vitest على قاعدة حقيقية
