@@ -223,7 +223,8 @@ export async function AdvancePanel({ closeHref }: { closeHref: string }) {
 }
 
 /** زر الإضافة المقسوم وأزرار العرض: «+ X» يفتح النافذة، والسهم والورقة للإدخال الجماعي لصقاً من Excel. */
-export function HrAddBar({ base, label, view, canCreate, keep = "" }: { base: string; label: string; view: "table" | "sheet"; canCreate: boolean; keep?: string }) {
+/** «الجدول / الورقة» (الورقة تعدّل ما لم يُعتمد وتضيف سطوراً، طلب أحمد 2026-12-11) و«+ …» بسهم للإدخال الجماعي من Excel. */
+export function HrAddBar({ base, label, view, canCreate, canEdit = canCreate, keep = "" }: { base: string; label: string; view: "table" | "sheet"; canCreate: boolean; canEdit?: boolean; keep?: string }) {
   const tab = (v: "table" | "sheet", text: string) => (
     <Link
       href={v === "sheet" ? `${base}?view=sheet${keep}` : `${base}${keep ? `?${keep.slice(1)}` : ""}`}
@@ -236,9 +237,9 @@ export function HrAddBar({ base, label, view, canCreate, keep = "" }: { base: st
     <div className="flex flex-wrap items-center gap-2 print:hidden">
       <div className="flex overflow-hidden rounded-lg border border-gray-200 shadow-sm" role="group" aria-label="طريقة العرض">
         {tab("table", "الجدول")}
-        {canCreate && tab("sheet", "الورقة")}
+        {canEdit && tab("sheet", "الورقة")}
       </div>
-      {canCreate && <AddMenu main={{ href: `${base}?new=1${keep}`, label }} more={[{ href: `${base}?view=sheet${keep}`, label: "إدخال جماعي (ورقة أو لصق من Excel)" }]} />}
+      {canCreate && <AddMenu main={{ href: `${base}?new=1${keep}`, label }} more={[{ href: `${base}?add=1${keep}`, label: "إدخال جماعي (لصق من Excel أو ملف)" }]} />}
     </div>
   );
 }

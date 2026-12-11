@@ -100,16 +100,21 @@ export async function updateEmployee(db: Db, id: number, input: Partial<Employee
 
 // ───────────── السلف ─────────────
 
-export async function createAdvance(
-  db: Db | Tx,
-  input: { employeeId: number; advanceDate: string; amount: number; installment?: number | null; notes?: string | null; userId?: number },
-) {
+type AdvanceInput = { employeeId: number; advanceDate: string; amount: number; installment?: number | null; notes?: string | null; userId?: number };
+
+/** فحوص السلفة المشتركة بين الإنشاء والتعديل من الورقة. */
+async function checkAdvance(tx: Db | Tx, input: AdvanceInput) {
   if (!(input.amount > 0)) throw new Error("مبلغ السلفة إلزامي");
   const installment = input.installment ?? input.amount;
   if (!(installment > 0) || installment > input.amount) throw new Error("القسط الشهري بين صفر ومبلغ السلفة");
+  const [emp] = await tx.select().from(s.employees).where(eq(s.employees.id, input.employeeId));
+  if (!emp || emp.status === "terminated") throw new Error("الموظف غير موجود أو منتهية خدمته");
+  return { emp, installment };
+}
+
+export async function createAdvance(db: Db | Tx, input: AdvanceInput) {
   return db.transaction(async (tx) => {
-    const [emp] = await tx.select().from(s.employees).where(eq(s.employees.id, input.employeeId));
-    if (!emp || emp.status === "terminated") throw new Error("الموظف غير موجود أو منتهية خدمته");
+    const { emp, installment } = await checkAdvance(tx, input);
     const number = await nextDocumentNumber(tx, "employee_advance", "ADV", Number(input.advanceDate.slice(0, 4)));
     const [row] = await tx
       .insert(s.employeeAdvances)
@@ -131,6 +136,21 @@ async function lockAdvance(tx: Tx, id: number) {
   const [a] = await tx.select().from(s.employeeAdvances).where(eq(s.employeeAdvances.id, id)).for("update");
   if (!a) throw new Error("السلفة غير موجودة");
   return a;
+}
+
+/** تعديل سلفة لم تُصرف من الورقة (لا قيد عليها بعد). المصروفة تُرجع أولاً. */
+export async function updateAdvance(db: Db, id: number, input: AdvanceInput) {
+  return db.transaction(async (tx) => {
+    const a = await lockAdvance(tx, id);
+    if (a.status !== "pending") throw new Error(`السلفة ${a.number} مصروفة: أرجعها أولاً ثم عدّلها`);
+    const { emp, installment } = await checkAdvance(tx, input);
+    const [row] = await tx
+      .update(s.employeeAdvances)
+      .set({ employeeId: emp.id, advanceDate: input.advanceDate, amount: String(input.amount), installment: String(installment), notes: input.notes || null })
+      .where(eq(s.employeeAdvances.id, id))
+      .returning();
+    return row;
+  });
 }
 
 /** صرف السلفة: من حـ/ سلف الموظفين إلى حـ/ الصندوق أو البنك. */
