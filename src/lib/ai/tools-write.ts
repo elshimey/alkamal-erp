@@ -5,7 +5,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { can, type Action, type Entity } from "@/lib/permissions";
 import { IMPORT_SPECS } from "@/data/import-specs";
-import { runImport } from "@/lib/importers";
+import { runImport, templateLists } from "@/lib/importers";
 import { createExpense, createPayment, createPurchaseInvoice } from "@/lib/purchases";
 import { createNote } from "@/lib/notes";
 import { createInvoice } from "@/lib/invoices";
@@ -105,7 +105,10 @@ export const WRITE_TOOLS: AiTool[] = [
         intro: spec.intro,
         groupBy: spec.groupBy ?? null,
         fields: spec.fields.map((f) => ({ key: f.key, label: f.label, required: !!f.required, rule: f.rule ?? null })),
+        // المثال أسماء وهمية للتوضيح؛ الأسماء الصحيحة من قوائم الشركة نفسها (العملاء، المدن، أنواع المصاريف…)
         sample: spec.samples[0] ?? null,
+        sampleNote: "المثال للتوضيح فقط وأسماؤه غير موجودة؛ استخدم القيم من lists",
+        lists: (await templateLists(db, spec)).map((l) => ({ title: l.title, field: l.field ?? null, values: l.values.slice(0, 40), more: Math.max(0, l.values.length - 40) })),
       };
     },
   }),

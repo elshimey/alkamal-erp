@@ -1,3 +1,4 @@
+import { isPayFromCode } from "@/data/pay-from";
 import { SendDocument } from "@/components/send-document";
 import Link from "next/link";
 import { and, asc, eq, inArray, like, or } from "drizzle-orm";
@@ -163,7 +164,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
     ? await Promise.all([
         chargeTypeOptions(),
         partyOptions("customs_broker"),
-        accountOptions(["1", "2"]).then((o) => o.filter((x) => x.code !== "1114")),
+        accountOptions(["1", "2"]).then((o) => o.filter((x) => isPayFromCode(x.code))),
         invoiceWaybillIds.length ? db
           .select({ id: s.waybills.id, number: s.waybills.number, execution: s.waybills.execution })
           .from(s.waybills)

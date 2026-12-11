@@ -96,7 +96,7 @@ import * as platform from "@/lib/platform";
 import { explainError, recentErrors, recordError } from "@/lib/error-log";
 import { DRIVER_DICT } from "@/data/driver-i18n";
 import { runInTenant, tenantClient } from "@/db/tenant";
-import { addExpense, addFuel, approvalIssues, approveWaybill, createWaybill, deleteWaybill, invoiceSelectedWaybills, invoiceWaybillsNow, listWaybills, parseWaybillFilter, patchWaybill, recordStage, rejectWaybill, revertWaybill, saveTransportDoc, setWaybillStatus, updateWaybill, waybillDoc } from "@/lib/waybills";
+import { addExpense, addFuel, approvalHint, approvalIssues, approveWaybill, createWaybill, deleteWaybill, invoiceSelectedWaybills, invoiceWaybillsNow, listWaybills, parseWaybillFilter, patchWaybill, recordStage, rejectWaybill, revertWaybill, saveTransportDoc, setWaybillStatus, updateWaybill, waybillDoc } from "@/lib/waybills";
 import { sendTrip, unsendTrip, bulkTrips, invoiceTripIds } from "@/lib/trip-dispatch";
 import { parseTransport } from "@/lib/transport-draft";
 import { addTaxCode, matchTaxCode, setTaxCodeActive } from "@/lib/tax-codes";
@@ -1328,6 +1328,68 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(report.issues[0].message).toContain("لا يوجد مسار");
       const [imp] = await db.select().from(s.waybills).where(eq(s.waybills.shipper, "مصنع الاستيراد"));
       expect([imp.status, Number(imp.amount), imp.driverId]).toEqual(["draft", 3000, driver.id]);
+      // اسم بند المصروف ناقصاً («رسوم جمركية» ← «رسوم جمركية باسم العميل») يُقبل ما دام يطابق بنداً واحداً، وحساب الضريبة لا يُدفع منه
+      const charge = (from: string) => [{ row: 9, values: { ...rows[0].values, charge1: "رسوم جمركية", charge1Amount: "350", charge1Payer: "الشركة", charge1From: from } }];
+      expect(await runImport(db, IMPORT_SPECS.waybills, charge("110101"), { dryRun: true })).toMatchObject({ ok: 1, issues: [] });
+      const vat = await runImport(db, IMPORT_SPECS.waybills, charge("1108"), { dryRun: true });
+      expect(vat.issues[0].message).toContain("لا يُدفع منه");
+    });
+
+    it("دمج الشحنات: المسودات المنفصلة لنفس العميل تُدمج وحدها، وكل رفض برقم الشحنة وسببه", async () => {
+      const D = `${YEAR}-12-10`;
+      const ov = { canOverride: true, overrideReason: "اختبار" };
+      const cust = (await createParty(db, { nameAr: "عميل سيناريوهات الدمج", roles: ["customer"] })).id;
+      const other = (await createParty(db, { nameAr: "عميل آخر للدمج", roles: ["customer"] })).id;
+      const mk = async (c: number, extra: Partial<Parameters<typeof createWaybill>[1]> = {}, approve = true) => {
+        const w = await createWaybill(db, { waybillDate: D, customerId: c, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 1000, ...extra });
+        if (approve) await setWaybillStatus(db, w.id, "approved", ov);
+        return w;
+      };
+      const [a, b, c, e] = [await mk(cust), await mk(cust), await mk(cust), await mk(other)];
+      const notApproved = await mk(cust, {}, false);
+      const late = await mk(cust, { waybillDate: `${YEAR}-12-25` });
+      // موانع الاعتماد تظهر وقت الحفظ (البند 2): العميل بلا عقد
+      expect(await approvalHint(db, notApproved.id)).toContain("لا يوجد عقد ساري");
+      expect(await approvalHint(db, a.id)).toBe(""); // المعتمدة لا تنبيه لها
+      // زر «حوّلها لفاتورة» في الصف: مسودة لكل شحنة (سبب شكوى العميل)
+      const invA = await createInvoice(db, { customerId: cust, invoiceDate: D, waybillIds: [a.id] });
+      const invB = await createInvoice(db, { customerId: cust, invoiceDate: `${YEAR}-12-12`, waybillIds: [b.id] });
+
+      // دمج المحدد: المسودتان تُدمجان وتُضاف الحرة، وعميل آخر فاتورته وحده، والباقي يُذكر بسببه
+      const res = await invoiceSelectedWaybills(db, [a.id, b.id, c.id, e.id, notApproved.id, late.id], { invoiceDate: `${YEAR}-12-20` });
+      const mine = res.created.find((x) => x.count === 3)!;
+      expect(mine.number).toBe(invB.number); // الأحدث تاريخاً تبقى
+      expect(res.created.map((x) => x.count).sort()).toEqual([1, 3]);
+      expect(res.skipped).toEqual(expect.arrayContaining([expect.stringContaining(`${notApproved.number}: مسودة`), expect.stringContaining(`${late.number}: تاريخها ${YEAR}-12-25 بعد تاريخ الفاتورة ${YEAR}-12-12`)]));
+      expect(await db.select().from(s.salesInvoices).where(eq(s.salesInvoices.id, invA.id))).toHaveLength(0);
+      const [host] = await db.select().from(s.salesInvoices).where(eq(s.salesInvoices.id, invB.id));
+      expect([host.status, Number(host.subtotal)]).toEqual(["draft", 3000]);
+
+      // كلها في المسودة نفسها: لا شيء يُدمج، ورسالة تقول ذلك
+      const again = await invoiceSelectedWaybills(db, [a.id, c.id], { invoiceDate: `${YEAR}-12-20` });
+      expect(again.created).toEqual([]);
+      expect(again.skipped).toEqual([expect.stringContaining("في هذه المسودة نفسها")]);
+
+      // الفاتورة الصادرة لا تُفتح: شحنتها تُذكر برقم الفاتورة، والحرة تأخذ مسودة جديدة
+      await issueInvoice(db, host.id);
+      const [issued] = await db.select().from(s.salesInvoices).where(eq(s.salesInvoices.id, host.id));
+      const d = await mk(cust);
+      const after = await invoiceSelectedWaybills(db, [a.id, d.id], { invoiceDate: `${YEAR}-12-20` });
+      expect(after.skipped).toEqual([`${a.number}: في الفاتورة الصادرة ${issued.number}`]);
+      expect(after.created.map((x) => x.count)).toEqual([1]);
+
+      // الإنشاء المباشر برقم شحنات لا تصلح: الرسالة تذكر كل شحنة وسببها بدل رسالة عامة
+      const f = await mk(other);
+      const err = await createInvoice(db, { customerId: cust, invoiceDate: `${YEAR}-12-20`, waybillIds: [f.id, a.id, notApproved.id] }).catch((x: Error) => x.message);
+      expect(err).toContain(`${f.number}: لعميل آخر`);
+      expect(err).toContain(`${a.number}: في الفاتورة ${issued.number}`);
+      expect(err).toContain(`${notApproved.number}: مسودة`);
+
+      // دمج الفواتير: صادرة مع مسودة، أو عميلان مختلفان، يُرفضان برسالة واضحة
+      const draftD = after.created[0];
+      await expect(mergeInvoices(db, [issued.id, draftD.id])).rejects.toThrow(`الدمج للمسودات فقط؛ صادرة: ${issued.number}`);
+      const invF = await createInvoice(db, { customerId: other, invoiceDate: `${YEAR}-12-20`, waybillIds: [f.id] });
+      await expect(mergeInvoices(db, [draftD.id, invF.id])).rejects.toThrow("لعملاء أو عملات مختلفة");
     });
 
     it("الفاتورة المباشرة: مسودة بلا شحنة برقم مسودة، تُعدّل وتُدمج مع مسودة أخرى ويُفك دمجها، والحذف للمسودة فقط", async () => {
@@ -4617,7 +4679,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect([trip.vehicleId, trip.shipper, trip.consignee, Number(trip.tripCustody), trip.driverId]).toEqual([vehicle.id, "مرسل الرحلة", "مستلم الرحلة", 100, driverId]);
       // الشحنة نفسها لا تُفوتر مرتين
       const again = await runImport(db, IMPORT_SPECS["sales-invoices"], [inv({ reference: "IMP-W2", waybill: w.number }, 0)], { dryRun: true });
-      expect(again.issues[0].message).toContain("غير معتمدة أو مفوترة");
+      expect(again.issues[0].message).toContain(`${w.number}: في الفاتورة `);
     });
   });
 
