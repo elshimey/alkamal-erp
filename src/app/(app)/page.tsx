@@ -20,6 +20,7 @@ import { DateInput } from "@/components/date-input";
 import { PeriodRangeForm } from "@/components/period-range-form";
 import { currentSchema } from "@/db/tenant";
 import { AccessRequests } from "./users/access-requests";
+import { AiTip } from "@/components/ai-tip";
 import { entityPhotos, HOME_BANNER_DEFAULT } from "@/lib/photos";
 import { Drill, FormulaDrill, type Formula } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
@@ -159,6 +160,7 @@ export default async function Dashboard({
   return (
     <>
       {can(user.perms, "users", "update") && <AccessRequests schema={await currentSchema()} compact />}
+      <AiTip userId={user.id} />
       {/* لوحة القيادة: طريق تعبره شاحنة */}
       <section
         className="relative z-10 mb-4 rounded-2xl bg-brand-700 bg-cover bg-center px-5 pt-6 pb-16 text-white shadow-lg [print-color-adjust:exact] sm:px-7 sm:pt-7"
