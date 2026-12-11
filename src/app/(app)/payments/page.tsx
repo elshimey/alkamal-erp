@@ -10,7 +10,7 @@ import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
-import { driverOptions } from "@/lib/lookups";
+import { driverOptions, officeEmployeeOptions } from "@/lib/lookups";
 import { cashAccounts } from "@/lib/invoices";
 import { supplierBalances, supplierOptions } from "@/lib/purchases";
 import { todayRiyadh } from "@/lib/dates";
@@ -32,7 +32,7 @@ import { DocCards } from "@/components/doc-card";
 import { DocCardFace, Facts, SheetActions, TapCard } from "@/components/list-card";
 import { payFromSheetOptions } from "@/lib/lookups";
 
-type Search = { status?: string; add?: string; new?: string; invoice?: string; edit?: string; open?: string; view?: string; q?: string; period?: string; page?: string };
+type Search = { status?: string; add?: string; new?: string; invoice?: string; edit?: string; open?: string; view?: string; q?: string; period?: string; page?: string; kind?: string };
 const chip = "inline-block max-w-full rounded-md bg-[#eef3f1] px-1.5 py-px text-[11.5px] text-gray-700";
 const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
 
@@ -54,6 +54,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   };
   const { page, offset } = pageOf(sp.page);
   const cash = alias(s.accounts, "cash");
+  // صاحب العهدة: السائق، أو موظف المكتب الذي صُرفت له
+  const custodyHolder = eq(s.employees.id, sql`coalesce(${s.drivers.employeeId}, ${s.payments.employeeId})`);
   const where: SQL[] = [];
   if (q) {
     const like = `%${q.replace(/[%_\\]/g, "\\$&")}%`;
@@ -68,9 +70,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   if (status) where.push(eq(s.payments.status, status));
   const editId = canUpdate ? Number(sp.edit) || null : null;
   const editing = editId ? ((await db.select().from(s.payments).where(eq(s.payments.id, editId)))[0] ?? null) : null;
-  const [suppliers, drivers, cashes, openInvoices, balances, list] = await Promise.all([
+  const [suppliers, drivers, staff, cashes, openInvoices, balances, list] = await Promise.all([
     supplierOptions(db),
     driverOptions(),
+    officeEmployeeOptions(),
     cashAccounts(db),
     db
       .select({ id: s.purchaseInvoices.id, number: s.purchaseInvoices.number, no: s.purchaseInvoices.supplierInvoiceNo, supplier: s.parties.nameAr, total: s.purchaseInvoices.total, paid: s.purchaseInvoices.paidAmount })
@@ -104,7 +107,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       .innerJoin(cash, eq(cash.id, s.payments.cashAccountId))
       .leftJoin(s.parties, eq(s.parties.id, s.payments.partyId))
       .leftJoin(s.drivers, eq(s.drivers.id, s.payments.driverId))
-      .leftJoin(s.employees, eq(s.employees.id, s.drivers.employeeId))
+      .leftJoin(s.employees, custodyHolder)
       .leftJoin(s.journalEntries, eq(s.journalEntries.id, s.payments.journalEntryId))
       .where(where.length ? and(...where) : undefined)
       .orderBy(desc(s.payments.paymentDate), desc(s.payments.id))
@@ -123,7 +126,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     .innerJoin(cash, eq(cash.id, s.payments.cashAccountId))
     .leftJoin(s.parties, eq(s.parties.id, s.payments.partyId))
     .leftJoin(s.drivers, eq(s.drivers.id, s.payments.driverId))
-    .leftJoin(s.employees, eq(s.employees.id, s.drivers.employeeId))
+    .leftJoin(s.employees, custodyHolder)
     .where(whereAll.length ? and(...whereAll) : undefined)
     .groupBy(s.payments.status, sql`2`);
   const tot = (f: (t: (typeof totals)[number]) => boolean) => totals.filter(f).reduce((a, t) => ({ n: a.n + t.n, sar: a.sar + Number(t.sar) }), { n: 0, sar: 0 });
@@ -205,6 +208,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                     { key: "date", label: "التاريخ", type: "date", placeholder: todayRiyadh() },
                     { key: "partyId", label: "المورد / الناقل", type: "select", options: suppliers, width: "11rem", create: "supplier" },
                     { key: "driverId", label: "أو عهدة سائق", type: "select", options: drivers, width: "9rem" },
+                    { key: "employeeId", label: "أو عهدة موظف", type: "select", options: staff, width: "9rem" },
                     { key: "amount", label: "المبلغ", type: "number", required: true, width: "7rem" },
                     { key: "currency", label: "العملة", type: "select", options: [{ value: "SAR", label: "SAR" }, { value: "KWD", label: "KWD" }], width: "5rem", placeholder: "SAR" },
                     { key: "rate", label: "سعر الصرف", type: "number", width: "6rem", placeholder: "تلقائي" },
@@ -289,6 +293,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
             { key: "date", label: "التاريخ", type: "date", editable: true, width: "8.5rem" },
             { key: "partyId", label: "المورد / الناقل", type: "select", editable: true, options: suppliers, create: "supplier", width: "11rem" },
             { key: "driverId", label: "أو عهدة سائق", type: "select", editable: true, options: drivers, width: "9rem" },
+            { key: "employeeId", label: "أو عهدة موظف", type: "select", editable: true, options: staff, width: "9rem" },
             { key: "amount", label: "المبلغ", type: "number", editable: true, width: "7rem" },
             { key: "currency", label: "العملة", type: "select", editable: true, options: [{ value: "SAR", label: "SAR" }, { value: "KWD", label: "KWD" }], width: "5rem" },
             { key: "method", label: "الطريقة", type: "select", editable: true, options: Object.entries(PAYMENT_METHODS).map(([value, label]) => ({ value, label })), width: "6rem" },
@@ -307,6 +312,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               date: p.paymentDate,
               partyId: p.kind === "supplier" && p.partyId ? String(p.partyId) : "",
               driverId: p.driverId ? String(p.driverId) : "",
+              employeeId: p.employeeId ? String(p.employeeId) : "",
               amount: p.amount,
               currency: p.currencyCode,
               method: p.method,
@@ -400,7 +406,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
                 ) : p.kind === "supplier" ? (
                   <span className={chip}>رصيد المورد</span>
                 ) : (
-                  <span className={chip}>{p.kind === "custody" ? "عهدة السائق" : p.kind === "installment" ? "قسط" : "مصروف مستحق"}</span>
+                  <span className={chip}>{p.kind === "custody" ? (p.driverId ? "عهدة السائق" : "عهدة موظف") : p.kind === "installment" ? "قسط" : "مصروف مستحق"}</span>
                 )}
               </Td>
               <Td className="whitespace-nowrap">
@@ -475,7 +481,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           />
         </DeskDrawer>
       )}
-      {(creating || editing) && <PaymentPanel closeHref={href({ new: undefined, edit: undefined })} canPost={canPost} payment={editing} forInvoice={Number(sp.invoice) || null} />}
+      {(creating || editing) && <PaymentPanel closeHref={href({ new: undefined, edit: undefined })} canPost={canPost} payment={editing} forInvoice={Number(sp.invoice) || null} startKind={sp.kind === "custody" ? "custody" : undefined} />}
     </>
   );
 }

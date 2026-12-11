@@ -6,14 +6,14 @@ import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/permissions";
 import { employeeOptions } from "@/lib/lookups";
 import { cashAccounts } from "@/lib/invoices";
-import { custodyDoc, custodyExpenseAccounts, listCustody, type CustodyFilter } from "@/lib/hr";
+import { custodyDoc, listCustody, type CustodyFilter } from "@/lib/hr";
 import { getCompany, getInvoiceTemplate } from "@/lib/company";
 import { todayRiyadh } from "@/lib/dates";
 import { listHref, parseDocFilter, type DocListParams } from "@/lib/doc-filters";
 import { CUSTODY_KIND, CUSTODY_STATUS } from "@/data/hr";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
-import { Badge, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { Badge, EmptyRow, Field, Input, LinkButton, PageHeader, Select, Table, Td } from "@/components/ui";
 import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection";
 import { BulkPdfButton } from "@/components/bulk-pdf";
 import { DocToolbar } from "@/components/doc-toolbar";
@@ -53,10 +53,9 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
     employeeId: Number(sp.employee) || undefined,
   };
   const openId = Number(sp.open) || null;
-  const [employees, cashes, expenses, list, all, openDoc, company, template, balances] = await Promise.all([
+  const [employees, cashes, list, all, openDoc, company, template, balances] = await Promise.all([
     employeeOptions(),
     cashAccounts(db),
-    custodyExpenseAccounts(db),
     listCustody(db, filter),
     listCustody(db, {}, 5000),
     openId ? custodyDoc(db, openId) : Promise.resolve(null),
@@ -64,7 +63,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
     getInvoiceTemplate(db),
     custodyAccountBalances(db),
   ]);
-  const [cashOpts, expenseOpts, tree] = await Promise.all([toAccountOptions(cashes), toAccountOptions(expenses), payFromTree()]);
+  const [cashOpts, tree] = await Promise.all([toAccountOptions(cashes), payFromTree()]);
   const canCreate = can(user.perms, "custody", "create");
   const canApprove = can(user.perms, "custody", "approve");
   const canRevert = can(user.perms, "custody", "revert");
@@ -80,7 +79,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
     <>
       <PageHeader
         title="الموارد البشرية"
-        description="العهدة النقدية تُقيد عند التسليم (مدين عهدة الموظف، دائن الصندوق) وتُغلق بإعادة المتبقي أو تسويته بمستندات. العينية (جوال، عدة، بطاقة وقود) سجل رقابي بقيمتها دون قيد. لا تُنهى خدمة موظف عليه عهدة مفتوحة."
+        description="العينية (جوال، عدة، بطاقة وقود) سجل رقابي بقيمتها دون قيد. العهدة النقدية تُصرف من «سندات الصرف» (صرف عهدة) للسائق أو الموظف، وما صُرف منها يُسجل في «المصروفات»؛ هنا أرصدتها وإغلاق ما سُلّم سابقاً بإعادة المتبقي. لا تُنهى خدمة موظف عليه عهدة مفتوحة."
       >
         <HrAddBar base={BASE} label="عهدة" view={view} canCreate={canCreate} />
       </PageHeader>
@@ -157,14 +156,14 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
                   <SubmitButton>اعتماد</SubmitButton>
                 </ActionForm>
               )}
-              {openDoc.c.status === "approved" && canApprove && (
+              {openDoc.c.status === "approved" && canApprove && openDoc.c.kind !== "cash" && (
                 <ActionForm action={deliverCustodyAction.bind(null, openDoc.c.id)} resetOnSuccess={false} className="flex items-center gap-2">
                   <Input type="date" name="date" defaultValue={openDoc.c.docDate} className="w-40" />
-                  {openDoc.c.kind === "cash" && (
-                    <AccountField name="cashAccountId" required options={cashOpts} moreOptions={tree} placeholder="صُرفت من" className="w-56" />
-                  )}
                   <SubmitButton>تسليم للموظف</SubmitButton>
                 </ActionForm>
+              )}
+              {openDoc.c.status === "approved" && openDoc.c.kind === "cash" && (
+                <LinkButton href="/payments?new=1&kind=custody">اصرفها بسند صرف (وألغِ هذه)</LinkButton>
               )}
               {canRevert && stepBack(openDoc.c) && (
                 <ActionForm action={custodyStep.bind(null, openDoc.c.id, "revert")} resetOnSuccess={false}>
@@ -183,7 +182,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
               <Field label="الإغلاق">
                 <Select name="outcome" defaultValue="returned" className="w-40">
                   <option value="returned">{openDoc.c.kind === "cash" ? "إرجاع المبلغ كاملاً" : "استلام العهدة"}</option>
-                  <option value="settled">{openDoc.c.kind === "cash" ? "تسوية بمستندات" : "تسوية (تالف أو مستهلك)"}</option>
+                  <option value="settled">{openDoc.c.kind === "cash" ? "تسوية (أُعيد جزء وصُرف الباقي)" : "تسوية (تالف أو مستهلك)"}</option>
                 </Select>
               </Field>
               <Field label="التاريخ">
@@ -197,19 +196,21 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
                   <Field label="إلى">
                     <AccountField name="cashAccountId" options={cashOpts} moreOptions={tree} placeholder="—" className="w-56" />
                   </Field>
-                  <Field label="مصروف بمستندات">
-                    <Input type="number" step="0.01" min={0} name="spentAmount" className="w-32" />
-                  </Field>
-                  <Field label="على حساب">
-                    <AccountField name="expenseAccountId" options={expenseOpts} placeholder="—" className="w-56" />
-                  </Field>
                 </>
               )}
               <Field label="ملاحظة">
                 <Input name="notes" className="w-48" />
               </Field>
               <SubmitButton>إغلاق العهدة</SubmitButton>
-              {openDoc.c.kind === "cash" && <p className="w-full text-xs text-gray-500">مصاريف السائق المعتمدة من التطبيق نزلت من عهدته مسبقاً، فلا تُدخلها هنا. أدخل فقط ما لم يُسجل بعد.</p>}
+              {openDoc.c.kind === "cash" && (
+                <p className="w-full text-xs text-gray-500">
+                  ما صُرف من العهدة يُسجل أولاً في{" "}
+                  <Link href="/expenses?new=1" className="text-brand-700 underline">
+                    المصروفات
+                  </Link>{" "}
+                  (الدافع «الشركة» وعهدة الموظف، أو «عهدة السائق»)، ثم تُغلق هنا بالمبلغ المُعاد فقط.
+                </p>
+              )}
             </ActionForm>
           )}
           <div className="p-4 sm:p-6">
@@ -231,9 +232,6 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
           </Field>
           <Field label="تاريخ التسليم">
             <Input type="date" name="date" defaultValue={today} className="w-40" />
-          </Field>
-          <Field label="للنقدية: من">
-            <AccountField name="cashAccountId" options={cashOpts} moreOptions={tree} placeholder="—" className="w-56" />
           </Field>
           <SubmitButton variant="secondary">تنفيذ على المحدد</SubmitButton>
         </ActionForm>

@@ -20,7 +20,7 @@ export const EXPENSE_PAYERS = {
 
 export const PAYMENT_KINDS = {
   supplier: "سداد لمورد",
-  custody: "صرف عهدة لسائق",
+  custody: "صرف عهدة لسائق أو موظف",
   expense: "سداد مصروف مستحق",
   installment: "سداد قسط",
 } as const;

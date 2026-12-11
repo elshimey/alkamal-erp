@@ -123,6 +123,16 @@ export async function employeeOptions() {
   return rows.map((r) => ({ value: String(r.id), label: r.nameAr }));
 }
 
+/** موظفو المكتب (غير السائقين) لصرف عهدتهم بسند صرف؛ السائق تُصرف عهدته من خانة السائق. */
+export async function officeEmployeeOptions() {
+  const rows = await db
+    .select({ id: s.employees.id, nameAr: s.employees.nameAr })
+    .from(s.employees)
+    .where(and(inArray(s.employees.status, ["active", "on_leave"]), sql`not exists (select 1 from drivers d where d.employee_id = ${s.employees.id})`))
+    .orderBy(asc(s.employees.nameAr));
+  return rows.map((r) => ({ value: String(r.id), label: r.nameAr }));
+}
+
 /** الأصناف لسطور الشراء، مع وصفها وسعر شرائها لتعبئة السطر. */
 export async function productOptions() {
   const rows = await db

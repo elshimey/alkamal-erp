@@ -199,13 +199,14 @@ export const WRITE_TOOLS: AiTool[] = [
   defineTool({
     name: "create_payment",
     title: "سند صرف",
-    description: "Draft payment voucher: to a supplier (party_id, optional invoice number to allocate) or a driver custody top-up (driver_id). / سند صرف مسودة لمورد أو عهدة سائق.",
+    description: "Draft payment voucher: to a supplier (party_id, optional invoice number to allocate) or a cash custody disbursement to a driver (driver_id) or an office employee (employee_id). This is the only way to disburse cash custody. / سند صرف مسودة لمورد، أو صرف عهدة نقدية لسائق أو موظف (الطريق الوحيد لصرف العهدة النقدية).",
     readOnly: false,
     input: z.object({
       date: isoDate,
       kind: z.enum(["supplier", "custody"]),
       party_id: id.optional(),
       driver_id: id.optional(),
+      employee_id: id.optional(),
       purchase_invoice_number: z.string().optional(),
       amount: money,
       currency: z.string().length(3).optional(),
@@ -221,6 +222,7 @@ export const WRITE_TOOLS: AiTool[] = [
         kind: a.kind,
         partyId: a.party_id ?? null,
         driverId: a.driver_id ?? null,
+        employeeId: a.employee_id ?? null,
         invoiceId: await purchaseInvoiceId(a.purchase_invoice_number),
         amount: a.amount,
         currencyCode: a.currency,
@@ -436,9 +438,9 @@ export const WRITE_TOOLS: AiTool[] = [
   defineTool({
     name: "create_custody",
     title: "عهدة",
-    description: "Draft custody document for an employee: cash (amount) or in_kind (description, quantity, serial). / عهدة مسودة.",
+    description: "Draft in-kind custody document for an employee (description, quantity, serial). New cash custody is NOT created here: use create_payment kind=custody. / عهدة عينية مسودة؛ العهدة النقدية بسند صرف.",
     readOnly: false,
-    input: z.object({ kind: z.enum(["cash", "in_kind"]), employee_id: id, date: isoDate, description: z.string().min(1).max(300), amount: z.number().positive().optional(), quantity: z.number().positive().optional(), serial_no: z.string().max(60).optional(), notes: z.string().max(500).optional() }),
+    input: z.object({ kind: z.enum(["in_kind"]), employee_id: id, date: isoDate, description: z.string().min(1).max(300), amount: z.number().positive().optional(), quantity: z.number().positive().optional(), serial_no: z.string().max(60).optional(), notes: z.string().max(500).optional() }),
     run: async (a, { user }) => {
       needs(user, "custody");
       const r = await createCustody(db, { kind: a.kind, employeeId: a.employee_id, docDate: a.date, description: a.description, amount: a.amount ?? null, quantity: a.quantity ?? null, serialNo: a.serial_no ?? null, notes: a.notes ?? null, userId: user.id });

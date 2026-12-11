@@ -105,11 +105,11 @@ export async function HrActionPanel({ closeHref, kind }: { closeHref: string; ki
 export async function CustodyPanel({ closeHref }: { closeHref: string }) {
   const employees = await employeeOptions();
   return (
-    <RecordPanel title="عهدة جديدة" subtitle="النقدية تُقيد عند التسليم، والعينية سجل رقابي بقيمتها دون قيد" closeHref={closeHref} action={saveCustodyPanel} creating>
+    <RecordPanel title="عهدة جديدة" subtitle="العينية سجل رقابي بقيمتها دون قيد. العهدة النقدية تُصرف من «سندات الصرف»، وهنا الافتتاحية فقط" closeHref={closeHref} action={saveCustodyPanel} creating>
       <Employees options={employees} />
       <PanelSection title="العهدة">
-        <PanelField label="النوع" required>
-          <Select name="kind" required defaultValue="cash" className="w-full">
+        <PanelField label="النوع" required hint="النقدية هنا للعهدة الافتتاحية فقط؛ الجديدة تُصرف بسند صرف «صرف عهدة»">
+          <Select name="kind" required defaultValue="in_kind" className="w-full">
             {Object.entries(CUSTODY_KIND).map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
@@ -123,7 +123,7 @@ export async function CustodyPanel({ closeHref }: { closeHref: string }) {
         <PanelField label="الوصف" required hint="عهدة نقدية للمصاريف، جوال، عدة، بطاقة وقود…">
           <Input name="description" required className="w-full" />
         </PanelField>
-        <PanelField label="المبلغ أو القيمة" hint="النقدية: المبلغ المسلّم؛ العينية: قيمة تقديرية">
+        <PanelField label="المبلغ أو القيمة" hint="العينية: قيمة تقديرية؛ النقدية الافتتاحية: رصيدها قبل البرنامج">
           {num("amount")}
         </PanelField>
         <PanelField label="الكمية" hint="للعينية">

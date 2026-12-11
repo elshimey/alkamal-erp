@@ -30,15 +30,17 @@ export async function savePayments(rows: SheetRow[]) {
     if (!amount) throw new Error("المبلغ إلزامي");
     const method = cell.required(r.method, "طريقة الدفع");
     if (!(method in PAYMENT_METHODS)) throw new Error("طريقة الدفع غير معروفة");
-    // اختيار السائق يعني صرف عهدة، واختيار المورد يعني سداداً
-    const kind = r.driverId && !r.partyId ? "custody" : "supplier";
-    if (r.driverId && r.partyId) throw new Error("اختر المورد أو السائق، لا الاثنين");
+    // اختيار السائق أو الموظف يعني صرف عهدة، واختيار المورد يعني سداداً
+    const holders = [r.partyId, r.driverId, r.employeeId].filter(Boolean).length;
+    if (holders > 1) throw new Error("اختر المورد أو السائق أو الموظف، واحداً فقط");
+    const kind = (r.driverId || r.employeeId) && !r.partyId ? "custody" : "supplier";
     await createPayment(db, {
       // التاريخ الفارغ = اليوم، كما يظهر في الخلية
       paymentDate: cell.date(r.date, "التاريخ") ?? todayRiyadh(),
       kind,
       partyId: r.partyId ? Number(r.partyId) : null,
       driverId: r.driverId ? Number(r.driverId) : null,
+      employeeId: r.employeeId ? Number(r.employeeId) : null,
       amount,
       currencyCode: r.currency === "KWD" ? "KWD" : "SAR",
       exchangeRate: cell.number(r.rate, "سعر الصرف"),
@@ -115,6 +117,7 @@ export async function savePaymentPanel(editId: number | null, data: FormData): P
       debitAccountId: current?.debitAccountId,
       partyId: kind === "supplier" ? id("partyId") : null,
       driverId: kind === "custody" ? id("driverId") : null,
+      employeeId: kind === "custody" && !id("driverId") ? id("employeeId") : null,
       amount: Number(get("amount").replace(/,/g, "")) || 0,
       currencyCode: get("currency") === "KWD" ? "KWD" : "SAR",
       method: methodOf(get("method")),
@@ -152,13 +155,14 @@ export async function savePaymentSheet(payload: string): Promise<DocSheetResult>
       const v = ch.values;
       if (ch.id < 0) {
         if (!can(user.perms, "payments", "create")) throw new Error("لا تملك صلاحية إضافة سندات صرف");
-        if (v.driverId && v.partyId) throw new Error("اختر المورد أو السائق، لا الاثنين");
-        const kind = v.driverId && !v.partyId ? "custody" : "supplier";
+        if ([v.partyId, v.driverId, v.employeeId].filter(Boolean).length > 1) throw new Error("اختر المورد أو السائق أو الموظف، واحداً فقط");
+        const kind = (v.driverId || v.employeeId) && !v.partyId ? "custody" : "supplier";
         await createPayment(db, {
           paymentDate: cell.date(v.date, "التاريخ") ?? todayRiyadh(),
           kind,
           partyId: id(v.partyId),
           driverId: id(v.driverId),
+          employeeId: id(v.employeeId),
           amount: amountOf(v.amount),
           currencyCode: v.currency === "KWD" ? "KWD" : "SAR",
           method: methodOf(cell.required(v.method, "طريقة الدفع")),
@@ -179,18 +183,21 @@ export async function savePaymentSheet(payload: string): Promise<DocSheetResult>
       let kind = cur.kind;
       let partyId = has("partyId") ? id(v.partyId) : cur.partyId;
       let driverId = has("driverId") ? id(v.driverId) : cur.driverId;
+      let employeeId = has("employeeId") ? id(v.employeeId) : (cur.employeeId ?? null);
       if (kind === "supplier" || kind === "custody") {
-        // اختيار سائق دون مورد = صرف عهدة، والعكس سداد مورد
-        if (has("driverId") && driverId && !has("partyId")) partyId = null;
-        if (has("partyId") && partyId && !has("driverId")) driverId = null;
-        if (driverId && partyId) throw new Error("اختر المورد أو السائق، لا الاثنين");
-        kind = driverId ? "custody" : "supplier";
+        // الخانة التي اختيرت الآن تغلب: سائق أو موظف = صرف عهدة، ومورد = سداد
+        if (has("partyId") && partyId) [driverId, employeeId] = [has("driverId") ? driverId : null, has("employeeId") ? employeeId : null];
+        if (has("driverId") && driverId) [partyId, employeeId] = [has("partyId") ? partyId : null, has("employeeId") ? employeeId : null];
+        if (has("employeeId") && employeeId) [partyId, driverId] = [has("partyId") ? partyId : null, has("driverId") ? driverId : null];
+        if ([partyId, driverId, employeeId].filter(Boolean).length > 1) throw new Error("اختر المورد أو السائق أو الموظف، واحداً فقط");
+        kind = driverId || employeeId ? "custody" : "supplier";
       }
       await updatePayment(db, ch.id, {
         ...cur,
         kind,
         partyId,
         driverId,
+        employeeId,
         paymentDate: has("date") ? (cell.date(v.date, "التاريخ") ?? cur.paymentDate) : cur.paymentDate,
         amount: has("amount") ? amountOf(v.amount) : cur.amount,
         currencyCode: has("currency") ? (v.currency === "KWD" ? "KWD" : "SAR") : cur.currencyCode,

@@ -83,7 +83,7 @@ test("سند صرف من نافذة واحدة: حفظ وترحيل، ثم تع�
   await officeLogin(page);
   await page.goto("/payments?new=1");
   const form = page.getByRole("dialog");
-  await form.getByText("صرف عهدة لسائق", { exact: true }).click();
+  await form.getByText("صرف عهدة لسائق أو موظف", { exact: true }).click();
   await pick(page, form, /^السائق/, E2E.driver.name);
   await form.locator("input[name=amount]").fill("300");
   await form.locator("input[name=reference]").fill("PAY-EDIT-1");

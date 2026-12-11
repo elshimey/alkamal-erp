@@ -2,7 +2,7 @@ import { and, eq, or, sql } from "drizzle-orm";
 import Link from "next/link";
 import { db } from "@/db";
 import * as s from "@/db/schema";
-import { driverOptions, payFromTree, toAccountOptions } from "@/lib/lookups";
+import { driverOptions, officeEmployeeOptions, payFromTree, toAccountOptions } from "@/lib/lookups";
 import { payFromAccounts } from "@/lib/invoices";
 import { supplierOptions } from "@/lib/purchases";
 import { todayRiyadh } from "@/lib/dates";
@@ -24,13 +24,14 @@ const radio = "flex items-center gap-2 rounded-lg border border-gray-300 bg-whit
  * وعلى أي فاتورة مورد. المرحّل يُعاد ترحيله عند الحفظ. سند سداد القسط أو المصروف المستحق يُعدَّل
  * تاريخه وحسابه وطريقته ومرجعه فقط لأن مبلغه وجهته مربوطان بما سدده.
  */
-export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: { closeHref: string; canPost: boolean; payment?: typeof s.payments.$inferSelect | null; forInvoice?: number | null }) {
+export async function PaymentPanel({ closeHref, canPost, payment, forInvoice, startKind }: { closeHref: string; canPost: boolean; payment?: typeof s.payments.$inferSelect | null; forInvoice?: number | null; startKind?: "custody" }) {
   const p = payment ?? null;
   const allocated = p ? await db.select({ invoiceId: s.paymentAllocations.invoiceId }).from(s.paymentAllocations).where(eq(s.paymentAllocations.paymentId, p.id)) : [];
   const currentInvoice = allocated.length === 1 ? allocated[0].invoiceId : null;
-  const [suppliers, drivers, cashes, tree, invoices] = await Promise.all([
+  const [suppliers, drivers, staff, cashes, tree, invoices] = await Promise.all([
     supplierOptions(db),
     driverOptions(),
+    officeEmployeeOptions(),
     payFromAccounts(db),
     payFromTree(),
     db
@@ -49,7 +50,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
   const cashOpts = await toAccountOptions(cashes);
   const firstCash = cashes.find((a) => a.code.startsWith("1101")) ?? cashes[0];
   const locked = p?.kind === "expense" || p?.kind === "installment";
-  const kind = p?.kind ?? "supplier";
+  const kind = p?.kind ?? startKind ?? "supplier";
   const val = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   // «سدّدها» من فاتورة المورد: الجهة والمبلغ المتبقي والفاتورة جاهزة
   const inv = !p && forInvoice ? invoices.find((i) => i.id === forInvoice) : undefined;
@@ -89,7 +90,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
               </label>
               <label className={radio}>
                 <input id="pay-custody" type="radio" name="kind" value="custody" defaultChecked={kind === "custody"} className="accent-brand-600" />
-                صرف عهدة لسائق
+                صرف عهدة لسائق أو موظف
               </label>
             </span>
             <div className="group-has-[#pay-supplier:checked]/kind:block hidden">
@@ -99,14 +100,17 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice }: 
             </div>
             <div className="group-has-[#pay-custody:checked]/kind:block hidden">
               <p className="mb-2 rounded-lg bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900">
-                صرف العهدة يسلّم السائق نقداً يبقى عليه حتى يقدّم إيصالاته (ليس مصروفاً). ما دفعه موظف من عهدته لمصروف يُسجَّل في{" "}
+                هنا وحده تُصرف العهدة النقدية: تسلّم السائق أو الموظف نقداً يبقى عليه حتى يقدّم إيصالاته (ليس مصروفاً). عهدة الرحلة تُصرف أيضاً بهذا السند من «أرسلها للسائق» في الشحنة أو الفاتورة. ما دُفع من العهدة لمصروف يُسجَّل في{" "}
                 <Link href="/expenses?new=1" className="font-medium underline">
                   المصروفات
-                </Link>{" "}
-                بالدافع «الشركة» وعهدة الموظف، لا هنا.
+                </Link>
+                ، لا هنا.
               </p>
-              <PanelField label="السائق">
+              <PanelField label="السائق" hint="أو اختر الموظف تحته">
                 <FormCombo name="driverId" defaultValue={val(p?.driverId)} options={drivers} create="driver" placeholder="اكتب اسم السائق…" />
+              </PanelField>
+              <PanelField label="أو موظف المكتب" hint="يُفتح له حساب عهدة تحت 1105 إن لم يكن له">
+                <FormCombo name="employeeId" defaultValue={val(p?.employeeId)} options={staff} placeholder="اكتب اسم الموظف…" />
               </PanelField>
             </div>
           </div>
