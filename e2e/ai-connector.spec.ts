@@ -4,6 +4,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { E2E } from "./data";
+import { officeLogin, sql } from "./helpers";
 
 const CALLBACK = "https://claude.ai/api/mcp/auth_callback";
 const verifier = randomBytes(40).toString("base64url");
@@ -79,4 +80,22 @@ test("الرفض يعيد كلود دون رمز", async ({ page, request }) => 
   await page.getByRole("button", { name: "رفض" }).click();
   await expect.poll(landed).toContain("error=access_denied");
   expect(landed()).not.toContain("code=");
+});
+
+test("شريط الربط أعلى الرئيسية: «كيف أربط؟» يفتح خطوات Claude وChatGPT، و× يخفيه", async ({ page }) => {
+  await sql`delete from platform.ai_grants`; // دون ربط سابق يظهر الشريط
+  await officeLogin(page);
+  await page.goto("/");
+  const tip = page.getByTestId("ai-tip");
+  await expect(tip).toContainText("Claude");
+  await tip.getByRole("link", { name: "كيف أربط؟" }).click();
+  await expect(page).toHaveURL(/\/settings\/ai/);
+  await expect(page.getByTestId("ai-steps")).toContainText("Add custom connector");
+  await page.getByTestId("ai-apps").getByRole("link", { name: /ChatGPT/ }).click();
+  await expect(page.getByTestId("ai-steps")).toContainText("Developer mode");
+  await page.goto("/");
+  await page.getByTestId("ai-tip").getByRole("button", { name: "إغلاق" }).click();
+  await expect(page.getByTestId("ai-tip")).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByTestId("ai-tip")).toHaveCount(0);
 });

@@ -13,13 +13,14 @@ import { listHref, parseDocFilter, type DocListParams } from "@/lib/doc-filters"
 import { CUSTODY_KIND, CUSTODY_STATUS } from "@/data/hr";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
+import { DocSheet, type DocSheetRow } from "@/components/doc-sheet";
 import { Badge, EmptyRow, Field, Input, LinkButton, PageHeader, Select, Table, Td } from "@/components/ui";
 import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection";
 import { BulkPdfButton } from "@/components/bulk-pdf";
 import { DocToolbar } from "@/components/doc-toolbar";
 import { Icon } from "@/components/icons";
 import { CustodyDocument } from "@/components/custody-document";
-import { bulkCustody, closeCustodyAction, custodyStep, deliverCustodyAction, saveCustodyRows } from "../actions";
+import { bulkCustody, closeCustodyAction, custodyStep, deliverCustodyAction, saveCustodyRows, saveCustodySheet } from "../actions";
 import { EntryPanel, fmt, HrTabs, Kpis, YES_NO } from "../ui";
 import { custodyAccountBalances } from "@/lib/purchases";
 import { CustodyBalances } from "./custody-balances";
@@ -37,7 +38,7 @@ const BULK_FORM = "bulk-custody";
 const stepBack = (c: { status: string; isOpening: boolean }) => ["settled", "returned", "approved"].includes(c.status) || (c.status === "delivered" && !c.isOpening);
 const STATUSES = Object.fromEntries(Object.entries(CUSTODY_STATUS).map(([k, v]) => [k, v.label]));
 
-export default async function CustodyPage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string; new?: string; view?: string }> }) {
+export default async function CustodyPage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string; new?: string; view?: string; add?: string }> }) {
   const user = await requirePermission("custody", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -72,7 +73,13 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
   const cashOpen = open.filter((x) => x.c.kind === "cash").reduce((t, x) => t + Number(x.c.amount) - Number(x.c.returnedAmount), 0);
   const kindOpen = open.filter((x) => x.c.kind === "in_kind").reduce((t, x) => t + Number(x.c.amount), 0);
   const waiting = all.filter((x) => x.c.status === "draft" || x.c.status === "approved").length;
-  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
+  const canEdit = can(user.perms, "custody", "update");
+  const view = sp.view === "sheet" && canEdit ? "sheet" : "table";
+  const keep = (["q", "period", "status", "kind", "employee"] as const).map((k) => (sp[k] ? `&${k}=${encodeURIComponent(sp[k]!)}` : "")).join("");
+  // إجمالي القائمة المعروضة دون الملغاة: النقدية والعينية كلٌّ وحده لأن العينية قيمة تقديرية بلا قيد
+  const live = list.filter((x) => x.c.status !== "cancelled");
+  const kindTotal = (k: "cash" | "in_kind") => live.filter((x) => x.c.kind === k).reduce((t, x) => t + Number(x.c.amount), 0);
+  const kindOptions = Object.entries(CUSTODY_KIND).map(([value, label]) => ({ value, label }));
   const selectable = canApprove ? list.filter((x) => x.c.status === "draft" || x.c.status === "approved") : [];
 
   return (
@@ -81,7 +88,7 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
         title="الموارد البشرية"
         description="العينية (جوال، عدة، بطاقة وقود) سجل رقابي بقيمتها دون قيد. العهدة النقدية تُصرف من «سندات الصرف» (صرف عهدة) للسائق أو الموظف، وما صُرف منها يُسجل في «المصروفات»؛ هنا أرصدتها وإغلاق ما سُلّم سابقاً بإعادة المتبقي. لا تُنهى خدمة موظف عليه عهدة مفتوحة."
       >
-        <HrAddBar base={BASE} label="عهدة" view={view} canCreate={canCreate} />
+        <HrAddBar base={BASE} label="عهدة" view={view} canCreate={canCreate} canEdit={canEdit} keep={keep} />
       </PageHeader>
       {sp.new === "1" && canCreate && <CustodyPanel closeHref={BASE} />}
       <HrTabs active="custody" />
@@ -95,14 +102,14 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
       />
       <CustodyBalances rows={balances} />
 
-      {view === "sheet" && (
-        <EntryPanel open icon="handover" title="تسجيل عُهد (الورقة)" hint="اكتب أو الصق من Excel أو ارفع ملفاً؛ «افتتاحية» للعهد القائمة قبل البرنامج">
+      {sp.add === "1" && canCreate && (
+        <EntryPanel open icon="handover" title="إدخال جماعي: عُهد" hint="اكتب أو الصق من Excel أو ارفع ملفاً؛ «افتتاحية» للعهد القائمة قبل البرنامج">
           <SheetEditor
             templateName="العهد"
             action={saveCustodyRows}
             initialRows={3}
             columns={[
-              { key: "kind", label: "النوع", type: "select", required: true, width: "6rem", options: Object.entries(CUSTODY_KIND).map(([value, label]) => ({ value, label })) },
+              { key: "kind", label: "النوع", type: "select", required: true, width: "6rem", options: kindOptions },
               { key: "employeeId", label: "الموظف", type: "select", required: true, options: employees, width: "11rem" },
               { key: "docDate", label: "التاريخ", type: "date", placeholder: today },
               { key: "description", label: "الوصف", required: true, width: "14rem", placeholder: "جوال، عدة، مبلغ مصاريف طريق…" },
@@ -221,6 +228,34 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
         </section>
       )}
 
+      {view === "sheet" ? (
+        <DocSheet
+          action={saveCustodySheet}
+          emptyText={filter.q || filter.status || filter.kind || filter.employeeId ? "لا توجد عهد بهذه الشروط" : "لا توجد عهد بعد"}
+          openLabel="معاينة العهدة"
+          addRows={canCreate ? { label: "عهدة جديدة", defaults: { kind: "in_kind", docDate: today, quantity: "1" } } : undefined}
+          columns={[
+            { key: "status", label: "الحالة", type: "badge", width: "9rem" },
+            { key: "number", label: "الرقم", ltr: true, width: "8rem" },
+            { key: "kind", label: "النوع", type: "select", editable: true, options: kindOptions, width: "6rem" },
+            { key: "employeeId", label: "الموظف", type: "select", editable: true, options: employees, width: "11rem" },
+            { key: "docDate", label: "التاريخ", type: "date", editable: true, width: "8.5rem" },
+            { key: "description", label: "الوصف", editable: true, width: "14rem" },
+            { key: "quantity", label: "الكمية", type: "number", editable: true, width: "5rem" },
+            { key: "amount", label: "المبلغ / القيمة", type: "number", editable: true, width: "7rem" },
+            { key: "serialNo", label: "الرقم التسلسلي", ltr: true, editable: true, width: "8rem" },
+            { key: "notes", label: "ملاحظات", editable: true, width: "9rem" },
+          ]}
+          rows={list.map(({ c }): DocSheetRow => ({
+            id: c.id,
+            href: listHref(BASE, sp, { open: String(c.id), view: undefined }),
+            editable: c.status === "draft" && !c.isOpening,
+            cells: { number: c.number, kind: c.kind, employeeId: String(c.employeeId), docDate: c.docDate, description: c.description, quantity: c.quantity, amount: c.amount, serialNo: c.serialNo ?? "", notes: c.notes ?? "" },
+            badges: { status: { label: CUSTODY_STATUS[c.status].label, tone: CUSTODY_STATUS[c.status].tone } },
+          }))}
+        />
+      ) : (
+        <>
       {selectable.length > 0 && (
         <ActionForm id={BULK_FORM} action={bulkCustody} className="mb-3 flex flex-wrap items-end gap-3 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
           <SelectionTotal form={BULK_FORM} noun="عهدة" />
@@ -321,9 +356,11 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
                 {employee}
                 <div className="text-xs font-normal text-gray-500">{isDriver ? "سائق" : "إداري"}</div>
               </Td>
-              <Td>
-                {c.description}
-                {c.serialNo && <div className="ltr-nums text-xs text-gray-400">{c.serialNo}</div>}
+              <Td className="max-w-[16rem]">
+                <span className="block truncate print:overflow-visible print:whitespace-normal" title={c.description}>
+                  {c.description}
+                </span>
+                {c.serialNo && <span className="ltr-nums block truncate text-xs text-gray-400">{c.serialNo}</span>}
               </Td>
               <Td>
                 <Badge tone={c.kind === "cash" ? "amber" : "blue"}>{CUSTODY_KIND[c.kind]}</Badge>
@@ -345,8 +382,27 @@ export default async function CustodyPage({ searchParams }: { searchParams: Prom
             </tr>
           );
         })}
+        {live.length > 0 && (
+          <tr className="bg-[#f7faf9] font-semibold">
+            <Td />
+            <Td>الإجمالي</Td>
+            <Td className="text-xs font-normal text-gray-500">{list.length} عهدة</Td>
+            <Td />
+            <Td className="text-xs font-normal text-gray-500">دون الملغاة</Td>
+            <Td />
+            <Td className="ltr-nums whitespace-nowrap text-xs">
+              <span className="block">{fmt(kindTotal("cash"))} نقدية</span>
+              {kindTotal("in_kind") > 0 && <span className="block font-normal text-gray-500">{fmt(kindTotal("in_kind"))} عينية</span>}
+            </Td>
+            <Td />
+            <Td />
+            <Td />
+          </tr>
+        )}
       </Table>
       </div>
+        </>
+      )}
     </>
   );
 }

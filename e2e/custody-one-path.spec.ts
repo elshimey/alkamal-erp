@@ -1,6 +1,7 @@
 // صرف العهدة النقدية طريق واحد (قرار أحمد 2026-12-11): سند صرف «صرف عهدة» للسائق أو لموظف المكتب،
 // وصفحة العهد في الموارد البشرية لا تصرف نقداً بل توجّه لسند الصرف.
 import { expect, test } from "@playwright/test";
+import { E2E } from "./data";
 import { officeLogin, pick, sql, unbalancedEntries } from "./helpers";
 
 const NAME = "موظف عهدة السند";
@@ -39,4 +40,13 @@ test("صرف عهدة لموظف المكتب من سند الصرف، والع�
   await expect(panel.getByRole("link", { name: /سند صرف «صرف عهدة»/ })).toBeVisible();
   expect((await sql`select count(*)::int as n from custody_docs where description = 'نقدية جديدة'`)[0].n).toBe(0);
   expect(await unbalancedEntries()).toEqual([]);
+});
+
+test("من يملك صلاحية سندات الصرف دون العهد لا يصرف عهدة (قرار أحمد 2026-12-11)", async ({ page }) => {
+  await officeLogin(page, { company: E2E.company, login: E2E.payOnly.login, password: E2E.payOnly.password });
+  await page.goto("/payments?new=1&kind=custody");
+  const form = page.getByRole("dialog");
+  await expect(form.locator("#pay-supplier")).toBeChecked();
+  await expect(form.locator("#pay-custody")).toHaveCount(0);
+  await expect(form.getByText("صرف العهدة يحتاج صلاحية «العُهد النقدية والعينية» أيضاً")).toBeVisible();
 });

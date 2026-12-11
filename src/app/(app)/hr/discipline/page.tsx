@@ -12,10 +12,11 @@ import { listHref, parseDocFilter, type DocListParams } from "@/lib/doc-filters"
 import { HR_ACTION_KIND, HR_ACTION_STATUS } from "@/data/hr";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
+import { DocSheet, type DocSheetRow } from "@/components/doc-sheet";
 import { Badge, EmptyRow, Field, PageHeader, Select, Table, Td } from "@/components/ui";
 import { RowCheck, SelectAll, SelectionTotal } from "@/components/row-selection";
 import { DocToolbar } from "@/components/doc-toolbar";
-import { bulkHrActions, hrActionStep, saveHrActionRows } from "../actions";
+import { bulkHrActions, hrActionStep, saveHrActionRows, saveHrActionSheet } from "../actions";
 import { EntryPanel, fmt, HrTabs, Kpis } from "../ui";
 import { HrActionPanel, HrAddBar } from "../panels";
 import { EdgeCell, NumDateCell, CountedStatusTabs } from "@/components/desk-list";
@@ -25,7 +26,7 @@ const BULK_FORM = "bulk-hr-actions";
 const STATUSES = Object.fromEntries(Object.entries(HR_ACTION_STATUS).map(([k, v]) => [k, v.label]));
 type Kind = keyof typeof HR_ACTION_KIND;
 
-export default async function DisciplinePage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string; new?: string; view?: string }> }) {
+export default async function DisciplinePage({ searchParams }: { searchParams: Promise<DocListParams & { kind?: string; employee?: string; new?: string; view?: string; add?: string }> }) {
   const user = await requirePermission("hr_actions", "view");
   const sp = await searchParams;
   const today = todayRiyadh();
@@ -53,7 +54,13 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
   const drafts = list.filter((x) => x.a.status === "draft");
   const sum = (k: Kind) => month.filter((x) => x.a.kind === k).reduce((t, x) => t + Number(x.a.amount), 0);
   const canCreate = can(user.perms, "hr_actions", "create");
-  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
+  const canEdit = can(user.perms, "hr_actions", "update");
+  const view = sp.view === "sheet" && canEdit ? "sheet" : "table";
+  const keep = (["q", "period", "status", "kind", "employee"] as const).map((k) => (sp[k] ? `&${k}=${encodeURIComponent(sp[k]!)}` : "")).join("");
+  // إجمالي القائمة المعروضة (كل الصفحات): الجزاءات والحوافز ونقاط الإنذار (ما لم يُلغَ)
+  const live = list.filter((x) => x.a.status !== "cancelled");
+  const totalOf = (k: Kind) => live.filter((x) => x.a.kind === k).reduce((t, x) => t + Number(x.a.amount), 0);
+  const pointsTotal = live.filter((x) => x.a.kind === "warning").reduce((t, x) => t + Number(x.a.points), 0);
   const selectable = canApprove || canCancel ? list.filter((x) => x.a.status !== "cancelled" && !(x.a.payrollRunId && x.runStatus !== "draft")) : [];
 
   return (
@@ -62,7 +69,7 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
         title="الموارد البشرية"
         description={`الإنذار يخصم ${settings.warningPoints} نقطة من تقييم الشهر (تُعدّل لكل إنذار). الجزاء يُخصم من الراتب ويُحتجز في حساب 2116 لصالح العمال كما يشترط نظام العمل، والحافز يضاف للراتب. كلاهما يدخل مسير شهره تلقائياً بعد الاعتماد، وإن كان مسير شهره معتمداً يدخل أول مسير بعده ويظهر اسمه.`}
       >
-        <HrAddBar base={BASE} label="إنذار أو جزاء أو حافز" view={view} canCreate={canCreate} />
+        <HrAddBar base={BASE} label="إنذار أو جزاء أو حافز" view={view} canCreate={canCreate} canEdit={canEdit} keep={keep} />
       </PageHeader>
       {sp.new === "1" && canCreate && <HrActionPanel closeHref={BASE} kind={sp.kind} />}
       <HrTabs active="actions" />
@@ -75,8 +82,8 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
         ]}
       />
 
-      {view === "sheet" && (
-        <EntryPanel open icon="alert" title="إنذارات وجزاءات وحوافز (الورقة)" hint="صف لكل مستند: اكتب أو الصق من Excel أو ارفع ملفاً">
+      {sp.add === "1" && canCreate && (
+        <EntryPanel open icon="alert" title="إدخال جماعي: إنذارات وجزاءات وحوافز" hint="صف لكل مستند: اكتب أو الصق من Excel أو ارفع ملفاً">
           <SheetEditor
             templateName="الإنذارات والجزاءات والحوافز"
             action={saveHrActionRows}
@@ -116,6 +123,32 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
         <button className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50">تصفية</button>
       </form>
 
+      {view === "sheet" ? (
+        <DocSheet
+          action={saveHrActionSheet}
+          emptyText={filter.q || filter.status || filter.kind || filter.employeeId ? "لا توجد مستندات بهذه الشروط" : "لا توجد إنذارات ولا جزاءات ولا حوافز بعد"}
+          openLabel="عرضه في الجدول"
+          addRows={canCreate ? { label: "مستند جديد", defaults: { kind: "warning", actionDate: today, points: String(settings.warningPoints) } } : undefined}
+          columns={[
+            { key: "status", label: "الحالة", type: "badge", width: "7rem" },
+            { key: "number", label: "الرقم", ltr: true, width: "8rem" },
+            { key: "kind", label: "النوع", type: "select", editable: true, width: "6rem", options: Object.entries(HR_ACTION_KIND).map(([value, k]) => ({ value, label: k.label })) },
+            { key: "employeeId", label: "الموظف", type: "select", editable: true, options: employees, width: "11rem" },
+            { key: "actionDate", label: "التاريخ", type: "date", editable: true, width: "8.5rem" },
+            { key: "reason", label: "السبب", editable: true, width: "18rem" },
+            { key: "amount", label: "المبلغ (جزاء أو حافز)", type: "number", editable: true, width: "8rem" },
+            { key: "points", label: "نقاط الإنذار", type: "number", editable: true, width: "6rem" },
+          ]}
+          rows={list.map(({ a }): DocSheetRow => ({
+            id: a.id,
+            href: `${BASE}?q=${encodeURIComponent(a.number)}`,
+            editable: a.status === "draft",
+            cells: { number: a.number, kind: a.kind, employeeId: String(a.employeeId), actionDate: a.actionDate, reason: a.reason, amount: a.amount, points: String(a.points) },
+            badges: { status: { label: HR_ACTION_STATUS[a.status].label, tone: HR_ACTION_STATUS[a.status].tone } },
+          }))}
+        />
+      ) : (
+        <>
       {selectable.length > 0 && (
         <ActionForm id={BULK_FORM} action={bulkHrActions} className="mb-3 flex flex-wrap items-end gap-3 rounded-2xl bg-white px-4 py-2.5 shadow-sm">
           <SelectionTotal form={BULK_FORM} noun="مستند" />
@@ -139,7 +172,11 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
             <Td>
               <Badge tone={HR_ACTION_KIND[a.kind].tone}>{HR_ACTION_KIND[a.kind].label}</Badge>
             </Td>
-            <Td>{a.reason}</Td>
+            <Td className="max-w-[18rem]">
+              <span className="block truncate print:overflow-visible print:whitespace-normal" title={a.reason}>
+                {a.reason}
+              </span>
+            </Td>
             <Td className="ltr-nums whitespace-nowrap">
               {a.kind === "warning" ? <span className="text-amber-700">−{a.points} نقطة</span> : <span className={a.kind === "penalty" ? "text-red-600" : "text-green-700"}>{a.kind === "penalty" ? "−" : "+"}{fmt(a.amount)}</span>}
             </Td>
@@ -181,7 +218,27 @@ export default async function DisciplinePage({ searchParams }: { searchParams: P
             <EdgeCell tone={HR_ACTION_STATUS[a.status].tone} />
           </tr>
         ))}
+        {live.length > 0 && (
+          <tr className="bg-[#f7faf9] font-semibold">
+            <Td />
+            <Td>الإجمالي</Td>
+            <Td className="text-xs font-normal text-gray-500">{list.length} مستند</Td>
+            <Td />
+            <Td className="text-xs font-normal text-gray-500">دون الملغى</Td>
+            <Td className="ltr-nums whitespace-nowrap text-xs">
+              <span className="block text-red-600">−{fmt(totalOf("penalty"))} جزاءات</span>
+              <span className="block text-green-700">+{fmt(totalOf("incentive"))} حوافز</span>
+              {pointsTotal > 0 && <span className="block text-gray-600">−{pointsTotal} نقطة</span>}
+            </Td>
+            <Td />
+            <Td />
+            <Td />
+            <Td />
+          </tr>
+        )}
       </Table>
+        </>
+      )}
       <p className="mt-3 text-xs text-gray-500">
         مخالفات السائق المرورية {settings.violationsAsWarnings ? "تُحسب إنذارات" : "لا تُحسب إنذارات"} في التقييم الشهري. تعديل النقاط والإعدادات من{" "}
         <Link href="/settings/hr" className="text-brand-700 underline">

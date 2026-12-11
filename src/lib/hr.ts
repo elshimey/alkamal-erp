@@ -140,7 +140,8 @@ export interface CustodyInput {
 export const CUSTODY_CASH_MSG = "العهدة النقدية تُصرف من [سند صرف «صرف عهدة»](/payments?new=1&kind=custody) للسائق أو الموظف، لا من هنا";
 
 /** مستند عهدة جديد مسودةً. العهدة الافتتاحية تُسجل مسلّمة مباشرة بلا قيد لأن رصيدها في القيد الافتتاحي. */
-export async function createCustody(db: Db | Tx, input: CustodyInput) {
+/** فحوص مستند العهدة المشتركة بين الإنشاء والتعديل من الورقة. */
+async function checkCustody(db: Db | Tx, input: CustodyInput) {
   if (input.kind === "cash" && !input.isOpening) throw new Error(CUSTODY_CASH_MSG);
   const description = input.description.trim();
   if (!description) throw new Error("وصف العهدة إلزامي");
@@ -150,6 +151,11 @@ export async function createCustody(db: Db | Tx, input: CustodyInput) {
   const quantity = input.quantity ?? 1;
   if (!(quantity > 0)) throw new Error("الكمية أكبر من صفر");
   await activeEmployee(db, input.employeeId);
+  return { description, amount, quantity };
+}
+
+export async function createCustody(db: Db | Tx, input: CustodyInput) {
+  const { description, amount, quantity } = await checkCustody(db, input);
   // العهدة النقدية الافتتاحية: يُفتح حساب العهدة (أو يُربط الموجود) الآن ليُقيد عليه الرصيد الافتتاحي
   if (input.isOpening && input.kind === "cash") await db.transaction((tx) => custodyAccountFor(tx, input.employeeId));
   const number = await nextDocumentNumber(db, "custody", "CUS", Number(input.docDate.slice(0, 4)));
@@ -178,6 +184,21 @@ async function lockCustody(tx: Tx, id: number) {
   const [c] = await tx.select().from(s.custodyDocs).where(eq(s.custodyDocs.id, id)).for("update");
   if (!c) throw new Error("مستند العهدة غير موجود");
   return c;
+}
+
+/** تعديل مستند عهدة مسودة من الورقة (لا قيد عليه بعد). المعتمد أو المسلّم يُلغى أو يُرجع أولاً. */
+export async function updateCustody(db: Db, id: number, input: CustodyInput) {
+  return db.transaction(async (tx) => {
+    const c = await lockCustody(tx, id);
+    if (c.status !== "draft" || c.isOpening) throw new Error(`${c.number} ليس مسودة: يُعدَّل المسودة فقط`);
+    const { description, amount, quantity } = await checkCustody(tx, input);
+    const [row] = await tx
+      .update(s.custodyDocs)
+      .set({ kind: input.kind, employeeId: input.employeeId, docDate: input.docDate, description, quantity: String(quantity), amount: String(amount), serialNo: input.serialNo?.trim() || null, notes: input.notes?.trim() || null })
+      .where(eq(s.custodyDocs.id, id))
+      .returning();
+    return row;
+  });
 }
 
 /** يوحّد اسم حساب العهدة للمقارنة: «عهدة – أحمد علي» و«عهدة-أحمد  علي» و«أحمد علي» سواء. */
@@ -420,7 +441,8 @@ export interface HrActionInput {
   userId?: number;
 }
 
-export async function createHrAction(db: Db | Tx, input: HrActionInput) {
+/** فحوص الإنذار والجزاء والحافز المشتركة بين الإنشاء والتعديل من الورقة. */
+async function checkHrAction(db: Db | Tx, input: HrActionInput) {
   const reason = input.reason.trim();
   if (!reason) throw new Error("السبب إلزامي");
   await activeEmployee(db, input.employeeId);
@@ -433,6 +455,11 @@ export async function createHrAction(db: Db | Tx, input: HrActionInput) {
     amount = r2(input.amount ?? 0);
     if (!(amount > 0)) throw new Error(`مبلغ ${input.kind === "penalty" ? "الجزاء" : "الحافز"} إلزامي`);
   }
+  return { reason, amount, points };
+}
+
+export async function createHrAction(db: Db | Tx, input: HrActionInput) {
+  const { reason, amount, points } = await checkHrAction(db, input);
   const number = await nextDocumentNumber(db, "hr_action", "HRA", Number(input.actionDate.slice(0, 4)));
   const [row] = await db
     .insert(s.hrActions)
@@ -445,6 +472,21 @@ async function lockAction(tx: Tx, id: number) {
   const [a] = await tx.select().from(s.hrActions).where(eq(s.hrActions.id, id)).for("update");
   if (!a) throw new Error("المستند غير موجود");
   return a;
+}
+
+/** تعديل إنذار أو جزاء أو حافز مسودة من الورقة. المعتمد يُلغى أولاً. */
+export async function updateHrAction(db: Db, id: number, input: HrActionInput) {
+  return db.transaction(async (tx) => {
+    const a = await lockAction(tx, id);
+    if (a.status !== "draft") throw new Error(`${a.number} ليس مسودة: يُعدَّل المسودة فقط`);
+    const { reason, amount, points } = await checkHrAction(tx, input);
+    const [row] = await tx
+      .update(s.hrActions)
+      .set({ kind: input.kind, employeeId: input.employeeId, actionDate: input.actionDate, amount: String(amount), points, reason })
+      .where(eq(s.hrActions.id, id))
+      .returning();
+    return row;
+  });
 }
 
 export async function approveHrAction(db: Db, id: number, userId?: number) {
@@ -510,7 +552,8 @@ export interface LeaveInput {
   userId?: number;
 }
 
-export async function createLeave(db: Db | Tx, input: LeaveInput) {
+/** فحوص طلب الإجازة المشتركة بين الإنشاء والتعديل من الورقة (exceptId = الطلب نفسه عند التعديل). */
+async function checkLeave(db: Db | Tx, input: LeaveInput, exceptId?: number) {
   if (!input.fromDate || !input.toDate || input.toDate < input.fromDate) throw new Error("تاريخ النهاية قبل البداية");
   const days = inclusiveDays(input.fromDate, input.toDate);
   if (days > 365) throw new Error("مدة الإجازة أطول من سنة");
@@ -526,6 +569,7 @@ export async function createLeave(db: Db | Tx, input: LeaveInput) {
         inArray(s.leaveRequests.status, ["pending", "approved"]),
         lte(s.leaveRequests.fromDate, input.toDate),
         gte(s.leaveRequests.toDate, input.fromDate),
+        exceptId ? ne(s.leaveRequests.id, exceptId) : undefined,
       ),
     )
     .limit(1);
@@ -540,6 +584,11 @@ export async function createLeave(db: Db | Tx, input: LeaveInput) {
       if (days > left) throw new Error(`${NEG_CONFIRM}رصيد ${type.nameAr} المتبقي ${left} يوم من ${quota}، والطلب ${days} يوم.\nهل تريد تسجيله رغم ذلك؟ (اعتماده يحتاج «اعتماد رغم تجاوز الرصيد»، أو اختر إجازة بدون راتب)`);
     }
   }
+  return { type, days };
+}
+
+export async function createLeave(db: Db | Tx, input: LeaveInput) {
+  const { type, days } = await checkLeave(db, input);
   const number = await nextDocumentNumber(db, "leave", "LV", Number(input.fromDate.slice(0, 4)));
   const [row] = await db
     .insert(s.leaveRequests)
@@ -577,6 +626,21 @@ async function lockLeave(tx: Tx, id: number) {
   const [l] = await tx.select().from(s.leaveRequests).where(eq(s.leaveRequests.id, id)).for("update");
   if (!l) throw new Error("طلب الإجازة غير موجود");
   return l;
+}
+
+/** تعديل طلب إجازة منتظر من الورقة. المعتمد يُلغى أولاً ثم يُطلب من جديد. */
+export async function updateLeave(db: Db, id: number, input: LeaveInput) {
+  return db.transaction(async (tx) => {
+    const l = await lockLeave(tx, id);
+    if (l.status !== "pending") throw new Error(`${l.number} ليس بانتظار الاعتماد: يُعدَّل المنتظر فقط`);
+    const { type, days } = await checkLeave(tx, input, id);
+    const [row] = await tx
+      .update(s.leaveRequests)
+      .set({ employeeId: input.employeeId, typeId: type.id, fromDate: input.fromDate, toDate: input.toDate, days, reason: input.reason?.trim() || null })
+      .where(eq(s.leaveRequests.id, id))
+      .returning();
+    return row;
+  });
 }
 
 /** المتبقي من رصيد نوع كل طلب منتظر (null = نوع بلا حد)، لتظهر الطلبات التي تتجاوزه في القائمة. */

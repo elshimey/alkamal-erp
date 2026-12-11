@@ -50,7 +50,7 @@ import {
 import { parseDocFilter } from "@/lib/doc-filters";
 import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, paymentToInput, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, linkOrderPurchaseInvoice, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
-import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateEmployee } from "@/lib/payroll";
+import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
 import { computePayrollLine } from "@/data/payroll";
 import { accountLedger, balanceSheet, costCenterProfit, incomeStatement, previousRange, trialBalance, vatReturn } from "@/lib/reports";
@@ -2994,6 +2994,47 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     expect(await hr.driverLeaveOn(db, drv.id, `${YEAR}-12-15`)).toBeNull();
     const dash = await hr.hrDashboard(db, `${YEAR}-12-12`);
     expect(dash.onLeave.map((x) => x.name)).toContain("سائق المقدم");
+  });
+
+  it("ورقة الموارد البشرية: تعديل ما لم يُعتمد فقط بفحص الإنشاء نفسه (الإجازة والجزاء والعهدة والسلفة)", async () => {
+    const emp = await createEmployee(db, { nameAr: "موظف الورقة", hireDate: `${YEAR}-01-01`, basicSalary: 5000 });
+    const emp2 = await createEmployee(db, { nameAr: "موظف الورقة الثاني", hireDate: `${YEAR}-01-01`, basicSalary: 4000 });
+    const [annual] = await db.select().from(s.leaveTypes).where(eq(s.leaveTypes.isAnnual, true));
+
+    // الإجازة: تعديل المنتظرة، والتداخل يستثني الطلب نفسه، والمعتمدة لا تُعدَّل
+    const lv = await hr.createLeave(db, { employeeId: emp.id, typeId: annual.id, fromDate: `${YEAR}-06-01`, toDate: `${YEAR}-06-03` });
+    const moved = await hr.updateLeave(db, lv.id, { employeeId: emp.id, typeId: annual.id, fromDate: `${YEAR}-06-02`, toDate: `${YEAR}-06-05`, reason: "سفر" });
+    expect(moved).toMatchObject({ number: lv.number, days: 4, reason: "سفر", status: "pending" });
+    const other = await hr.createLeave(db, { employeeId: emp.id, typeId: annual.id, fromDate: `${YEAR}-06-10`, toDate: `${YEAR}-06-10` });
+    await expect(hr.updateLeave(db, other.id, { employeeId: emp.id, typeId: annual.id, fromDate: `${YEAR}-06-05`, toDate: `${YEAR}-06-06` })).rejects.toThrow("تتداخل");
+    await expect(hr.updateLeave(db, lv.id, { employeeId: emp.id, typeId: annual.id, fromDate: `${YEAR}-06-09`, toDate: `${YEAR}-06-08` })).rejects.toThrow();
+    await hr.approveLeave(db, lv.id);
+    await expect(hr.updateLeave(db, lv.id, { employeeId: emp.id, typeId: annual.id, fromDate: `${YEAR}-06-02`, toDate: `${YEAR}-06-02` })).rejects.toThrow("المنتظر");
+
+    // الجزاء: المسودة تُعدَّل (والجزاء بلا مبلغ مرفوض كالإنشاء)، والمعتمد لا
+    const pen = await hr.createHrAction(db, { kind: "penalty", employeeId: emp.id, actionDate: `${YEAR}-06-05`, amount: 100, reason: "تأخر" });
+    const pen2 = await hr.updateHrAction(db, pen.id, { kind: "penalty", employeeId: emp2.id, actionDate: `${YEAR}-06-06`, amount: 150, reason: "تأخر متكرر" });
+    expect(pen2).toMatchObject({ number: pen.number, employeeId: emp2.id, amount: "150.000", reason: "تأخر متكرر" });
+    await expect(hr.updateHrAction(db, pen.id, { kind: "penalty", employeeId: emp2.id, actionDate: `${YEAR}-06-06`, reason: "بلا مبلغ" })).rejects.toThrow("مبلغ");
+    await hr.approveHrAction(db, pen.id);
+    await expect(hr.updateHrAction(db, pen.id, { kind: "penalty", employeeId: emp2.id, actionDate: `${YEAR}-06-06`, amount: 10, reason: "x" })).rejects.toThrow("مسودة");
+
+    // العهدة: المسودة تُعدَّل، والمعتمدة والافتتاحية لا (لا قيد يُمس)
+    const cu = await hr.createCustody(db, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-06-01`, description: "جوال", amount: 500 });
+    expect(await hr.updateCustody(db, cu.id, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "جوال وشاحن", amount: 700 })).toMatchObject({ amount: "700.000", description: "جوال وشاحن", journalEntryId: null });
+    // العهدة النقدية من سند الصرف وحده: تحويل المسودة إلى نقدية من الورقة مرفوض أيضاً
+    await expect(hr.updateCustody(db, cu.id, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "نقد", amount: 700 })).rejects.toThrow("سند صرف");
+    await hr.approveCustody(db, cu.id);
+    await expect(hr.updateCustody(db, cu.id, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "x", amount: 1 })).rejects.toThrow("مسودة");
+    const op = await hr.createCustody(db, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-01-01`, description: "جوال", amount: 900, isOpening: true });
+    await expect(hr.updateCustody(db, op.id, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-01-01`, description: "جوال", amount: 1 })).rejects.toThrow("مسودة");
+
+    // السلفة: المنتظرة تُعدَّل بفحص القسط، والمصروفة لا
+    const ad = await createAdvance(db, { employeeId: emp.id, advanceDate: `${YEAR}-06-01`, amount: 1000, installment: 500 });
+    expect(await updateAdvance(db, ad.id, { employeeId: emp2.id, advanceDate: `${YEAR}-06-02`, amount: 1200, installment: 400 })).toMatchObject({ employeeId: emp2.id, amount: "1200.000", installment: "400.000", status: "pending" });
+    await expect(updateAdvance(db, ad.id, { employeeId: emp2.id, advanceDate: `${YEAR}-06-02`, amount: 100, installment: 200 })).rejects.toThrow("القسط");
+    await payAdvance(db, ad.id, { cashAccountId: acc["110101"] });
+    await expect(updateAdvance(db, ad.id, { employeeId: emp2.id, advanceDate: `${YEAR}-06-02`, amount: 1200, installment: 400 })).rejects.toThrow("مصروفة");
   });
 
   it("التسوية البنكية: تأشير الحركات حتى يصبح الفرق صفراً، والرسوم تُرحّل وتُطابق، والمعلق ينتقل للتسوية التالية", async () => {
