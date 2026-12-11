@@ -48,7 +48,7 @@ import {
   updateDraftInvoice,
 } from "@/lib/invoices";
 import { parseDocFilter } from "@/lib/doc-filters";
-import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
+import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, paymentToInput, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, linkOrderPurchaseInvoice, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
 import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
@@ -2889,33 +2889,41 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       (await db.select({ l: s.journalLines, code: s.accounts.code }).from(s.journalLines).innerJoin(s.accounts, eq(s.accounts.id, s.journalLines.accountId)).where(eq(s.journalLines.entryId, entryId))).map(({ l, code }) => ({ code, account: l.accountId, debit: Number(l.debitBase), credit: Number(l.creditBase) }));
     const emp = await createEmployee(db, { nameAr: "موظفة الموارد", hireDate: `${YEAR}-01-01`, basicSalary: 6000 });
 
-    // العهدة النقدية: تسليم بقيد، ثم تسوية بإعادة ومصروف؛ والافتتاحية بلا قيد
-    const cash = await hr.createCustody(db, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-11-02`, description: "مصاريف المكتب", amount: 1000 });
-    await expect(hr.deliverCustody(db, cash.id, { cashAccountId: acc["110101"] })).rejects.toThrow("اعتمد");
-    await hr.approveCustody(db, cash.id);
-    await expect(hr.deliverCustody(db, cash.id, {})).rejects.toThrow("الصندوق");
-    await hr.deliverCustody(db, cash.id, { cashAccountId: acc["110101"] });
-    let doc = (await hr.custodyDoc(db, cash.id))!;
+    // صرف العهدة النقدية طريق واحد (قرار أحمد 2026-12-11): سند صرف «صرف عهدة» للموظف، لا مستند عهدة نقدية
+    await expect(hr.createCustody(db, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-11-02`, description: "مصاريف المكتب", amount: 1000 })).rejects.toThrow("سند صرف");
+    await expect(createPayment(db, { paymentDate: `${YEAR}-11-02`, kind: "custody", amount: 1000, method: "cash", cashAccountId: acc["110101"] })).rejects.toThrow("السائق أو الموظف");
+    const pv = await createPayment(db, { paymentDate: `${YEAR}-11-02`, kind: "custody", employeeId: emp.id, amount: 1000, method: "cash", cashAccountId: acc["110101"], post: true });
     const [withAcc] = await db.select().from(s.employees).where(eq(s.employees.id, emp.id));
     expect(withAcc.custodyAccountId).toBeTruthy();
-    expect(await jl(doc.c.journalEntryId!)).toEqual(
+    expect(pv).toMatchObject({ driverId: null, partyId: null, debitAccountId: withAcc.custodyAccountId });
+    const [pvRow] = await db.select().from(s.payments).where(eq(s.payments.id, pv.id));
+    expect(await jl(pvRow.journalEntryId!)).toEqual(
       expect.arrayContaining([expect.objectContaining({ account: withAcc.custodyAccountId, debit: 1000 }), expect.objectContaining({ code: "110101", credit: 1000 })]),
     );
+    expect((await paymentToInput(db, pvRow)).employeeId).toBe(emp.id);
+    // ما صُرف منها مصروف من المصروفات (دائن العهدة)، لا من إغلاق العهدة
+    const spentExp = await createExpense(db, { expenseDate: `${YEAR}-11-10`, payer: "cash", cashAccountId: withAcc.custodyAccountId!, accountId: acc["6105"], description: "إيجار قصير", amount: 300, approve: true });
+    expect(await jl(spentExp.journalEntryId ?? (await db.select().from(s.expenses).where(eq(s.expenses.id, spentExp.id)))[0].journalEntryId!)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: "6105", debit: 300 }), expect.objectContaining({ account: withAcc.custodyAccountId, credit: 300 })]),
+    );
+    // عهدة نقدية افتتاحية (قبل البرنامج) تبقى، وتُغلق بالمُعاد فقط
+    const cash = await hr.createCustody(db, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-01-02`, description: "عهدة قبل البرنامج", amount: 1000, isOpening: true });
+    expect(cash).toMatchObject({ status: "delivered", journalEntryId: null });
+    await expect(hr.deliverCustody(db, cash.id, { cashAccountId: acc["110101"] })).rejects.toThrow("مسلّمة");
     await expect(updateEmployee(db, emp.id, { status: "terminated" })).rejects.toThrow("عهدة");
-    await expect(hr.closeCustody(db, cash.id, { outcome: "settled", date: `${YEAR}-11-20`, returnedAmount: 800, spentAmount: 300, expenseAccountId: acc["6105"] })).rejects.toThrow("أكبر");
-    await hr.closeCustody(db, cash.id, { outcome: "settled", date: `${YEAR}-11-20`, returnedAmount: 200, cashAccountId: acc["110101"], spentAmount: 300, expenseAccountId: acc["6105"] });
-    doc = (await hr.custodyDoc(db, cash.id))!;
+    await expect(hr.closeCustody(db, cash.id, { outcome: "settled", date: `${YEAR}-11-20`, returnedAmount: 200, cashAccountId: acc["110101"], spentAmount: 300 })).rejects.toThrow("المصروفات");
+    await expect(hr.closeCustody(db, cash.id, { outcome: "settled", date: `${YEAR}-11-20`, returnedAmount: 1200, cashAccountId: acc["110101"] })).rejects.toThrow("أكبر");
+    await hr.closeCustody(db, cash.id, { outcome: "settled", date: `${YEAR}-11-20`, returnedAmount: 200, cashAccountId: acc["110101"] });
+    let doc = (await hr.custodyDoc(db, cash.id))!;
     expect(doc.c.status).toBe("settled");
     expect(await jl(doc.c.closeEntryId!)).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ code: "110101", debit: 200 }),
-        expect.objectContaining({ code: "6105", debit: 300 }),
-        expect.objectContaining({ account: withAcc.custodyAccountId, credit: 500 }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ code: "110101", debit: 200 }), expect.objectContaining({ account: withAcc.custodyAccountId, credit: 200 })]),
     );
     expect(await hr.revertCustody(db, cash.id)).toBe("delivered");
     expect(await db.select().from(s.journalEntries).where(eq(s.journalEntries.id, doc.c.closeEntryId!))).toHaveLength(0);
     await hr.closeCustody(db, cash.id, { outcome: "returned", date: `${YEAR}-11-21`, cashAccountId: acc["110101"] });
+    doc = (await hr.custodyDoc(db, cash.id))!;
+    expect(doc.c.status).toBe("returned");
     const phone = await hr.createCustody(db, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-01-01`, description: "جوال", amount: 2500, serialNo: "IMEI-1", isOpening: true });
     expect(phone).toMatchObject({ status: "delivered", journalEntryId: null });
     expect((await hr.openCustodyByEmployee(db)).find((x) => x.employeeId === emp.id)).toMatchObject({ n: 1 });
@@ -3012,10 +3020,12 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     await expect(hr.updateHrAction(db, pen.id, { kind: "penalty", employeeId: emp2.id, actionDate: `${YEAR}-06-06`, amount: 10, reason: "x" })).rejects.toThrow("مسودة");
 
     // العهدة: المسودة تُعدَّل، والمعتمدة والافتتاحية لا (لا قيد يُمس)
-    const cu = await hr.createCustody(db, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-06-01`, description: "مصاريف طريق", amount: 500 });
-    expect(await hr.updateCustody(db, cu.id, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "مصاريف طريق جدة", amount: 700 })).toMatchObject({ amount: "700.000", description: "مصاريف طريق جدة", journalEntryId: null });
+    const cu = await hr.createCustody(db, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-06-01`, description: "جوال", amount: 500 });
+    expect(await hr.updateCustody(db, cu.id, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "جوال وشاحن", amount: 700 })).toMatchObject({ amount: "700.000", description: "جوال وشاحن", journalEntryId: null });
+    // العهدة النقدية من سند الصرف وحده: تحويل المسودة إلى نقدية من الورقة مرفوض أيضاً
+    await expect(hr.updateCustody(db, cu.id, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "نقد", amount: 700 })).rejects.toThrow("سند صرف");
     await hr.approveCustody(db, cu.id);
-    await expect(hr.updateCustody(db, cu.id, { kind: "cash", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "x", amount: 1 })).rejects.toThrow("مسودة");
+    await expect(hr.updateCustody(db, cu.id, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-06-02`, description: "x", amount: 1 })).rejects.toThrow("مسودة");
     const op = await hr.createCustody(db, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-01-01`, description: "جوال", amount: 900, isOpening: true });
     await expect(hr.updateCustody(db, op.id, { kind: "in_kind", employeeId: emp.id, docDate: `${YEAR}-01-01`, description: "جوال", amount: 1 })).rejects.toThrow("مسودة");
 

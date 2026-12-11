@@ -16,6 +16,7 @@ import { createDriverLogin } from "@/lib/driver-app";
 import { addInvoiceChargesTx, createDirectInvoice } from "@/lib/invoices";
 import { createWaybill, setWaybillStatus } from "@/lib/waybills";
 import { createJournalEntry } from "@/lib/ledger";
+import { hashPassword } from "@/lib/password";
 import { E2E } from "./data";
 
 async function main() {
@@ -33,6 +34,12 @@ async function main() {
   await seedReferenceData(db, year);
   await ensurePlatform(client);
   await ensureAdminUser(db, E2E.admin.login, E2E.admin.password);
+  {
+    const [role] = await db.insert(s.roles).values({ nameAr: E2E.payOnly.role }).returning();
+    await db.insert(s.rolePermissions).values(["view", "create", "update", "approve"].map((action) => ({ roleId: role.id, entity: "payments", action })));
+    const [u] = await db.insert(s.users).values({ name: "محاسب السندات", login: E2E.payOnly.login, passwordHash: await hashPassword(E2E.payOnly.password) }).returning();
+    await db.insert(s.userRoles).values({ userId: u.id, roleId: role.id });
+  }
 
   // بيانات الكمال الأساسية: مسار وعميل بعقد ساري ومركبة مسندة لسائق له دخول للتطبيق
   const [sa] = await db.select().from(s.locations).where(eq(s.locations.countryCode, "SA"));
