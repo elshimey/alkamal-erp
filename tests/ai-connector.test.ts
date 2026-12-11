@@ -245,6 +245,70 @@ describe.skipIf(!url)("ربط كلود وChatGPT (MCP)", () => {
     });
   });
 
+  it("لكل شاشة إنشاء أداة مباشرة: القيد وسند القبض والشحنة والفاتورة المباشرة وعرض السعر وأمر الصيانة مسودات، وما يُرحَّل بموافقة صريحة", async () => {
+    const { grant } = await connect(betaAdmin);
+    const ok = (r: Awaited<ReturnType<typeof call>>) => {
+      expect(r.isError, r.content[0].text).toBeFalsy();
+      return r.structuredContent as { id: number; number: string | null };
+    };
+    // مدير النظام يرى كل أدوات الإنشاء (لا «لا توجد أداة للقيد»)
+    const list = ((await mcp.handleMcp({ jsonrpc: "2.0", id: 3, method: "tools/list" }, grant)) as Call).result!.tools!.map((x) => x.name);
+    const { CREATE_TOOLS } = await import("@/lib/ai/tools-create");
+    expect(list).toEqual(expect.arrayContaining(CREATE_TOOLS.map((x) => x.name)));
+
+    const ids = await runInTenant("t_beta", async () => {
+      const acc = async (code: string) => (await db.select().from(s.accounts).where(eq(s.accounts.code, code)))[0];
+      const cities = await db.select().from(s.locations).where(eq(s.locations.level, "city")).limit(2);
+      const revenue = (await db.select().from(s.accounts)).find((a) => a.code.startsWith("4") && a.isPostable && !a.requiresCostCenter)!;
+      const vehicleAsset = (await db.select().from(s.accounts)).find((a) => a.code.startsWith("1201") && a.isPostable)!;
+      const tax15 = (await db.select().from(s.taxCodes)).find((x) => x.side === "sales" && Number(x.rate) === 15 && x.isActive)!;
+      return { cash: (await acc("110101")).id, office: (await acc("6109")).id, cities: cities.map((c) => c.id), revenue: revenue.id, vehicleAsset: vehicleAsset.id, tax15: tax15.id };
+    });
+    const route = ok(await call(grant, "create_route", { from_location_id: ids.cities[0], to_location_id: ids.cities[1], distance_km: 400 })).id;
+    const customer = ok(await call(grant, "create_contact", { name_ar: "عميل أدوات الإنشاء", roles: ["customer"] })).id;
+    const workshop = ok(await call(grant, "create_contact", { name_ar: "ورشة أدوات الإنشاء", roles: ["workshop"] })).id;
+
+    const je = ok(await call(grant, "create_journal_entry", { date: `${YEAR}-09-10`, description: "قيد من كلود", lines: [{ account_id: ids.office, debit: 100 }, { account_id: ids.cash, credit: 100 }] }));
+    const rc = ok(await call(grant, "create_receipt", { date: `${YEAR}-09-10`, customer_id: customer, kind: "advance", amount: 500, method: "cash", pay_account_id: ids.cash }));
+    const vehicle = ok(await call(grant, "create_vehicle", { plate: "ا ب ج 4321", asset_account_id: ids.vehicleAsset })).id;
+    const driver = ok(await call(grant, "create_driver", { name_ar: "سائق أدوات الإنشاء" })).id;
+    const wb = ok(await call(grant, "create_shipment", { date: `${YEAR}-09-10`, customer_id: customer, route_id: route, shipper: "مرسل", consignee: "مستلم", vehicle_id: vehicle, driver_id: driver, amount: 1000 }));
+    const inv = ok(await call(grant, "create_sales_invoice", { customer_id: customer, invoice_date: `${YEAR}-09-10`, lines: [{ description: "تخزين", quantity: 2, unit_price: 100, account_id: ids.revenue, tax_code_id: ids.tax15 }] }));
+    const qt = ok(await call(grant, "create_quotation", { customer_id: customer, date: `${YEAR}-09-10`, valid_until: `${YEAR}-09-30`, shipping_type: "domestic", lines: [{ route_id: route, description: "نقل", quantity: 1, unit_price: 900 }] }));
+    const mo = ok(await call(grant, "create_maintenance_order", { vehicle_id: vehicle, date: `${YEAR}-09-11`, type: "mechanical", provider: "external", supplier_id: workshop, lines: [{ kind: "labor", description: "إصلاح", unit_price: 300, vat_rate: 15 }] }));
+
+    // المخالفة تُرحَّل عند حفظها كشاشتها: دون موافقة صريحة تُرفض ولا يُحفظ شيء
+    const violation = { date: `${YEAR}-09-12`, vehicle_id: vehicle, violation_type: "سرعة", amount: 300, charge_to: "company" };
+    const refused = await call(grant, "create_violation", violation);
+    expect(refused.isError).toBe(true);
+    const vio = ok(await call(grant, "create_violation", { ...violation, confirmed: true }));
+
+    await runInTenant("t_beta", async () => {
+      const [e] = await db.select().from(s.journalEntries).where(eq(s.journalEntries.id, je.id));
+      expect(e).toMatchObject({ status: "draft", createdBy: betaAdmin });
+      const [r] = await db.select().from(s.receipts).where(eq(s.receipts.id, rc.id));
+      expect(r.status).toBe("draft");
+      expect(r.journalEntryId).toBeNull();
+      const [w] = await db.select().from(s.waybills).where(eq(s.waybills.id, wb.id));
+      expect(w.status).toBe("draft");
+      expect(Number(w.amount)).toBe(1000);
+      const [i] = await db.select().from(s.salesInvoices).where(eq(s.salesInvoices.id, inv.id));
+      expect(i.status).toBe("draft");
+      expect(Number(i.total)).toBe(230);
+      expect((await db.select().from(s.quotations).where(eq(s.quotations.id, qt.id)))[0]).toBeTruthy();
+      const [o] = await db.select().from(s.maintenanceOrders).where(eq(s.maintenanceOrders.id, mo.id));
+      expect(o.status).toBe("draft");
+      expect(await db.select().from(s.maintenanceLines).where(eq(s.maintenanceLines.orderId, mo.id))).toHaveLength(1);
+      const violations = await db.select().from(s.trafficViolations);
+      expect(violations).toHaveLength(1);
+      expect(violations[0].id).toBe(vio.id);
+      expect(violations[0].journalEntryId).not.toBeNull();
+    });
+    // القيد المسودة يُرحَّل بعد ذلك بـ approve_document كزر الشاشة
+    const postedJe = await call(grant, "approve_document", { number: je.number });
+    expect(postedJe.isError, postedJe.content[0].text).toBeFalsy();
+  });
+
   it("التقرير من القيود المرحّلة، والموظف بلا صلاحية يُرفض بنفس صلاحيات البرنامج", async () => {
     const admin = (await connect(betaAdmin)).grant;
     const tb = await call(admin, "run_report", { report: "trial_balance", from: `${YEAR}-01-01`, to: `${YEAR}-12-31` });

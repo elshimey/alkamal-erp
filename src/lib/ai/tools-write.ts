@@ -19,33 +19,34 @@ import { suggestedRate, vatOn } from "@/lib/vat-rate";
 import { aiError, defineTool, type AiTool } from "@/lib/ai/tool-kit";
 
 // أدوات الكتابة (قرار أحمد 2026-12-11): كل مستند يُحفظ مسودة بنفس دوال الشاشات والاستيراد، فلا مسار موازٍ،
-// ولا اعتماد ولا ترحيل ولا حذف ولا إرجاع من المساعد أبداً. البيانات الأساسية بلا قيد تُضاف مباشرة.
+// والاعتماد والترحيل بأداة approve_document وحدها (tools-approve.ts)، ولا حذف ولا إرجاع أبداً. البيانات الأساسية بلا قيد تُضاف مباشرة.
+// باقي شاشات الإنشاء في tools-create.ts.
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "التاريخ بصيغة YYYY-MM-DD");
-const id = z.number().int().positive();
-const money = z.number().positive();
-const vatRate = z.union([z.literal(15), z.literal(0)]).describe("نوع الضريبة: 15 أو 0 (بدون). لا يُكتب مبلغ الضريبة؛ يُحسب وحده");
+export const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "التاريخ بصيغة YYYY-MM-DD");
+export const id = z.number().int().positive();
+export const money = z.number().positive();
+export const vatRate = z.union([z.literal(15), z.literal(0)]).describe("نوع الضريبة: 15 أو 0 (بدون). لا يُكتب مبلغ الضريبة؛ يُحسب وحده");
 
-function needs(user: { perms: Parameters<typeof can>[0] }, entity: Entity, action: Action = "create") {
+export function needs(user: { perms: Parameters<typeof can>[0] }, entity: Entity, action: Action = "create") {
   if (!can(user.perms, entity, action)) throw aiError(`لا تملك صلاحية «${action === "create" ? "إنشاء" : action}» في «${entity}» في البرنامج`);
 }
 
 
-async function waybillId(number?: string | null) {
+export async function waybillId(number?: string | null) {
   if (!number) return null;
   const [w] = await db.select({ id: s.waybills.id }).from(s.waybills).where(eq(s.waybills.number, number.trim()));
   if (!w) throw aiError(`لا توجد شحنة برقم ${number}`);
   return w.id;
 }
 
-async function purchaseInvoiceId(number?: string | null) {
+export async function purchaseInvoiceId(number?: string | null) {
   if (!number) return null;
   const [p] = await db.select({ id: s.purchaseInvoices.id }).from(s.purchaseInvoices).where(eq(s.purchaseInvoices.number, number.trim()));
   if (!p) throw aiError(`لا توجد فاتورة مورد برقم ${number}`);
   return p.id;
 }
 
-async function salesInvoiceId(number?: string | null) {
+export async function salesInvoiceId(number?: string | null) {
   if (!number) return null;
   const [p] = await db.select({ id: s.salesInvoices.id }).from(s.salesInvoices).where(eq(s.salesInvoices.number, number.trim()));
   if (!p) throw aiError(`لا توجد فاتورة برقم ${number}`);
@@ -55,7 +56,7 @@ async function salesInvoiceId(number?: string | null) {
 // الاستيراد يفتح كل أنواعه للمساعد إلا ما يُرحَّل عند الإنشاء (المخالفة تقيد التزامها، والأصل قيد اقتنائه)
 const IMPORTABLE = Object.keys(IMPORT_SPECS).filter((k) => k !== "violations" && k !== "fixed-assets") as [string, ...string[]];
 
-const done = (what: string, doc: { number?: string | null; id: number }, extra: Record<string, unknown> = {}) => ({
+export const done = (what: string, doc: { number?: string | null; id: number }, extra: Record<string, unknown> = {}) => ({
   ok: true,
   saved: what,
   number: doc.number ?? null,

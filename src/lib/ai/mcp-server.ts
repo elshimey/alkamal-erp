@@ -12,12 +12,13 @@ import { AiError, inputSchema, type AiTool, type ToolContext } from "@/lib/ai/to
 import { READ_TOOLS } from "@/lib/ai/tools-read";
 import { WRITE_REQUIRES, WRITE_TOOLS } from "@/lib/ai/tools-write";
 import { APPROVE_REQUIRES, APPROVE_TOOLS } from "@/lib/ai/tools-approve";
+import { CREATE_REQUIRES, CREATE_TOOLS, POSTING_REQUIRES } from "@/lib/ai/tools-create";
 import { claimRequest, releaseRequest, saveRequest, type Grant } from "@/lib/ai/oauth";
 
 // خادم MCP (بروتوكول ربط كلود وChatGPT) مكتوب يدوياً دون مكتبة: JSON-RPC 2.0 فوق HTTP، رد JSON واحد لكل طلب.
 // كل أداة تعمل داخل شركة صاحب الربط وباسمه وبصلاحياته فقط (runInTenant ثم runAsUser).
 
-export const TOOLS: AiTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...APPROVE_TOOLS];
+export const TOOLS: AiTool[] = [...READ_TOOLS, ...WRITE_TOOLS, ...CREATE_TOOLS, ...APPROVE_TOOLS];
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -31,9 +32,11 @@ export const INSTRUCTIONS = [
   "Tools the user's role cannot use are not listed; whoami shows hidden tools and the missing permission.",
   "Every financial or HR document you create is saved as a DRAFT (or pending approval) in the user's name, exactly as if he entered it himself. If the user wants it final, approve_document approves/posts/issues it with his own approve permission, like the button in the app.",
   "approve_document posts to the ledger (an issued sales invoice gets its official number and cannot be deleted): show the user the document and get his explicit yes before calling it. You cannot revert or delete anything; that is done in the app.",
-  "Master data (contacts, drivers, employees, locations, routes, and vehicles/customers/products via import_records) is saved directly.",
+  "There is a direct create tool for every entry screen of the app: shipments, direct sales invoices, invoices from shipments, quotations, receipts, payments, expenses, supplier invoices, notes, manual journal entries, maintenance orders, breakdowns, maintenance plans, purchase requests/orders, stock documents, payroll runs, fuel statements, claims, contracts, HR documents, transfers, violations, fixed assets and installment plans. Use them before import_records.",
+  "Master data (contacts, drivers, employees, vehicles, products, warehouses, cost centers, banks/cash boxes, locations, routes) is saved directly.",
+  "Tools that post to the ledger on save, exactly like their screen (create_transfer, create_violation, create_installment_plan, create_fixed_asset with offset_account_id), need the user's approve permission and confirmed=true only after his explicit yes.",
   "Amounts are before VAT; choose the VAT type (15 or 0) and the ERP computes VAT. Dates are YYYY-MM-DD (Riyadh).",
-  "For bulk entry (shipments, invoices, receipts, journal entries, quotations, maintenance…) call import_template then import_records with dry_run first.",
+  "For bulk entry by names (many shipments, invoices, receipts…) call import_template then import_records with dry_run first.",
   "Reports come only from posted journal lines (run_report). Reply to the user in his language (usually Arabic).",
 ].join("\n");
 
@@ -52,7 +55,9 @@ export function toolsFor(user: CurrentUser): ToolContext["tools"] {
   const available: string[] = [];
   const hidden: { name: string; missingPermission: string }[] = [];
   for (const t of TOOLS) {
-    const [need, action] = APPROVE_REQUIRES[t.name] ? [APPROVE_REQUIRES[t.name], "approve" as const] : [WRITE_REQUIRES[t.name], "create" as const];
+    // ما يُرحَّل عند حفظه (اعتماد أو تحويل أو مخالفة) يظهر لمن له «اعتماد»، وباقي الإنشاء لمن له «إنشاء»
+    const approveNeed = APPROVE_REQUIRES[t.name] ?? POSTING_REQUIRES[t.name];
+    const [need, action] = approveNeed ? [approveNeed, "approve" as const] : [WRITE_REQUIRES[t.name] ?? CREATE_REQUIRES[t.name], "create" as const];
     if (!need || need.some((e) => can(user.perms, e, action))) available.push(t.name);
     else hidden.push({ name: t.name, missingPermission: `${action}:${need.join("|")}` });
   }
