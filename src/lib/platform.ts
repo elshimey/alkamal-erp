@@ -50,6 +50,46 @@ export async function ensurePlatform(sql: Sql, homeName = "الكمال للنق
       schema_name text not null
     );
     create index if not exists logins_schema_idx on platform.logins (schema_name);
+    -- ربط كلود وChatGPT (MCP مع OAuth، قرار أحمد 2026-12-11): البرنامج الذي سجّل نفسه، ورمز الموافقة القصير، والربط (الرمزان مُجزّآن)
+    create table if not exists platform.ai_clients (
+      id varchar(64) primary key,
+      name text not null,
+      redirect_uris text[] not null,
+      created_at timestamptz not null default now()
+    );
+    create table if not exists platform.ai_codes (
+      code_hash varchar(64) primary key,
+      client_id varchar(64) not null references platform.ai_clients (id) on delete cascade,
+      redirect_uri text not null,
+      code_challenge varchar(128) not null,
+      schema_name text not null,
+      user_id bigint not null,
+      expires_at timestamptz not null
+    );
+    create table if not exists platform.ai_grants (
+      id bigserial primary key,
+      schema_name text not null,
+      user_id bigint not null,
+      client_id varchar(64) not null references platform.ai_clients (id) on delete cascade,
+      client_name text not null,
+      access_hash varchar(64) not null unique,
+      access_expires_at timestamptz not null,
+      refresh_hash varchar(64) not null unique,
+      refresh_expires_at timestamptz not null,
+      created_at timestamptz not null default now(),
+      last_used_at timestamptz,
+      revoked_at timestamptz
+    );
+    create index if not exists ai_grants_user_idx on platform.ai_grants (schema_name, user_id);
+    -- مفتاح عدم التكرار (idempotency_key) لكل عملية إنشاء من الذكاء الاصطناعي: إعادة المحاولة بالمفتاح نفسه تعيد النتيجة الأولى ولا تنشئ مرة ثانية
+    create table if not exists platform.ai_requests (
+      grant_id bigint not null references platform.ai_grants(id) on delete cascade,
+      key varchar(255) not null,
+      tool varchar(64) not null,
+      result jsonb,
+      created_at timestamptz not null default now(),
+      primary key (grant_id, key)
+    );
     -- كان اسم الدخول فريداً على مستوى المنصة؛ صار فريداً داخل كل شركة
     do $$ begin
       if exists (select 1 from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = any (c.conkey)

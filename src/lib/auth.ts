@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes } from "node:crypto";
 import { cache } from "react";
 import { cookies } from "next/headers";
@@ -110,15 +111,30 @@ export interface CurrentUser {
   perms: PermissionSet;
 }
 
+/**
+ * مستخدم يعمل باسمه كلود أو ChatGPT عبر رابط الربط (/mcp): لا ملفات جلسة في الطلب، بل رمز ربط يحدد الشركة والمستخدم.
+ * runAsUser يجعل getCurrentUser (والصلاحيات وسجل التعديلات) يرى هذا المستخدم داخل fn فقط.
+ */
+const actingUser = new AsyncLocalStorage<number>();
+export function runAsUser<T>(userId: number, fn: () => T): T {
+  return actingUser.run(userId, fn);
+}
+
+const activeUser = () => and(eq(s.users.isActive, true), or(isNull(s.users.expiresAt), gt(s.users.expiresAt, new Date())));
+
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const token = await sessionToken();
-  if (!token) return null;
+  const acting = actingUser.getStore();
+  const token = acting == null ? await sessionToken() : null;
+  if (acting == null && !token) return null;
   if ((await getTenant()).blocked) return null; // انتهت التجربة أو أوقف الاشتراك
-  const [row] = await db
-    .select({ id: s.users.id, name: s.users.name, login: s.users.login })
-    .from(s.sessions)
-    .innerJoin(s.users, eq(s.users.id, s.sessions.userId))
-    .where(and(eq(s.sessions.id, hashToken(token)), gt(s.sessions.expiresAt, new Date()), eq(s.users.isActive, true), or(isNull(s.users.expiresAt), gt(s.users.expiresAt, new Date()))));
+  const [row] =
+    acting != null
+      ? await db.select({ id: s.users.id, name: s.users.name, login: s.users.login }).from(s.users).where(and(eq(s.users.id, acting), activeUser()))
+      : await db
+          .select({ id: s.users.id, name: s.users.name, login: s.users.login })
+          .from(s.sessions)
+          .innerJoin(s.users, eq(s.users.id, s.sessions.userId))
+          .where(and(eq(s.sessions.id, hashToken(token!)), gt(s.sessions.expiresAt, new Date()), activeUser()));
   if (!row) return null;
 
   const roles = await db

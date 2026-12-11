@@ -46,6 +46,9 @@ rules:
         - /src/lib/push.ts
         - /src/lib/error-log.ts
         - /src/lib/support.ts
+        # ربط كلود وChatGPT: جداول platform.ai_* فقط، ورمز الشركة لاسمها (mcp-server)
+        - /src/lib/ai/oauth.ts
+        - /src/lib/ai/mcp-server.ts
         - /src/app/login/
         - /src/app/(app)/owner/
         - /src/app/(app)/users/
