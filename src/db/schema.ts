@@ -1412,7 +1412,9 @@ export const payments = pgTable(
     kind: paymentKind("kind").notNull(),
     partyId: ref("party_id").references(() => parties.id),
     driverId: ref("driver_id").references(() => drivers.id),
-    // الحساب المدين: ذمة المورد أو عهدة السائق
+    // صرف عهدة لموظف مكتب (ليس سائقاً)، الترحيل 0057
+    employeeId: ref("employee_id").references(() => employees.id),
+    // الحساب المدين: ذمة المورد أو عهدة السائق أو الموظف
     debitAccountId: ref("debit_account_id").notNull().references(() => accounts.id),
     amount: money("amount").notNull(),
     currencyCode: varchar("currency_code", { length: 3 }).notNull().default("SAR").references(() => currencies.code),
@@ -1428,8 +1430,9 @@ export const payments = pgTable(
   },
   (t) => [
     index("payments_party_idx").on(t.partyId, t.paymentDate),
+    index("payments_employee_idx").on(t.employeeId, t.paymentDate),
     check("payments_amount_positive", sql`${t.amount} > 0 and ${t.exchangeRate} > 0`),
-    check("payments_kind_refs", sql`case ${t.kind} when 'supplier' then ${t.partyId} is not null when 'custody' then ${t.driverId} is not null end`),
+    check("payments_kind_refs", sql`case ${t.kind} when 'supplier' then ${t.partyId} is not null when 'custody' then (${t.driverId} is not null) <> (${t.employeeId} is not null) end`),
   ],
 );
 

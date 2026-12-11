@@ -16,7 +16,7 @@ test("سند صرف يجعل الصندوق بالسالب يُمنع برسال
   });
   expect(msg).toMatch(/[؀-ۿ]/);
 
-  await form.getByText("صرف عهدة لسائق", { exact: true }).click();
+  await form.getByText("صرف عهدة لسائق أو موظف", { exact: true }).click();
   await pick(page, form, /^السائق/, E2E.driver.name);
   await form.locator("input[name=amount]").fill("9999999");
   await form.locator("input[name=reference]").fill("NEG-CONFIRM-1");

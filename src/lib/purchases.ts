@@ -16,6 +16,8 @@ import { SALES_ACCOUNTS } from "@/data/sales";
 import { WAYBILL_ACCOUNTS } from "@/data/waybills";
 import { linkExpenseToWaybillTx, unlinkExpenseTx } from "@/lib/customer-charges";
 import { requireTaxCode } from "@/lib/tax-codes";
+import { custodyAccountFor } from "@/lib/hr";
+import { can, type PermissionSet } from "@/lib/permissions";
 
 // المشتريات والمصروفات وسندات الصرف. كل مستند يُرحّل قيده عند الاعتماد، وكل مدين يقابله دائن
 // بالمبلغ نفسه فيبقى القيد متوازناً بالريال مع أي سعر صرف.
@@ -745,6 +747,8 @@ export interface PaymentInput {
   debitAccountId?: number | null;
   partyId?: number | null;
   driverId?: number | null;
+  /** صرف عهدة لموظف مكتب (ليس سائقاً): يُقيد على حساب عهدته (يُفتح له إن لم يكن). */
+  employeeId?: number | null;
   amount: number;
   currencyCode?: string;
   exchangeRate?: number | null;
@@ -759,7 +763,29 @@ export interface PaymentInput {
 }
 
 /** يتحقق من خانات سند الصرف ويحدد الحساب المدين؛ نفسه للإضافة والتعديل. */
+/**
+ * صرف العهدة النقدية يحتاج صلاحية «العُهد» مع صلاحية السند (قرار أحمد 2026-12-11): الحفظ = إضافة عهدة، والترحيل = اعتمادها،
+ * من سند الصرف أو إرسال الشحنة للسائق أو صرف «عهد لم تُصرف» أو المساعد. دون مستخدم في الطلب (اختبارات، مهام آلية) لا فحص.
+ */
+export async function assertCustodyPermission(action: "create" | "approve") {
+  let user: Awaited<ReturnType<typeof import("@/lib/auth").getCurrentUser>> = null;
+  try {
+    user = await (await import("@/lib/auth")).getCurrentUser();
+  } catch {
+    return;
+  }
+  if (!user) return;
+  const msg = custodyPermissionError(user.perms, action);
+  if (msg) throw new Error(msg);
+}
+
+/** رسالة المنع إن لم يملك المستخدم صلاحية العهد للإجراء، وإلا null. */
+export function custodyPermissionError(perms: PermissionSet, action: "create" | "approve") {
+  return can(perms, "custody", action) ? null : `صرف العهدة يحتاج صلاحية «العُهد النقدية والعينية» (${action === "approve" ? "اعتماد" : "إضافة"}) مع صلاحية سندات الصرف؛ اطلبها من مدير النظام`;
+}
+
 async function paymentFields(tx: Tx, input: PaymentInput) {
+  if (input.kind === "custody") await assertCustodyPermission("create");
   if (!(input.amount > 0)) throw new Error("المبلغ إلزامي");
   const [cash] = await tx.select().from(s.accounts).where(eq(s.accounts.id, input.cashAccountId));
   // يُسدد من أي حساب تفصيلي نشط في الأصول أو الالتزامات (قرار أحمد 2026-11-23، نفس الآلية في كل الأقسام)
@@ -767,6 +793,13 @@ async function paymentFields(tx: Tx, input: PaymentInput) {
   const currency = input.currencyCode ?? "SAR";
   if (cash.currencyCode && cash.currencyCode !== currency) throw new Error(`الحساب ${cash.nameAr} بعملة ${cash.currencyCode}`);
   let debitAccountId: number;
+  let driverId = input.kind === "custody" ? (input.driverId ?? null) : null;
+  let employeeId = input.kind === "custody" && !driverId ? (input.employeeId ?? null) : null;
+  if (employeeId) {
+    // الموظف المسجل سائقاً تُصرف عهدته على سجل السائق نفسه
+    const [d] = await tx.select({ id: s.drivers.id }).from(s.drivers).where(eq(s.drivers.employeeId, employeeId));
+    if (d) [driverId, employeeId] = [d.id, null];
+  }
   if (input.kind === "expense" || input.kind === "installment") {
     if (!input.debitAccountId) throw new Error("حساب الالتزام مطلوب");
     debitAccountId = input.debitAccountId;
@@ -778,18 +811,22 @@ async function paymentFields(tx: Tx, input: PaymentInput) {
       if (!inv || inv.supplierId !== input.partyId) throw new Error("الفاتورة المختارة ليست لهذا المورد");
       debitAccountId = inv.payableAccountId;
     }
-  } else {
-    if (!input.driverId) throw new Error("اختر السائق");
-    const [d] = await tx.select({ custody: s.drivers.custodyAccountId }).from(s.drivers).where(eq(s.drivers.id, input.driverId));
+  } else if (driverId) {
+    if (input.driverId && input.employeeId) throw new Error("اختر السائق أو الموظف، لا الاثنين");
+    const [d] = await tx.select({ custody: s.drivers.custodyAccountId }).from(s.drivers).where(eq(s.drivers.id, driverId));
     if (!d?.custody) throw new Error("لا يوجد حساب عهدة لهذا السائق");
     debitAccountId = d.custody;
-  }
+  } else if (employeeId) {
+    // صرف عهدة لموظف المكتب: الطريق الوحيد لصرف العهدة النقدية (قرار أحمد 2026-12-11)
+    debitAccountId = await custodyAccountFor(tx, employeeId);
+  } else throw new Error("اختر السائق أو الموظف الذي تُصرف له العهدة");
   if (debitAccountId === cash.id) throw new Error("لا يُسدد الحساب من نفسه؛ اختر حساباً آخر");
   return {
     paymentDate: input.paymentDate,
     kind: input.kind,
     partyId: input.kind === "custody" ? null : (input.partyId ?? null),
-    driverId: input.kind === "custody" ? input.driverId! : null,
+    driverId,
+    employeeId,
     debitAccountId,
     amount: String(round2(input.amount)),
     currencyCode: currency,
@@ -863,6 +900,7 @@ export async function paymentToInput(db: Db | Tx, p: typeof s.payments.$inferSel
     debitAccountId: p.debitAccountId,
     partyId: p.partyId,
     driverId: p.driverId,
+    employeeId: p.employeeId,
     amount: num(p.amount),
     currencyCode: p.currencyCode,
     method: p.method,
@@ -904,6 +942,7 @@ async function postPaymentTx(tx: Tx, id: number, opts: { invoiceId?: number | nu
   const [p] = await tx.select().from(s.payments).where(eq(s.payments.id, id)).for("update");
   if (!p) throw new Error("السند غير موجود");
   if (p.status === "posted") throw new Error(`السند ${p.number} مرحّل مسبقاً`);
+  if (p.kind === "custody") await assertCustodyPermission("approve");
   const amount = num(p.amount);
   const fx = { currencyCode: p.currencyCode, exchangeRate: num(p.exchangeRate) };
   const label = `صرف ${p.number}`;

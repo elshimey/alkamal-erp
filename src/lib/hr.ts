@@ -132,9 +132,17 @@ export interface CustodyInput {
   userId?: number;
 }
 
+/**
+ * صرف العهدة النقدية طريق واحد (قرار أحمد 2026-12-11، لا مسار مكرر لنفس القيد): سند صرف «صرف عهدة»
+ * للسائق أو الموظف، ومن الشحنة أو الفاتورة عند «أرسلها للسائق» بالسند نفسه. صفحة العهد للعينية والافتتاحية
+ * وإغلاق المسلّم سابقاً بالإرجاع، وما صُرف من العهدة يُسجل في المصروفات.
+ */
+export const CUSTODY_CASH_MSG = "العهدة النقدية تُصرف من [سند صرف «صرف عهدة»](/payments?new=1&kind=custody) للسائق أو الموظف، لا من هنا";
+
 /** مستند عهدة جديد مسودةً. العهدة الافتتاحية تُسجل مسلّمة مباشرة بلا قيد لأن رصيدها في القيد الافتتاحي. */
 /** فحوص مستند العهدة المشتركة بين الإنشاء والتعديل من الورقة. */
 async function checkCustody(db: Db | Tx, input: CustodyInput) {
+  if (input.kind === "cash" && !input.isOpening) throw new Error(CUSTODY_CASH_MSG);
   const description = input.description.trim();
   if (!description) throw new Error("وصف العهدة إلزامي");
   const amount = input.amount ?? 0;
@@ -223,7 +231,7 @@ export async function unlinkedCustodyAccounts(db: Db | Tx) {
  * حساب عهدة الموظف: للسائق حسابه، وللإداري حسابه المربوط. إن لم يُربط بعد يُربط حساب العهدة الموجود
  * باسمه (فُتح يدوياً من الشجرة) حتى لا يتكرر، وإلا يُفتح حساب فرعي جديد تحت 1105.
  */
-async function custodyAccountFor(tx: Tx, employeeId: number) {
+export async function custodyAccountFor(tx: Tx, employeeId: number) {
   const emp = await activeEmployee(tx, employeeId);
   if (emp.driverCustody) return emp.driverCustody;
   if (emp.e.custodyAccountId) return emp.e.custodyAccountId;
@@ -270,34 +278,15 @@ export async function approveCustody(db: Db, id: number, userId?: number) {
   });
 }
 
-/** التسليم: النقدية تُقيد من حـ/ عهدة الموظف إلى حـ/ الصندوق أو البنك؛ والعينية تُسجل بلا قيد. */
+/** التسليم: العينية تُسجل بلا قيد. النقدية لا تُسلَّم من هنا بل بسند صرف «صرف عهدة» (CUSTODY_CASH_MSG). */
 export async function deliverCustody(db: Db, id: number, opts: { cashAccountId?: number | null; date?: string | null; userId?: number }) {
   return db.transaction(async (tx) => {
     const c = await lockCustody(tx, id);
     if (c.status === "draft") throw new Error("اعتمد العهدة قبل تسليمها");
     if (c.status !== "approved") throw new Error(`العهدة ${c.number} مسلّمة أو مغلقة`);
+    if (c.kind === "cash") throw new Error(`${c.number}: ${CUSTODY_CASH_MSG}؛ ألغِ هذه العهدة وأنشئ السند`);
     const date = opts.date || c.docDate;
-    let entryId: number | null = null;
-    let cashId: number | null = null;
-    if (c.kind === "cash") {
-      const cash = await cashAccountTx(tx, opts.cashAccountId, "الصندوق أو البنك الذي صُرفت منه العهدة");
-      const [emp] = await tx.select({ name: s.employees.nameAr }).from(s.employees).where(eq(s.employees.id, c.employeeId));
-      const description = `عهدة نقدية ${c.number} – ${emp.name}`;
-      const entry = await createJournalEntryTx(tx, {
-        entryDate: date,
-        description,
-        source: { type: "custody", id: c.id },
-        post: true,
-        userId: opts.userId,
-        lines: [
-          { accountId: await custodyAccountFor(tx, c.employeeId), debit: num(c.amount), description },
-          { accountId: cash.id, credit: num(c.amount), description },
-        ],
-      });
-      entryId = entry.id;
-      cashId = cash.id;
-    }
-    await tx.update(s.custodyDocs).set({ status: "delivered", docDate: date, journalEntryId: entryId, cashAccountId: cashId }).where(eq(s.custodyDocs.id, id));
+    await tx.update(s.custodyDocs).set({ status: "delivered", docDate: date }).where(eq(s.custodyDocs.id, id));
   });
 }
 
@@ -307,18 +296,16 @@ export interface CustodyClose {
   /** النقدية: المبلغ المُعاد للصندوق */
   returnedAmount?: number | null;
   cashAccountId?: number | null;
-  /** النقدية: ما صُرف بمستندات ولم يُسجل مصروفاً من قبل، وحساب مصروفه */
+  /** مرفوض إن كان أكبر من صفر: ما صُرف من العهدة يُسجل في المصروفات (طريق واحد، قرار أحمد 2026-12-11). */
   spentAmount?: number | null;
-  expenseAccountId?: number | null;
-  costCenterId?: number | null;
   notes?: string | null;
   userId?: number;
 }
 
 /**
- * الإغلاق: الإرجاع يعيد العهدة كاملة، والتسوية تغلقها بما صُرف منها.
- * النقدية: المُعاد مدين الصندوق، والمصروف بمستندات مدين حسابه، وكلاهما دائن عهدة الموظف.
- * ما سجله السائق من مصاريف في التطبيق نزل من عهدته عند اعتماده فلا يُعاد هنا.
+ * الإغلاق: الإرجاع يعيد العهدة كاملة، والتسوية تغلقها بما بقي منها.
+ * النقدية: المُعاد مدين الصندوق دائن عهدة الموظف. ما صُرف منها سُجل مصروفاً في «المصروفات» (دائن العهدة نفسها)،
+ * فلا يُقيد هنا مرة ثانية.
  */
 export async function closeCustody(db: Db, id: number, input: CustodyClose) {
   return db.transaction(async (tx) => {
@@ -331,20 +318,17 @@ export async function closeCustody(db: Db, id: number, input: CustodyClose) {
       returned = r2(input.outcome === "returned" ? (input.returnedAmount ?? num(c.amount)) : (input.returnedAmount ?? 0));
       const spent = r2(input.spentAmount ?? 0);
       if (returned < 0 || spent < 0) throw new Error("لا تُقبل قيم سالبة");
-      if (r2(returned + spent) > num(c.amount)) throw new Error("المُعاد والمصروف أكبر من مبلغ العهدة");
+      // ما صُرف من العهدة مصروف يُسجل من المصروفات (الدافع «الشركة» وعهدة الموظف) حتى لا يُقيد مرتين
+      if (spent > 0) throw new Error("ما صُرف من العهدة يُسجل في «المصروفات» بالدافع «الشركة» وعهدة الموظف، ثم تُغلق العهدة هنا بالمُعاد فقط");
+      if (returned > num(c.amount)) throw new Error("المُعاد أكبر من مبلغ العهدة");
       if (input.outcome === "returned" && returned !== num(c.amount)) throw new Error("الإرجاع يعني إعادة المبلغ كاملاً؛ استخدم التسوية للجزئي");
       const [emp] = await tx.select({ name: s.employees.nameAr }).from(s.employees).where(eq(s.employees.id, c.employeeId));
       const description = `${input.outcome === "returned" ? "إرجاع" : "تسوية"} عهدة ${c.number} – ${emp.name}`;
       const lines: LineInput[] = [];
       if (returned > 0) lines.push({ accountId: (await cashAccountTx(tx, input.cashAccountId, "الصندوق أو البنك الذي أُعيد إليه المبلغ")).id, debit: returned, description });
-      if (spent > 0) {
-        const [exp] = input.expenseAccountId ? await tx.select().from(s.accounts).where(eq(s.accounts.id, input.expenseAccountId)) : [];
-        if (!exp || !exp.isPostable || !["expense", "asset"].includes(exp.type)) throw new Error("اختر حساب المصروف لما صُرف من العهدة");
-        lines.push({ accountId: exp.id, costCenterId: input.costCenterId ?? null, debit: spent, description });
-      }
       if (lines.length) {
         const custody = await custodyAccountFor(tx, c.employeeId);
-        lines.push({ accountId: custody, credit: r2(returned + spent), description });
+        lines.push({ accountId: custody, credit: returned, description });
         const entry = await createJournalEntryTx(tx, { entryDate: input.date, description, source: { type: "custody_close", id: c.id }, post: true, userId: input.userId, lines });
         closeEntryId = entry.id;
       }
@@ -1298,11 +1282,3 @@ export async function evaluationHistory(db: Db | Tx, today: string) {
   return { months, rows: [...byEmp.values()] };
 }
 
-/** حسابات المصروف التي تُسوّى عليها العهدة النقدية (بلا مركز تكلفة إلزامي). */
-export async function custodyExpenseAccounts(db: Db | Tx) {
-  return db
-    .select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr })
-    .from(s.accounts)
-    .where(and(eq(s.accounts.type, "expense"), eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), eq(s.accounts.requiresCostCenter, false)))
-    .orderBy(asc(s.accounts.code));
-}

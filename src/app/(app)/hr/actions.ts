@@ -154,7 +154,6 @@ export async function closeCustodyAction(id: number, _: FormState, fd: FormData)
       returnedAmount: n("returnedAmount"),
       cashAccountId: n("cashAccountId"),
       spentAmount: n("spentAmount"),
-      expenseAccountId: n("expenseAccountId"),
       notes: str(fd, "notes") || null,
       userId: user.id,
     });

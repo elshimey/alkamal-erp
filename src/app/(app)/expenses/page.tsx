@@ -271,7 +271,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
             </ul>
             <p className="mt-2 text-xs text-gray-500">
               الموجب نقد لدى السائق، والسالب صرفه من جيبه ويستحق تعويضاً. اصرف العهدة من{" "}
-              <Link href="/payments" className="text-brand-700 underline">
+              <Link href="/payments?new=1&kind=custody" className="text-brand-700 underline">
                 سندات الصرف
               </Link>
               .
