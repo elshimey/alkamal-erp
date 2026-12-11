@@ -9,7 +9,7 @@ import { supplierOptions } from "@/lib/purchases";
 import { FormCombo } from "@/components/form-combo";
 import { Drill } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
-import { C, money, param, PeriodFilter, periodFrom, ReportHeader, ReportTabs, RTable, SourceLink, withParams, type ReportParams } from "../report-ui";
+import { C, MemoCell, money, param, PeriodFilter, periodFrom, ReportHeader, type ReportParams, ReportTabs, RTable, SourceLink, withParams } from "../report-ui";
 import { SIDE, sideOf } from "../party-sides";
 
 /**
@@ -93,7 +93,7 @@ export default async function PartyStatementPage({ searchParams }: { searchParam
                   {r.number}
                 </a>
               </C>
-              <C className="max-w-md">{r.description}</C>
+              <MemoCell text={r.description} />
               <C num>{money(r.debit)}</C>
               <C num>{money(r.credit)}</C>
               <C num className="font-medium">

@@ -7,7 +7,8 @@ import { todayRiyadh } from "@/lib/dates";
 import { generalLedger } from "@/lib/reports";
 import { Drill } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
-import { C, money, param, PeriodFilter, periodFrom, ReportHeader, RTable, SourceLink, type ReportParams } from "../report-ui";
+import { C, Chip, FLEET_HEAD, FleetCells, LineCards, MemoCell, money, param, PeriodFilter, periodFrom, ReportHeader, type ReportParams, RTable, SourceLink } from "../report-ui";
+import { Plate } from "@/components/doc-card";
 
 /** الأستاذ العام: كل حساب تحرّك في الفترة بحركاته ورصيده المتحرك (للمحاسب). */
 export default async function GeneralLedgerPage({ searchParams }: { searchParams: Promise<ReportParams> }) {
@@ -48,7 +49,39 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
       {accounts.length === 0 ? (
         <p className="rounded-2xl bg-white p-8 text-center text-gray-500 shadow-sm">لا حركة في هذه الفترة.</p>
       ) : (
-        <RTable name="الأستاذ العام" head={["التاريخ", "القيد", "المستند", "البيان", "مركز التكلفة", "مدين", "دائن", "الرصيد"]}>
+        <>
+        {accounts.map((a) => (
+          <div key={a.account.id} className="mb-3 md:hidden print:hidden">
+            <div className="mb-1.5 flex items-center justify-between gap-2 px-1 text-sm font-semibold text-brand-900">
+              <span className="truncate">
+                <span className="ltr-nums">{a.account.code}</span> {a.account.nameAr}
+              </span>
+              <span className="ltr-nums shrink-0 text-xs text-gray-500">افتتاحي {money(a.opening, false)}</span>
+            </div>
+            <LineCards
+              lines={a.lines.map((l) => ({
+                date: l.entry_date,
+                doc: (
+                  <span className="truncate">
+                    <SourceLink type={l.source_type} id={l.source_id} entryId={l.entry_id} /> <span className="ltr-nums text-gray-400">{l.number}</span>
+                  </span>
+                ),
+                memo: l.description,
+                tags: (
+                  <>
+                    {l.plate ? <Plate>{l.plate}</Plate> : l.cost_center ? <Chip>{l.cost_center}</Chip> : null}
+                    {l.driver && <Chip>{l.driver}</Chip>}
+                  </>
+                ),
+                debit: l.debit,
+                credit: l.credit,
+                balance: l.balance,
+              }))}
+              total={{ label: "الرصيد الختامي", value: money(a.closing, false) }}
+            />
+          </div>
+        ))}
+        <RTable name="الأستاذ العام" className="max-md:hidden" head={["التاريخ", "القيد", "المستند", "البيان", ...FLEET_HEAD, "مدين", "دائن", "الرصيد"]}>
           {accounts.map((a) => (
             <Fragment key={a.account.id}>
               <tr className="bg-brand-50/70 font-semibold text-brand-900 print:break-after-avoid">
@@ -72,8 +105,8 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
                   <C className="text-xs whitespace-nowrap">
                     <SourceLink type={l.source_type} id={l.source_id} entryId={l.entry_id} />
                   </C>
-                  <C className="max-w-sm">{l.description}</C>
-                  <C className="text-xs text-gray-500">{l.cost_center ?? ""}</C>
+                  <MemoCell text={l.description} />
+                  <FleetCells plate={l.plate} driver={l.driver} costCenter={l.cost_center} />
                   <C num>{money(l.debit)}</C>
                   <C num>{money(l.credit)}</C>
                   <C num className={l.balance < 0 ? "text-red-600" : ""}>
@@ -90,6 +123,7 @@ export default async function GeneralLedgerPage({ searchParams }: { searchParams
             </Fragment>
           ))}
         </RTable>
+        </>
       )}
       <p className="mt-2 text-xs text-gray-500">الرصيد الموجب مدين والسالب (بين قوسين) دائن.</p>
     </>

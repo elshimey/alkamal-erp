@@ -6,7 +6,8 @@ import { todayRiyadh } from "@/lib/dates";
 import { accountLedger } from "@/lib/reports";
 import { Drill } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
-import { C, money, param, PeriodFilter, periodFrom, ReportHeader, RTable, SourceLink } from "../report-ui";
+import { C, Chip, FLEET_HEAD, FleetBlank, FleetCells, LineCards, MemoCell, money, param, PeriodFilter, periodFrom, ReportHeader, RTable, SourceLink } from "../report-ui";
+import { Plate } from "@/components/doc-card";
 import { FormCombo } from "@/components/form-combo";
 import { toAccountOptions } from "@/lib/lookups";
 
@@ -85,14 +86,36 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
               </Drill>
             ))}
           </div>
-          <RTable name="كشف الحساب" head={["التاريخ", "القيد", "المستند", ...(multi ? ["الحساب"] : []), "البيان", "مركز التكلفة", "مدين", "دائن", "الرصيد"]}>
+          <LineCards
+            lines={ledger.lines.map((l) => ({
+              date: l.entry_date,
+              doc: (
+                <span className="truncate">
+                  <SourceLink type={l.source_type} id={l.source_id} entryId={l.entry_id} /> <span className="ltr-nums text-gray-400">{l.number}</span>
+                </span>
+              ),
+              memo: l.description ?? l.entry_description,
+              tags: (
+                <>
+                  {multi && <Chip>{l.account_name}</Chip>}
+                  {l.plate ? <Plate>{l.plate}</Plate> : l.cost_center ? <Chip>{l.cost_center}</Chip> : null}
+                  {l.driver && <Chip>{l.driver}</Chip>}
+                </>
+              ),
+              debit: l.debit,
+              credit: l.credit,
+              balance: l.balance,
+            }))}
+            total={{ label: "الرصيد الختامي", value: money(ledger.closing, false) }}
+          />
+          <RTable name="كشف الحساب" className="max-md:hidden" head={["التاريخ", "القيد", "المستند", ...(multi ? ["الحساب"] : []), "البيان", ...FLEET_HEAD, "مدين", "دائن", "الرصيد"]}>
             <tr className="bg-gray-50 font-semibold">
               <C className="ltr-nums">{from}</C>
               <C />
               <C />
               {multi && <C />}
               <C>رصيد افتتاحي</C>
-              <C />
+              <FleetBlank />
               <C />
               <C />
               <C num>
@@ -107,12 +130,11 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
                   <C className="text-xs whitespace-nowrap">
                     <SourceLink type={l.source_type} id={l.source_id} entryId={l.entry_id} />
                   </C>
-                  {multi && <C className="text-xs">{l.account_name}</C>}
-                  <C className="max-w-sm">
-                    {l.description ?? l.entry_description}
+                  {multi && <C className="text-xs whitespace-nowrap">{l.account_name}</C>}
+                  <MemoCell text={l.description ?? l.entry_description}>
                     {l.currency_code !== "SAR" && <span className="ltr-nums ms-1 text-xs text-gray-400">({l.amount.toLocaleString("en")} {l.currency_code})</span>}
-                  </C>
-                  <C className="text-xs text-gray-500">{l.cost_center ?? ""}</C>
+                  </MemoCell>
+                  <FleetCells plate={l.plate} driver={l.driver} costCenter={l.cost_center} />
                   <C num>{money(l.debit)}</C>
                   <C num>{money(l.credit)}</C>
                   <C num className={`font-medium ${l.balance < 0 ? "text-red-600" : ""}`}>{money(l.balance, false)}</C>
@@ -125,7 +147,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
               <C />
               {multi && <C />}
               <C>الإجمالي والرصيد الختامي</C>
-              <C />
+              <FleetBlank />
               <C num>{money(ledger.debit, false)}</C>
               <C num>{money(ledger.credit, false)}</C>
               <C num>{money(ledger.closing, false)}</C>
