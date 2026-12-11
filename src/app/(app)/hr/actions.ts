@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
-import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
+import { applyDocSheet, cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
 import { todayRiyadh } from "@/lib/dates";
 import {
   approveAdvanceRequest,
@@ -18,6 +18,9 @@ import {
   cancelLeave,
   closeCustody,
   createCustody,
+  updateCustody,
+  updateHrAction,
+  updateLeave,
   createHrAction,
   createLeave,
   deliverCustody,
@@ -36,7 +39,8 @@ import {
 import { ATTENDANCE_STATUS, HR_ACTION_KIND } from "@/data/hr";
 import type { FormState } from "@/components/action-form";
 import type { PanelResult } from "@/components/record-panel";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
+import { can } from "@/lib/permissions";
 import * as s from "@/db/schema";
 import type { Tx } from "@/db";
 
@@ -78,24 +82,44 @@ async function each(list: number[], noun: string, done: string, fn: (id: number)
 
 export async function saveCustodyRows(rows: SheetRow[]) {
   const user = await requirePermission("custody", "create");
-  const result = await saveSheetRows(rows, async (r) => {
-    const kind = cell.required(r.kind, "النوع");
-    if (kind !== "cash" && kind !== "in_kind") throw new Error("النوع: نقدية أو عينية");
-    await createCustody(db, {
-      kind,
-      employeeId: Number(cell.required(r.employeeId, "الموظف")),
-      docDate: cell.date(r.docDate, "التاريخ") ?? todayRiyadh(),
-      description: cell.required(r.description, "الوصف"),
-      quantity: cell.number(r.quantity, "الكمية"),
-      amount: cell.number(r.amount, "المبلغ"),
-      serialNo: cell.text(r.serialNo),
-      isOpening: r.isOpening === "yes",
-      notes: cell.text(r.notes),
-      userId: user.id,
-    });
-  });
+  const result = await saveSheetRows(rows, async (r) => void (await createCustody(db, custodyRow(r, user.id))));
   refresh();
   return result;
+}
+
+/** صف ورقة العهد ← مستند عهدة (ورقة الإضافة وورقة التعديل بالفحص نفسه). */
+function custodyRow(r: SheetRow, userId: number) {
+  const kind = cell.required(r.kind, "النوع");
+  if (kind !== "cash" && kind !== "in_kind") throw new Error("النوع: نقدية أو عينية");
+  return {
+    kind,
+    employeeId: Number(cell.required(r.employeeId, "الموظف")),
+    docDate: cell.date(r.docDate, "التاريخ") ?? todayRiyadh(),
+    description: cell.required(r.description, "الوصف"),
+    quantity: cell.number(r.quantity, "الكمية"),
+    amount: cell.number(r.amount, "المبلغ"),
+    serialNo: cell.text(r.serialNo),
+    isOpening: r.isOpening === "yes",
+    notes: cell.text(r.notes),
+    userId,
+  } as const;
+}
+
+/** ورقة العهد: تعدّل المسودات وتضيف سطوراً جديدة (طلب أحمد 2026-12-11). */
+export async function saveCustodySheet(payload: string) {
+  const user = await requirePermission("custody", "update");
+  const canAdd = can(user.perms, "custody", "create");
+  const res = await applyDocSheet(payload, {
+    current: async (id) => {
+      const [c] = await db.select().from(s.custodyDocs).where(eq(s.custodyDocs.id, id));
+      if (!c) throw new Error("مستند العهدة غير موجود");
+      return { kind: c.kind, employeeId: String(c.employeeId), docDate: c.docDate, description: c.description, quantity: c.quantity, amount: c.amount, serialNo: c.serialNo ?? "", notes: c.notes ?? "" };
+    },
+    create: canAdd ? async (r) => createCustody(db, custodyRow(r, user.id)) : undefined,
+    update: (id, r) => updateCustody(db, id, custodyRow(r, user.id)),
+  });
+  refresh();
+  return res;
 }
 
 export async function custodyStep(id: number, step: "approve" | "revert" | "cancel"): Promise<FormState> {
@@ -156,22 +180,42 @@ export async function bulkCustody(_: FormState, fd: FormData): Promise<FormState
 
 export async function saveHrActionRows(rows: SheetRow[]) {
   const user = await requirePermission("hr_actions", "create");
-  const result = await saveSheetRows(rows, async (r) => {
-    const kind = cell.required(r.kind, "النوع");
-    if (kind !== "warning" && kind !== "penalty" && kind !== "incentive") throw new Error("النوع: إنذار أو جزاء أو حافز");
-    const points = cell.number(r.points, "النقاط");
-    await createHrAction(db, {
-      kind,
-      employeeId: Number(cell.required(r.employeeId, "الموظف")),
-      actionDate: cell.date(r.actionDate, "التاريخ") ?? todayRiyadh(),
-      amount: cell.number(r.amount, "المبلغ"),
-      points: points == null ? null : Math.round(points),
-      reason: cell.required(r.reason, "السبب"),
-      userId: user.id,
-    });
-  });
+  const result = await saveSheetRows(rows, async (r) => void (await createHrAction(db, hrActionRow(r, user.id))));
   refresh();
   return result;
+}
+
+/** صف ورقة الإنذارات والجزاءات والحوافز ← المستند (ورقة الإضافة وورقة التعديل بالفحص نفسه). */
+function hrActionRow(r: SheetRow, userId: number) {
+  const kind = cell.required(r.kind, "النوع");
+  if (kind !== "warning" && kind !== "penalty" && kind !== "incentive") throw new Error("النوع: إنذار أو جزاء أو حافز");
+  const points = cell.number(r.points, "النقاط");
+  return {
+    kind,
+    employeeId: Number(cell.required(r.employeeId, "الموظف")),
+    actionDate: cell.date(r.actionDate, "التاريخ") ?? todayRiyadh(),
+    amount: cell.number(r.amount, "المبلغ"),
+    points: points == null ? null : Math.round(points),
+    reason: cell.required(r.reason, "السبب"),
+    userId,
+  } as const;
+}
+
+/** ورقة الإنذارات والجزاءات والحوافز: تعدّل المسودات وتضيف سطوراً جديدة (طلب أحمد 2026-12-11). */
+export async function saveHrActionSheet(payload: string) {
+  const user = await requirePermission("hr_actions", "update");
+  const canAdd = can(user.perms, "hr_actions", "create");
+  const res = await applyDocSheet(payload, {
+    current: async (id) => {
+      const [a] = await db.select().from(s.hrActions).where(eq(s.hrActions.id, id));
+      if (!a) throw new Error("المستند غير موجود");
+      return { kind: a.kind, employeeId: String(a.employeeId), actionDate: a.actionDate, amount: a.amount, points: String(a.points), reason: a.reason };
+    },
+    create: canAdd ? async (r) => createHrAction(db, hrActionRow(r, user.id)) : undefined,
+    update: (id, r) => updateHrAction(db, id, hrActionRow(r, user.id)),
+  });
+  refresh();
+  return res;
 }
 
 export async function hrActionStep(id: number, step: "approve" | "cancel"): Promise<FormState> {
@@ -200,18 +244,38 @@ export async function bulkHrActions(_: FormState, fd: FormData): Promise<FormSta
 
 export async function saveLeaveRows(rows: SheetRow[]) {
   const user = await requirePermission("leaves", "create");
-  const result = await saveSheetRows(rows, async (r) => {
-    await createLeave(db, {
-      employeeId: Number(cell.required(r.employeeId, "الموظف")),
-      typeId: Number(cell.required(r.typeId, "نوع الإجازة")),
-      fromDate: cell.date(r.fromDate, "من") ?? cell.required("", "من"),
-      toDate: cell.date(r.toDate, "إلى") ?? cell.required("", "إلى"),
-      reason: cell.text(r.reason),
-      userId: user.id,
-    });
-  });
+  const result = await saveSheetRows(rows, async (r) => void (await createLeave(db, leaveRow(r, user.id))));
   refresh();
   return result;
+}
+
+/** صف ورقة الإجازات ← طلب إجازة (ورقة الإضافة وورقة التعديل بالفحص نفسه). */
+function leaveRow(r: SheetRow, userId: number) {
+  return {
+    employeeId: Number(cell.required(r.employeeId, "الموظف")),
+    typeId: Number(cell.required(r.typeId, "نوع الإجازة")),
+    fromDate: cell.date(r.fromDate, "من") ?? cell.required("", "من"),
+    toDate: cell.date(r.toDate, "إلى") ?? cell.required("", "إلى"),
+    reason: cell.text(r.reason),
+    userId,
+  };
+}
+
+/** ورقة الإجازات: تعدّل الطلبات المنتظرة وتضيف طلبات جديدة (طلب أحمد 2026-12-11). */
+export async function saveLeaveSheet(payload: string) {
+  const user = await requirePermission("leaves", "update");
+  const canAdd = can(user.perms, "leaves", "create");
+  const res = await applyDocSheet(payload, {
+    current: async (id) => {
+      const [l] = await db.select().from(s.leaveRequests).where(eq(s.leaveRequests.id, id));
+      if (!l) throw new Error("طلب الإجازة غير موجود");
+      return { employeeId: String(l.employeeId), typeId: String(l.typeId), fromDate: l.fromDate, toDate: l.toDate, reason: l.reason ?? "" };
+    },
+    create: canAdd ? async (r) => createLeave(db, leaveRow(r, user.id)) : undefined,
+    update: (id, r) => updateLeave(db, id, leaveRow(r, user.id)),
+  });
+  refresh();
+  return res;
 }
 
 export async function leaveStep(id: number, step: "approve" | "cancel", _: FormState, fd: FormData): Promise<FormState> {

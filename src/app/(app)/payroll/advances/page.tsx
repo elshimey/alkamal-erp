@@ -8,9 +8,10 @@ import { todayRiyadh } from "@/lib/dates";
 import { ADVANCE_STATUS } from "@/data/payroll";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
+import { DocSheet, type DocSheetRow } from "@/components/doc-sheet";
 import { Badge, Card, EmptyRow, Input, PageHeader, Table, Td } from "@/components/ui";
 import { PayrollTabs } from "../tabs";
-import { deleteAdvanceAction, payAdvanceAction, revertAdvanceAction, saveAdvances } from "../actions";
+import { deleteAdvanceAction, payAdvanceAction, revertAdvanceAction, saveAdvanceSheet, saveAdvances } from "../actions";
 import { fmt } from "@/lib/format";
 import { AccountField } from "@/components/account-field";
 import { payFromTree, toAccountOptions } from "@/lib/lookups";
@@ -21,12 +22,14 @@ import Link from "next/link";
 
 const BASE = "/payroll/advances";
 
-export default async function AdvancesPage({ searchParams }: { searchParams: Promise<{ new?: string; view?: string; employee?: string; status?: string }> }) {
+export default async function AdvancesPage({ searchParams }: { searchParams: Promise<{ new?: string; view?: string; add?: string; employee?: string; status?: string }> }) {
   const user = await requirePermission("payroll", "view");
   const sp = await searchParams;
   const employeeId = Number(sp.employee) || 0;
   const canCreate = can(user.perms, "payroll", "create");
-  const view = sp.view === "sheet" && canCreate ? "sheet" : "table";
+  const canEdit = can(user.perms, "payroll", "update");
+  const view = sp.view === "sheet" && canEdit ? "sheet" : "table";
+  const keep = (["employee", "status"] as const).map((k) => (sp[k] ? `&${k}=${encodeURIComponent(sp[k]!)}` : "")).join("");
   const [employees, cashes, list] = await Promise.all([
     db.select({ id: s.employees.id, name: s.employees.nameAr }).from(s.employees).where(ne(s.employees.status, "terminated")).orderBy(asc(s.employees.nameAr)),
     cashAccounts(db),
@@ -51,6 +54,9 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
     const qs = q.toString();
     return qs ? `${BASE}?${qs}` : BASE;
   };
+  const employeeOpts = employees.map((e) => ({ value: String(e.id), label: e.name }));
+  const live = shown;
+  const totals = live.reduce((t, x) => ({ amount: t.amount + Number(x.a.amount), repaid: t.repaid + Number(x.a.repaidAmount) }), { amount: 0, repaid: 0 });
   const outstanding = list.filter((x) => x.a.status === "paid").reduce((t, x) => t + Number(x.a.amount) - Number(x.a.repaidAmount), 0);
 
   return (
@@ -63,7 +69,7 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
           <div className="rounded-2xl bg-white px-4 py-3 text-sm shadow-sm">
             المتبقي على {employeeId ? (list[0]?.name ?? "الموظف") : "الموظفين"}: <span className="ltr-nums font-semibold text-brand-900">{fmt(outstanding)}</span> ر.س
           </div>
-          <HrAddBar base={BASE} label="سلفة" view={view} canCreate={canCreate} />
+          <HrAddBar base={BASE} label="سلفة" view={view} canCreate={canCreate} canEdit={canEdit} keep={keep} />
         </div>
       </PageHeader>
       {sp.new === "1" && canCreate && <AdvancePanel closeHref={BASE} />}
@@ -76,15 +82,15 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
           </Link>
         </p>
       )}
-      {view === "sheet" && (
-        <Card title="تسجيل سلف (الورقة)" className="mb-6">
+      {sp.add === "1" && canCreate && (
+        <Card title="إدخال جماعي: سلف" className="mb-6">
           <SheetEditor
             templateName="السلف"
             action={saveAdvances}
             initialRows={3}
             columns={[
               { key: "date", label: "التاريخ", type: "date", placeholder: todayRiyadh() },
-              { key: "employeeId", label: "الموظف", type: "select", required: true, options: employees.map((e) => ({ value: String(e.id), label: e.name })), width: "12rem" },
+              { key: "employeeId", label: "الموظف", type: "select", required: true, options: employeeOpts, width: "12rem" },
               { key: "amount", label: "المبلغ", type: "number", required: true, width: "7rem" },
               { key: "installment", label: "القسط الشهري", type: "number", width: "7rem", placeholder: "كامل المبلغ" },
               { key: "notes", label: "ملاحظة", width: "16rem", placeholder: "مقدم عمولة" },
@@ -93,6 +99,30 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
         </Card>
       )}
       <CountedStatusTabs label="حالة السلف" statuses={Object.fromEntries(Object.entries(ADVANCE_STATUS).map(([k, v]) => [k, v.label]))} counts={counts} active={status} attn={["pending"]} hrefFor={tabHref} />
+      {view === "sheet" ? (
+        <DocSheet
+          action={saveAdvanceSheet}
+          emptyText={status ? "لا توجد سلف بهذه الحالة" : "لا توجد سلف"}
+          openLabel="عرضها في الجدول"
+          addRows={canCreate ? { label: "سلفة جديدة", defaults: { date: todayRiyadh() } } : undefined}
+          columns={[
+            { key: "status", label: "الحالة", type: "badge", width: "8rem" },
+            { key: "number", label: "الرقم", ltr: true, width: "8rem" },
+            { key: "date", label: "التاريخ", type: "date", editable: true, width: "8.5rem" },
+            { key: "employeeId", label: "الموظف", type: "select", editable: true, options: employeeOpts, width: "12rem" },
+            { key: "amount", label: "المبلغ", type: "number", editable: true, width: "7rem" },
+            { key: "installment", label: "القسط الشهري", type: "number", editable: true, width: "7rem" },
+            { key: "notes", label: "ملاحظة", editable: true, width: "16rem" },
+          ]}
+          rows={shown.map(({ a }): DocSheetRow => ({
+            id: a.id,
+            href: tabHref(a.status),
+            editable: a.status === "pending",
+            cells: { number: a.number, date: a.advanceDate, employeeId: String(a.employeeId), amount: a.amount, installment: a.installment, notes: a.notes ?? "" },
+            badges: { status: { label: ADVANCE_STATUS[a.status].label, tone: ADVANCE_STATUS[a.status].tone } },
+          }))}
+        />
+      ) : (
       <Table head={["الرقم", "الموظف", "المبلغ", "القسط", "المسدد", "المتبقي", "الحالة", "", ""]}>
         {shown.length === 0 && <EmptyRow cols={9}>{status ? "لا توجد سلف بهذه الحالة" : "لا توجد سلف"}</EmptyRow>}
         {shown.map(({ a, name, cash }) => (
@@ -100,7 +130,11 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
             <NumDateCell number={a.number} date={a.advanceDate} />
             <Td className="font-medium">
               {name}
-              {a.notes && <div className="text-xs font-normal text-gray-500">{a.notes}</div>}
+              {a.notes && (
+                <span className="block max-w-[16rem] truncate text-xs font-normal text-gray-500 print:overflow-visible print:whitespace-normal" title={a.notes}>
+                  {a.notes}
+                </span>
+              )}
             </Td>
             <Td className="ltr-nums">{fmt(a.amount)}</Td>
             <Td className="ltr-nums">{fmt(a.installment)}</Td>
@@ -134,7 +168,21 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
             <EdgeCell tone={ADVANCE_STATUS[a.status].tone} />
           </tr>
         ))}
+        {live.length > 0 && (
+          <tr className="bg-[#f7faf9] font-semibold">
+            <Td>الإجمالي</Td>
+            <Td className="text-xs font-normal text-gray-500">{shown.length} سلفة</Td>
+            <Td className="ltr-nums">{fmt(totals.amount)}</Td>
+            <Td />
+            <Td className="ltr-nums">{fmt(totals.repaid)}</Td>
+            <Td className="ltr-nums">{fmt(totals.amount - totals.repaid)}</Td>
+            <Td />
+            <Td />
+            <Td />
+          </tr>
+        )}
       </Table>
+      )}
     </>
   );
 }

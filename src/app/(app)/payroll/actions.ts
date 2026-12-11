@@ -6,11 +6,15 @@ import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { todayRiyadh } from "@/lib/dates";
-import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
+import { applyDocSheet, cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
+import { can } from "@/lib/permissions";
+import { eq } from "drizzle-orm";
+import * as s from "@/db/schema";
 import {
   adjustPayrollLines,
   approvePayrollRun,
   createAdvance,
+  updateAdvance,
   createPayrollRun,
   deleteAdvance,
   deletePayrollRun,
@@ -141,20 +145,40 @@ export async function deleteRun(id: number, _: FormState, fd: FormData): Promise
 
 export async function saveAdvances(rows: SheetRow[]) {
   const user = await requirePermission("payroll", "create");
-  const result = await saveSheetRows(rows, async (r) => {
-    const amount = cell.number(r.amount, "المبلغ");
-    if (!amount) throw new Error("المبلغ إلزامي");
-    await createAdvance(db, {
-      employeeId: Number(cell.required(r.employeeId, "الموظف")),
-      advanceDate: cell.date(r.date, "التاريخ") ?? todayRiyadh(),
-      amount,
-      installment: cell.number(r.installment, "القسط الشهري"),
-      notes: cell.text(r.notes),
-      userId: user.id,
-    });
-  });
+  const result = await saveSheetRows(rows, async (r) => void (await createAdvance(db, advanceRow(r, user.id))));
   refresh();
   return result;
+}
+
+/** صف ورقة السلف ← سلفة (ورقة الإضافة وورقة التعديل بالفحص نفسه). */
+function advanceRow(r: SheetRow, userId: number) {
+  const amount = cell.number(r.amount, "المبلغ");
+  if (!amount) throw new Error("المبلغ إلزامي");
+  return {
+    employeeId: Number(cell.required(r.employeeId, "الموظف")),
+    advanceDate: cell.date(r.date, "التاريخ") ?? todayRiyadh(),
+    amount,
+    installment: cell.number(r.installment, "القسط الشهري"),
+    notes: cell.text(r.notes),
+    userId,
+  };
+}
+
+/** ورقة السلف: تعدّل التي لم تُصرف وتضيف سلفاً جديدة (طلب أحمد 2026-12-11). */
+export async function saveAdvanceSheet(payload: string) {
+  const user = await requirePermission("payroll", "update");
+  const canAdd = can(user.perms, "payroll", "create");
+  const res = await applyDocSheet(payload, {
+    current: async (id) => {
+      const [a] = await db.select().from(s.employeeAdvances).where(eq(s.employeeAdvances.id, id));
+      if (!a) throw new Error("السلفة غير موجودة");
+      return { employeeId: String(a.employeeId), date: a.advanceDate, amount: a.amount, installment: a.installment, notes: a.notes ?? "" };
+    },
+    create: canAdd ? async (r) => createAdvance(db, advanceRow(r, user.id)) : undefined,
+    update: (id, r) => updateAdvance(db, id, advanceRow(r, user.id)),
+  });
+  refresh();
+  return res;
 }
 
 /** نافذة «+ سلفة» لموظف أو عدة موظفين بالمبلغ والقسط نفسه، كلها أو لا شيء (طلب أحمد 2026-11-30). */

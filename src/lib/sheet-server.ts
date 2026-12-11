@@ -51,3 +51,39 @@ export const cell = {
     return iso;
   },
 };
+
+/**
+ * يحفظ ورقة التعديل (DocSheet): السطر الجديد (رقمه سالب) يُنشأ، والموجود يُعدَّل بقيمه الحالية مع ما تغيّر فيه،
+ * وكلاهما يمر بفحص الصف نفسه الذي تستخدمه ورقة الإضافة (طلب أحمد 2026-12-11: الورقة تعدّل السجلات كوافق).
+ * خطأ كل سطر يبقى عليه برسالته، والسليم يُحفظ.
+ */
+export async function applyDocSheet(
+  payload: string,
+  h: {
+    current: (id: number) => Promise<SheetRow>;
+    create?: (row: SheetRow) => Promise<unknown>;
+    update: (id: number, row: SheetRow) => Promise<unknown>;
+  },
+): Promise<{ ok?: string; errors?: Record<number, string> }> {
+  const changes = JSON.parse(payload) as { id: number; values: Record<string, string> }[];
+  if (!Array.isArray(changes) || changes.length > 2000) return { errors: { 0: "عدد السطور أكبر من المسموح (2000)" } };
+  const errors: Record<number, string> = {};
+  let added = 0;
+  let edited = 0;
+  for (const ch of changes) {
+    try {
+      if (ch.id < 0) {
+        if (!h.create) throw new Error("لا تملك صلاحية الإضافة");
+        await h.create(ch.values);
+        added++;
+      } else {
+        await h.update(ch.id, { ...(await h.current(ch.id)), ...ch.values });
+        edited++;
+      }
+    } catch (e) {
+      errors[ch.id] = errorMessage(e);
+    }
+  }
+  const ok = [added && `أُضيف ${added}`, edited && `عُدّل ${edited}`].filter(Boolean).join(" و");
+  return { ok: ok || undefined, errors: Object.keys(errors).length ? errors : undefined };
+}
