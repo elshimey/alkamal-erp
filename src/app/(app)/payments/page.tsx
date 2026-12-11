@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { EdgeCell } from "@/components/desk-list";
+import { EdgeCell, NextStepCell, NumDateCell, StatusCell, StatusTabs, Sub } from "@/components/desk-list";
+import { ClickRow } from "@/components/click-row";
+import { Plate } from "@/components/doc-card";
+import { Kpis } from "../hr/ui";
 import { PaymentsTabs } from "./tabs";
 import { and, desc, eq, gte, ilike, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
@@ -29,7 +32,8 @@ import { DocCards } from "@/components/doc-card";
 import { DocCardFace, Facts, SheetActions, TapCard } from "@/components/list-card";
 import { payFromSheetOptions } from "@/lib/lookups";
 
-type Search = { add?: string; new?: string; invoice?: string; edit?: string; open?: string; view?: string; q?: string; period?: string; page?: string };
+type Search = { status?: string; add?: string; new?: string; invoice?: string; edit?: string; open?: string; view?: string; q?: string; period?: string; page?: string };
+const chip = "inline-block max-w-full rounded-md bg-[#eef3f1] px-1.5 py-px text-[11.5px] text-gray-700";
 const drawerBtn = "inline-flex h-10 items-center gap-1.5 rounded-xl border border-gray-300 bg-white px-3 text-sm text-gray-700 shadow-sm hover:bg-gray-50";
 
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Search> }) {
@@ -45,7 +49,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const q = sp.q?.trim() || undefined;
   const period: Period = sp.period && sp.period in PERIODS ? (sp.period as Period) : "all";
   const href = (patch: Partial<Search> = {}) => {
-    const p = new URLSearchParams(Object.entries({ view: sp.view, q: sp.q, period: sp.period, page: sp.page, ...patch }).filter((e): e is [string, string] => !!e[1]));
+    const p = new URLSearchParams(Object.entries({ view: sp.view, q: sp.q, period: sp.period, status: sp.status, page: sp.page, ...patch }).filter((e): e is [string, string] => !!e[1]));
     return p.size ? `/payments?${p}` : "/payments";
   };
   const { page, offset } = pageOf(sp.page);
@@ -58,6 +62,10 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   const range = periodRange(period, todayRiyadh());
   if (range.from) where.push(gte(s.payments.paymentDate, range.from));
   if (range.to) where.push(lte(s.payments.paymentDate, range.to));
+  // عدادات التبويبات ومربعات الملخص لكل الصفحات بنفس البحث والفترة، دون فلتر الحالة
+  const whereAll = [...where];
+  const status = sp.status === "draft" || sp.status === "posted" ? sp.status : undefined;
+  if (status) where.push(eq(s.payments.status, status));
   const editId = canUpdate ? Number(sp.edit) || null : null;
   const editing = editId ? ((await db.select().from(s.payments).where(eq(s.payments.id, editId)))[0] ?? null) : null;
   const [suppliers, drivers, cashes, openInvoices, balances, list] = await Promise.all([
@@ -74,7 +82,18 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
     db
       .select({
         n: sql<number>`count(*) over()`.mapWith(Number),
+        sumSar: sql<string>`sum(${s.payments.amount} * ${s.payments.exchangeRate}) over()`,
         p: s.payments,
+        // المركبة والسائق من مصدر السند: رحلة العهدة، أو المصروف المستحق، أو مصروف الشحنة، أو جدول القسط
+        plate: sql<string | null>`coalesce(
+          (select v.plate from waybills w join vehicles v on v.id = w.vehicle_id where w.custody_payment_id = ${s.payments.id} limit 1),
+          (select v.plate from expenses e join vehicles v on v.id = e.vehicle_id where e.payment_id = ${s.payments.id} limit 1),
+          (select v.plate from waybill_expenses x join waybills w on w.id = x.waybill_id join vehicles v on v.id = w.vehicle_id where x.payment_id = ${s.payments.id} limit 1),
+          (select v.plate from installment_payments ip join installments i on i.id = ip.installment_id join installment_plans pl on pl.id = i.plan_id join vehicles v on v.id = pl.vehicle_id where ip.payment_id = ${s.payments.id} limit 1))`,
+        tripDriver: sql<string | null>`coalesce(
+          (select em.name_ar from waybills w join drivers d on d.id = w.driver_id join employees em on em.id = d.employee_id where w.custody_payment_id = ${s.payments.id} limit 1),
+          (select em.name_ar from expenses e join drivers d on d.id = e.driver_id join employees em on em.id = d.employee_id where e.payment_id = ${s.payments.id} limit 1),
+          (select em.name_ar from waybill_expenses x join waybills w on w.id = x.waybill_id join drivers d on d.id = w.driver_id join employees em on em.id = d.employee_id where x.payment_id = ${s.payments.id} limit 1))`,
         party: s.parties.nameAr,
         driver: s.employees.nameAr,
         cash: cash.nameAr,
@@ -93,6 +112,25 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       .offset(offset),
   ]);
 
+  const totals = await db
+    .select({
+      status: s.payments.status,
+      bank: sql<boolean>`${cash.code} like '1102%'`,
+      n: sql<number>`count(*)::int`,
+      sar: sql<string>`coalesce(sum(${s.payments.amount} * ${s.payments.exchangeRate}), 0)`,
+    })
+    .from(s.payments)
+    .innerJoin(cash, eq(cash.id, s.payments.cashAccountId))
+    .leftJoin(s.parties, eq(s.parties.id, s.payments.partyId))
+    .leftJoin(s.drivers, eq(s.drivers.id, s.payments.driverId))
+    .leftJoin(s.employees, eq(s.employees.id, s.drivers.employeeId))
+    .where(whereAll.length ? and(...whereAll) : undefined)
+    .groupBy(s.payments.status, sql`2`);
+  const tot = (f: (t: (typeof totals)[number]) => boolean) => totals.filter(f).reduce((a, t) => ({ n: a.n + t.n, sar: a.sar + Number(t.sar) }), { n: 0, sar: 0 });
+  const tDraft = tot((t) => t.status === "draft");
+  const tPosted = tot((t) => t.status === "posted");
+  const tBank = tot((t) => t.bank);
+  const tCash = tot((t) => !t.bank);
   type P = (typeof list)[number]["p"];
   /** يُعدَّل السند ما لم يكن سداداً مبكراً لجدول أقساط (يُلغى من صفحة الأقساط)؛ المرحّل يحتاج صلاحية الإرجاع لأن قيده يُعاد. */
   const editable = (p: P) => canUpdate && (p.status !== "posted" || canRevert);
@@ -204,9 +242,30 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       </div>
 
       {!adding && (
+        <Kpis
+          items={[
+            { label: "مسودة تنتظر الترحيل", value: fmt(tDraft.sar), hint: `${tDraft.n} سند`, strong: tDraft.n > 0, href: href({ status: "draft", page: undefined, open: undefined }) },
+            { label: "مرحّل", value: fmt(tPosted.sar), hint: `${tPosted.n} سند`, href: href({ status: "posted", page: undefined, open: undefined }) },
+            { label: "من البنك", value: fmt(tBank.sar), hint: "تحويل وشيكات" },
+            { label: "من الصندوق والعهد", value: fmt(tCash.sar), hint: "نقداً" },
+          ]}
+        />
+      )}
+      {!adding && (
+        <StatusTabs
+          label="حالة السند"
+          tabs={[
+            { key: "", label: "الكل", count: tDraft.n + tPosted.n, href: href({ status: undefined, page: undefined, open: undefined }), active: !status },
+            { key: "draft", label: RECEIPT_STATUS.draft.label, count: tDraft.n, attn: true, href: href({ status: "draft", page: undefined, open: undefined }), active: status === "draft" },
+            { key: "posted", label: RECEIPT_STATUS.posted.label, count: tPosted.n, href: href({ status: "posted", page: undefined, open: undefined }), active: status === "posted" },
+          ]}
+          summary={<>الإجمالي <span className="ltr-nums font-semibold text-asphalt-900">{fmt(tDraft.sar + tPosted.sar)}</span> SAR</>}
+        />
+      )}
+      {!adding && (
         <DocToolbar
           base="/payments"
-          params={{ view: sp.view, q: sp.q, period: sp.period }}
+          params={{ view: sp.view, q: sp.q, period: sp.period, status: sp.status }}
           statuses={{}}
           exportName="سندات الصرف"
           count={list[0]?.n ?? 0}
@@ -262,7 +321,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       )}
       {!adding && view === "table" && (
       <DocCards empty="لا توجد سندات صرف بعد">
-        {list.map(({ p, party, driver, cash: box, entry, invoices }) => {
+        {list.map(({ p, party, driver, cash: box, entry, invoices, plate }) => {
           const st = RECEIPT_STATUS[p.status];
           const face = (
             <DocCardFace
@@ -273,6 +332,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               meta={
                 <>
                   <span>{PAYMENT_KINDS[p.kind]}</span>
+                  {plate && <Plate>{plate}</Plate>}
                   {box && <span>من: {box}</span>}
                 </>
               }
@@ -309,44 +369,68 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       )}
       {!adding && view === "table" && (
       <div className="max-md:hidden">
-      <Table head={["الرقم", "التاريخ", "النوع", "إلى", "المبلغ", "الطريقة", "من", "المخصص على", "الحالة", "", ""]}>
-        {list.length === 0 && <EmptyRow cols={11}>لا توجد سندات صرف بعد</EmptyRow>}
-        {list.map(({ p, party, driver, cash: box, entry, invoices }) => (
-          <tr key={p.id}>
-            <Td className="ltr-nums font-medium whitespace-nowrap">
-              <Link href={href({ open: String(p.id) })} scroll={false} className="text-brand-800 hover:underline">
-                {p.number}
-              </Link>
+      <Table stack={false} head={["الرقم / التاريخ", "إلى / البيان", "المركبة / السائق", "يُصرف من", "المخصص على", "المبلغ", "الحالة", "الخطوة التالية", ""]}>
+        {list.length === 0 && <EmptyRow cols={9}>لا توجد سندات صرف بعد</EmptyRow>}
+        {list.map(({ p, party, driver, cash: box, entry, invoices, plate, tripDriver }) => {
+          const st = RECEIPT_STATUS[p.status];
+          const open = href({ open: String(p.id) });
+          const memo = p.notes ?? p.reference;
+          const who = driver ?? tripDriver;
+          return (
+            <ClickRow key={p.id} href={open} className={p.id === openRow?.p.id ? "bg-brand-50/70" : ""}>
+              <NumDateCell number={p.number} date={p.paymentDate} href={open} />
+              <Td className="max-w-72">
+                <span className="block truncate font-medium text-gray-800 print:overflow-visible print:whitespace-normal">{party ?? driver ?? "—"}</span>
+                <Sub className="flex min-w-0 items-center gap-1.5">
+                  <span className={chip}>{PAYMENT_KINDS[p.kind]}</span>
+                  {memo && <span className="truncate print:overflow-visible print:whitespace-normal">{memo}</span>}
+                </Sub>
+              </Td>
+              <Td className="whitespace-nowrap">
+                {plate ? <Plate>{plate}</Plate> : <span className="text-gray-400">—</span>}
+                {who && <Sub className="max-w-36 truncate print:max-w-none print:overflow-visible print:whitespace-normal">{who}</Sub>}
+              </Td>
+              <Td className="max-w-48 whitespace-nowrap">
+                <span className="block truncate print:overflow-visible print:whitespace-normal">{box}</span>
+                <Sub>{PAYMENT_METHODS[p.method]}</Sub>
+              </Td>
+              <Td className="max-w-44">
+                {invoices ? (
+                  <span className={`${chip} ltr-nums block truncate print:overflow-visible print:whitespace-normal`}>{invoices}</span>
+                ) : p.kind === "supplier" ? (
+                  <span className={chip}>رصيد المورد</span>
+                ) : (
+                  <span className={chip}>{p.kind === "custody" ? "عهدة السائق" : p.kind === "installment" ? "قسط" : "مصروف مستحق"}</span>
+                )}
+              </Td>
+              <Td className="whitespace-nowrap">
+                <span className="ltr-nums font-display font-semibold text-asphalt-900">{fmt(p.amount)}</span> <span className="text-xs text-gray-400">{p.currencyCode}</span>
+              </Td>
+              <StatusCell status={st} sub={entry ? <span className="ltr-nums">قيد {entry}</span> : "لم يُقيد بعد"} />
+              <NextStepCell
+                item={p.status === "draft" && canPost ? { label: "رحّله", action: post.bind(null, p.id) } : null}
+                go
+                note={p.status === "posted" ? "اكتمل" : "ينتظر الترحيل"}
+              />
+              <EdgeCell tone={st.tone} />
+            </ClickRow>
+          );
+        })}
+        {list.length > 0 && (
+          <tr className="bg-[#f7faf9] font-semibold">
+            <Td>الإجمالي</Td>
+            <Td className="text-xs font-normal text-gray-500">{list[0].n} سند في كل الصفحات</Td>
+            <Td />
+            <Td />
+            <Td />
+            <Td className="whitespace-nowrap">
+              <span className="ltr-nums font-display text-asphalt-900">{fmt(list[0].sumSar)}</span> <span className="text-xs font-normal text-gray-400">SAR</span>
             </Td>
-            <Td className="ltr-nums whitespace-nowrap">{fmtDate(p.paymentDate)}</Td>
-            <Td className="text-xs">{PAYMENT_KINDS[p.kind]}</Td>
-            <Td>{party ?? driver}</Td>
-            <Td className="ltr-nums font-semibold">
-              {fmt(p.amount)} <span className="text-xs font-normal text-gray-400">{p.currencyCode}</span>
-            </Td>
-            <Td>{PAYMENT_METHODS[p.method]}</Td>
-            <Td className="text-xs">{box}</Td>
-            <Td className="text-xs">
-              {invoices ? (
-                invoices
-              ) : p.kind === "supplier" ? (
-                <Link href="/purchases" className="text-gray-400">
-                  رصيد الجهة
-                </Link>
-              ) : (
-                "—"
-              )}
-            </Td>
-            <Td>
-              <Badge tone={RECEIPT_STATUS[p.status].tone}>{RECEIPT_STATUS[p.status].label}</Badge>
-              {entry && <div className="ltr-nums mt-1 text-[11px] text-gray-400">{entry}</div>}
-            </Td>
-            <Td>
-              <div className="flex gap-2">{rowActions(p)}</div>
-            </Td>
-            <EdgeCell tone={RECEIPT_STATUS[p.status].tone} />
+            <Td />
+            <Td />
+            <Td />
           </tr>
-        ))}
+        )}
       </Table>
       </div>
       )}
@@ -379,6 +463,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
               ["التاريخ", fmtDate(openRow.p.paymentDate)],
               ["النوع", PAYMENT_KINDS[openRow.p.kind]],
               ["إلى", openRow.party ?? openRow.driver ?? "—"],
+              ["المركبة / السائق", openRow.plate || openRow.tripDriver ? <span key="v" className="inline-flex items-center gap-2">{openRow.plate && <Plate>{openRow.plate}</Plate>}{openRow.driver ?? openRow.tripDriver}</span> : "—"],
               ["المبلغ", <span key="a" className="ltr-nums font-semibold">{fmt(openRow.p.amount)} {openRow.p.currencyCode}</span>],
               ["الطريقة", PAYMENT_METHODS[openRow.p.method]],
               ["من", openRow.cash ?? "—"],
