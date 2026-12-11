@@ -91,6 +91,7 @@ async function sampleInvoice() {
       defaultCurrency: "SAR",
       isActive: true,
       payableCode: null,
+      allowManualPrice: false,
       createdAt: new Date(),
       updatedAt: new Date(),
     },

@@ -30,7 +30,7 @@ const YES_NO = [
   { value: "true", label: "نعم" },
   { value: "false", label: "لا" },
 ];
-const gridFields = (kind: RecordKind) => RECORDS[kind].fields.filter((f) => f.type !== "password");
+const gridFields = (kind: RecordKind) => RECORDS[kind].fields.filter((f) => f.type !== "password" && !f.special);
 
 export async function bulkColumns(kind: RecordKind): Promise<GridColumn[]> {
   return Promise.all(

@@ -16,7 +16,7 @@ import { DocCards } from "@/components/doc-card";
 import { DocCardFace } from "@/components/list-card";
 import { cardShell, STRIPE } from "@/components/card-styles";
 
-export default async function ContractsPage({ searchParams }: { searchParams: Promise<{ add?: string; new?: string }> }) {
+export default async function ContractsPage({ searchParams }: { searchParams: Promise<{ add?: string; new?: string; customer?: string }> }) {
   const user = await requirePermission("contracts", "view");
   const canCreate = can(user.perms, "contracts", "create");
   const sp = await searchParams;
@@ -122,7 +122,7 @@ export default async function ContractsPage({ searchParams }: { searchParams: Pr
       </div>
       </>
       )}
-      {creating && <ContractPanel closeHref="/contracts" />}
+      {creating && <ContractPanel closeHref="/contracts" customerId={sp.customer} />}
     </>
   );
 }

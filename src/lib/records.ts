@@ -4,7 +4,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { PgTable } from "drizzle-orm/pg-core";
 import { db, type Tx } from "@/db";
 import * as s from "@/db/schema";
-import type { Entity } from "@/lib/permissions";
+import { hasSpecial, type Entity, type PermissionSet, type Special } from "@/lib/permissions";
 import { hashPassword, MIN_PASSWORD_LENGTH } from "@/lib/password";
 import { normalizeIban } from "@/lib/banks";
 import { PAYABLE_BY_ROLE } from "@/data/purchases";
@@ -45,6 +45,8 @@ export interface FieldDef {
   scope?: string;
   /** قائمة يضيف لها المستخدم: القيمة الأساسية في الحقل، والعنصر المضاف في classKey */
   custom?: { list: CustomList; classKey: string };
+  /** لا يغيّره إلا من له هذه الصلاحية الخاصة (معطّل لغيره، ولا يظهر في التعديل الجماعي) */
+  special?: Special;
 }
 
 type Row = Record<string, unknown>;
@@ -206,6 +208,7 @@ export const RECORDS: Record<string, RecordDef> = {
       { key: "email", label: "البريد", ltr: true },
       { key: "defaultCurrency", label: "العملة الافتراضية", type: "select", options: currencies },
       { key: "payableCode", label: "حساب الذمة (للمورد)", hint: "فارغ = حسب الدور (المحطة 2103، الورشة 2104…). اختر 2101 لمورد مسجل محطة وقود حتى لا تختلط فواتيره بالديزل", type: "select", options: [...PAYABLE_BY_ROLE.map((r) => ({ value: r.code, label: `${r.code} ذمم ${r.label}` }))] },
+      { key: "allowManualPrice", label: "يُسمح بالسعر اليدوي دون عقد", hint: "للعميل الذي يُسعَّر يدوياً كل مرة: لا تُمنع شحنته بـ«لا يوجد عقد ساري». يغيّرها من له صلاحية «تجاوز الضوابط»", ...yesNo, special: "override_controls" },
       { key: "isActive", label: "نشط", ...yesNo },
     ],
     load: async (id) => ({ roles: (await db.select({ role: s.partyRoles.role }).from(s.partyRoles).where(eq(s.partyRoles.partyId, id))).map((r) => r.role) }),
@@ -711,10 +714,12 @@ export async function loadRecord(kind: RecordKind, id: number) {
 }
 
 /** يقرأ قيم النموذج حسب نوع كل حقل؛ الحقل الفارغ = null. */
-export function parseForm(def: RecordDef, data: FormData): Row {
+export function parseForm(def: RecordDef, data: FormData, perms?: PermissionSet): Row {
   const out: Row = {};
   for (const f of def.fields) {
     if (f.readOnly) continue;
+    // الخانة ذات الصلاحية الخاصة: من لا يملكها لا يغيّرها (غير مرسلة = تبقى قيمتها كما هي)
+    if (f.special && !(perms && hasSpecial(perms, f.special))) continue;
     if (f.type === "multi") {
       out[f.key] = data.getAll(f.key).map(String);
       continue;
