@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
+import { payFromCodeSql } from "@/data/pay-from";
 import { createJournalEntryTx, deleteEntryTx, type LineInput } from "@/lib/ledger";
 import { createPayment, revertPaymentTx } from "@/lib/purchases";
 import { openYear } from "@/lib/periods";
@@ -517,7 +518,7 @@ export async function installmentPayFrom(db: Db) {
   const all = await db
     .select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr, currencyCode: s.accounts.currencyCode })
     .from(s.accounts)
-    .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), sql`(${s.accounts.code} like '1%' or ${s.accounts.code} like '2%')`))
+    .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), payFromCodeSql(s.accounts.code)))
     .orderBy(asc(s.accounts.code));
   return { suggested, all };
 }

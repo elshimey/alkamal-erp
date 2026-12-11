@@ -3,6 +3,7 @@ import { alias } from "drizzle-orm/pg-core";
 import type { Db, Tx } from "@/db";
 import { blockingDocumentIssues } from "@/lib/documents";
 import * as s from "@/db/schema";
+import { isPayFromCode } from "@/data/pay-from";
 import { customerPhotos } from "@/lib/attachments";
 import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber } from "@/lib/ledger";
 import { activeContract, contractRatesFor } from "@/lib/operations";
@@ -417,7 +418,7 @@ export async function addExpense(db: Db, waybillId: number, e: ExpenseInput) {
 /** حساب «دفعته الشركة»: أي حساب تفصيلي نشط في الأصول أو الالتزامات، عدا حساب المصاريف المستردة نفسه. */
 export async function checkPayAccountTx(tx: Tx, accountId: number) {
   const [a] = await tx.select({ code: s.accounts.code, postable: s.accounts.isPostable, active: s.accounts.isActive }).from(s.accounts).where(eq(s.accounts.id, accountId));
-  if (!a || !a.postable || !a.active || !/^[12]/.test(a.code) || a.code === "1114") throw new Error("حساب الدفع يكون حساباً تفصيلياً نشطاً من الأصول أو الالتزامات (غير 1114)");
+  if (!a || !a.postable || !a.active || !isPayFromCode(a.code)) throw new Error("حساب الدفع يكون صندوقاً أو بنكاً أو حساباً تفصيلياً نشطاً من الأصول أو الالتزامات يُدفع منه (لا ذمم العملاء ولا الضريبة ولا المخصصات)");
 }
 
 export async function insertExpenseTx(tx: Tx, w: typeof s.waybills.$inferSelect, e: ExpenseInput & { journalEntryId?: number | null; sourceExpenseId?: number | null }) {
@@ -559,6 +560,17 @@ export async function approvalIssues(db: Db | Tx, w: typeof s.waybills.$inferSel
   );
   issues.push(...docs.map((d) => ({ code: "documents" as const, message: d.message })));
   return issues;
+}
+
+/**
+ * موانع الاعتماد تُذكر وقت الحفظ لا عند الاعتماد فقط (العقد، الحد الائتماني، السعر الصفر، الوثائق المنتهية)،
+ * فيصححها المستخدم قبل أن يصل للاعتماد (تجربة العميل 2026-12-11، البند 2). نص فارغ = لا موانع.
+ */
+export async function approvalHint(db: Db | Tx, id: number) {
+  const [w] = await db.select().from(s.waybills).where(eq(s.waybills.id, id));
+  if (!w || !["draft", "in_transit", "delivered"].includes(w.status)) return "";
+  const issues = await approvalIssues(db, w);
+  return issues.length ? `تنبيه قبل اعتماد ${w.number}: ${issues.map((i) => i.message).join("؛ ")}` : "";
 }
 
 async function accountIds(tx: Tx) {
@@ -1166,34 +1178,70 @@ export async function groupMergedWaybills(db: Db | Tx, rows: ListedWaybill[], f:
 // ───────────── دمج المحدد وفوترته ─────────────
 
 /**
- * دمج المحدد: يجمع الشحنات المعتمدة غير المفوترة في فاتورة مسودة واحدة لكل عميل وعملة.
- * الشحنات التي لا تصلح (غير معتمدة أو داخلة في فاتورة) تُذكر بأرقامها ولا تمنع الباقي.
+ * دمج المحدد: يجمع الشحنات المعتمدة في فاتورة مسودة واحدة لكل عميل وعملة.
+ * الشحنة التي في مسودة لنفس العميل لا تُرفض: تُدمج مسوداتها معاً (`mergeInvoices`) وتُضاف لها الشحنات الحرة
+ * (`addWaybillsToInvoice`)، لأن زر «حوّلها لفاتورة» في الصف يعمل مسودة لكل شحنة (شكوى عميل 2026-12-11).
+ * ما لا يصلح (غير معتمدة، مفوترة بفاتورة صادرة، رحلة فاتورة مباشرة، تاريخها بعد الفاتورة) يُذكر برقمه وسببه ولا يمنع الباقي.
  */
 export async function invoiceSelectedWaybills(db: Db, ids: number[], opts: { invoiceDate: string; userId?: number }) {
   if (!ids.length) throw new Error("حدد شحنة واحدة على الأقل");
   const rows = await db
-    .select({ id: s.waybills.id, number: s.waybills.number, status: s.waybills.status, customerId: s.waybills.customerId, currencyCode: s.waybills.currencyCode, date: s.waybills.waybillDate, invoiced: sql<boolean>`${invoicedLine}` })
+    .select({
+      id: s.waybills.id,
+      number: s.waybills.number,
+      status: s.waybills.status,
+      customerId: s.waybills.customerId,
+      currencyCode: s.waybills.currencyCode,
+      date: s.waybills.waybillDate,
+      sourceInvoiceId: s.waybills.sourceInvoiceId,
+      draft: sql<{ id: number; number: string; status: string; date: string } | null>`(select json_build_object('id', i.id, 'number', i.number, 'status', i.status, 'date', i.invoice_date) from sales_invoice_lines l join sales_invoices i on i.id = l.invoice_id where l.waybill_id = ${WAYBILL_ID} and l.kind = 'waybill' limit 1)`,
+    })
     .from(s.waybills)
     .where(inArray(s.waybills.id, ids));
   const skipped: string[] = [];
-  const groups = new Map<string, { customerId: number; currencyCode: string; ids: number[] }>();
+  type Free = { id: number; number: string; date: string };
+  const groups = new Map<string, { customerId: number; currencyCode: string; free: Free[]; drafts: Map<number, string> }>();
   for (const r of rows) {
-    if (r.status !== "approved") skipped.push(`${r.number}: ${WAYBILL_STATUS[r.status].label}، الفوترة للمعتمدة فقط`);
-    else if (r.invoiced) skipped.push(`${r.number}: مدمجة في فاتورة مسبقاً`);
-    else if (r.date > opts.invoiceDate) skipped.push(`${r.number}: تاريخها بعد تاريخ الفاتورة`);
-    else {
-      const key = `${r.customerId}:${r.currencyCode}`;
-      const g = groups.get(key) ?? { customerId: r.customerId, currencyCode: r.currencyCode, ids: [] };
-      g.ids.push(r.id);
-      groups.set(key, g);
-    }
+    const key = `${r.customerId}:${r.currencyCode}`;
+    const g = groups.get(key) ?? { customerId: r.customerId, currencyCode: r.currencyCode, free: [], drafts: new Map<number, string>() };
+    if (r.sourceInvoiceId) skipped.push(`${r.number}: رحلة فاتورة مباشرة، إيرادها في فاتورتها`);
+    else if (r.draft && r.draft.status !== "draft") skipped.push(`${r.number}: في الفاتورة الصادرة ${r.draft.number}`);
+    else if (r.draft) g.drafts.set(Number(r.draft.id), r.draft.number);
+    else if (r.status !== "approved") skipped.push(`${r.number}: ${WAYBILL_STATUS[r.status].label}، الفوترة للمعتمدة فقط`);
+    else g.free.push({ id: r.id, number: r.number, date: r.date });
+    groups.set(key, g);
   }
   const created: { id: number; number: string; count: number }[] = [];
+  const { createInvoice, mergeInvoices, addWaybillsToInvoice } = await import("@/lib/invoices");
+  // الشحنة التي تاريخها بعد تاريخ الفاتورة تُذكر وحدها ولا تمنع الباقي
+  const fit = (free: Free[], date: string) => {
+    for (const f of free) if (f.date > date) skipped.push(`${f.number}: تاريخها ${f.date} بعد تاريخ الفاتورة ${date}`);
+    return free.filter((f) => f.date <= date).map((f) => f.id);
+  };
   for (const g of groups.values()) {
+    const draftIds = [...g.drafts.keys()];
     try {
-      const { createInvoice } = await import("@/lib/invoices");
-      const inv = await createInvoice(db, { customerId: g.customerId, currencyCode: g.currencyCode, invoiceDate: opts.invoiceDate, waybillIds: g.ids, userId: opts.userId });
-      created.push({ id: inv.id, number: inv.number, count: g.ids.length });
+      if (!draftIds.length) {
+        const ids = fit(g.free, opts.invoiceDate);
+        if (!ids.length) continue;
+        const inv = await createInvoice(db, { customerId: g.customerId, currencyCode: g.currencyCode, invoiceDate: opts.invoiceDate, waybillIds: ids, userId: opts.userId });
+        created.push({ id: inv.id, number: inv.number, count: ids.length });
+        continue;
+      }
+      if (draftIds.length === 1 && !g.free.length) {
+        skipped.push(`${[...g.drafts.values()][0]}: الشحنات المحددة كلها في هذه المسودة نفسها، لا شيء يُدمج معها`);
+        continue;
+      }
+      const host = draftIds.length > 1 ? await mergeInvoices(db, draftIds, opts.userId) : { id: draftIds[0], number: g.drafts.get(draftIds[0])! };
+      const [{ date }] = await db.select({ date: s.salesInvoices.invoiceDate }).from(s.salesInvoices).where(eq(s.salesInvoices.id, host.id));
+      const ids = fit(g.free, date);
+      if (draftIds.length === 1 && !ids.length) continue;
+      if (ids.length) await addWaybillsToInvoice(db, host.id, ids);
+      const [{ n }] = await db
+        .select({ n: sql<number>`count(distinct ${s.salesInvoiceLines.waybillId})`.mapWith(Number) })
+        .from(s.salesInvoiceLines)
+        .where(and(eq(s.salesInvoiceLines.invoiceId, host.id), eq(s.salesInvoiceLines.kind, "waybill")));
+      created.push({ id: host.id, number: host.number, count: n });
     } catch (err) {
       skipped.push(err instanceof Error ? err.message : String(err));
     }

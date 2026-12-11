@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
+import { payFromCodeSql } from "@/data/pay-from";
 import { accountPickOptions, type PickRow } from "@/lib/account-options";
 import type { VehiclePeriod } from "@/lib/driver-vehicle";
 
@@ -221,7 +222,7 @@ export async function payFromTreeRows() {
       and(
         eq(s.accounts.isPostable, true),
         eq(s.accounts.isActive, true),
-        sql`(${s.accounts.code} like '1%' or ${s.accounts.code} like '2%') and ${s.accounts.code} not like '1103%' and ${s.accounts.code} not like '1114%'`,
+        payFromCodeSql(s.accounts.code),
         sql`not exists (select 1 from drivers d where d.custody_account_id = ${s.accounts.id})`,
       ),
     )

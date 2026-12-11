@@ -1,12 +1,14 @@
 import { and, asc, eq, inArray, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
+import { payFromCodeSql } from "@/data/pay-from";
 import { customerPhotos } from "@/lib/attachments";
 import { createJournalEntryTx, deleteEntryTx, nextDocumentNumber } from "@/lib/ledger";
 import { invoicePostingLines, lineVat, round2 } from "@/lib/invoice-posting";
 import { approveWaybill, chargeVatTx, checkPayAccountTx, rateOn, syncInvoiceTripTx, unapproveInvoiceTripTx, waybillAccountIds, waybillComponents, type ExpenseInput, type InvoiceTripInput } from "@/lib/waybills";
 import { todayRiyadh } from "@/lib/dates";
 import { SALES_ACCOUNTS } from "@/data/sales";
+import { WAYBILL_STATUS } from "@/data/waybills";
 import type { DocFilter } from "@/lib/doc-filters";
 import { docOrder, docWhere } from "@/lib/doc-query";
 
@@ -205,6 +207,37 @@ export interface InvoiceInput {
   userId?: number;
 }
 
+/**
+ * سبب عدم دخول كل شحنة في فاتورة العميل، برقمها: غير معتمدة، أو في فاتورة أخرى (برقمها)، أو رحلة فاتورة مباشرة،
+ * أو لعميل آخر أو بعملة أخرى، أو تاريخها بعد تاريخ الفاتورة. بدل رسالة عامة لا تقول أي شحنة ولماذا (شكوى الدمج 2026-12-11).
+ */
+export async function waybillRejections(db: Db | Tx, ids: number[], want: { customerId: number; currencyCode: string; invoiceDate?: string }) {
+  if (!ids.length) return [];
+  const rows = await db
+    .select({
+      number: s.waybills.number,
+      status: s.waybills.status,
+      customerId: s.waybills.customerId,
+      currencyCode: s.waybills.currencyCode,
+      date: s.waybills.waybillDate,
+      sourceInvoiceId: s.waybills.sourceInvoiceId,
+      invoice: sql<string | null>`(select i.number from sales_invoice_lines l join sales_invoices i on i.id = l.invoice_id where l.waybill_id = ${sql.raw(`"waybills"."id"`)} and l.kind = 'waybill' limit 1)`,
+    })
+    .from(s.waybills)
+    .where(inArray(s.waybills.id, ids));
+  const out: string[] = [];
+  for (const r of rows) {
+    if (r.sourceInvoiceId) out.push(`${r.number}: رحلة فاتورة مباشرة، إيرادها في فاتورتها`);
+    else if (r.invoice) out.push(`${r.number}: في الفاتورة ${r.invoice}`);
+    else if (r.status !== "approved") out.push(`${r.number}: ${WAYBILL_STATUS[r.status].label}، الفوترة للمعتمدة فقط`);
+    else if (r.customerId !== want.customerId) out.push(`${r.number}: لعميل آخر`);
+    else if (r.currencyCode !== want.currencyCode) out.push(`${r.number}: بعملة ${r.currencyCode} والفاتورة ${want.currencyCode}`);
+    else if (want.invoiceDate && r.date > want.invoiceDate) out.push(`${r.number}: تاريخها ${r.date} بعد تاريخ الفاتورة ${want.invoiceDate}`);
+  }
+  if (rows.length < ids.length) out.push(`${ids.length - rows.length} شحنة غير موجودة`);
+  return out;
+}
+
 /** ينشئ فاتورة تجميعية مسودة من شحنات العميل المعتمدة. */
 export async function createInvoice(db: Db, input: InvoiceInput) {
   return db.transaction(async (tx) => {
@@ -221,8 +254,9 @@ export async function createInvoice(db: Db, input: InvoiceInput) {
           input.waybillIds?.length ? inArray(s.waybills.id, input.waybillIds) : undefined,
         ),
       );
-    if (input.waybillIds?.length && candidates.length !== input.waybillIds.length) {
-      throw new Error("بعض الشحنات المختارة غير معتمدة أو مفوترة أو لعميل آخر");
+    if (input.waybillIds?.length && candidates.length !== new Set(input.waybillIds).size) {
+      const why = await waybillRejections(tx, input.waybillIds, { customerId: input.customerId, currencyCode: currency, invoiceDate: input.invoiceDate });
+      throw new Error(`لم تُنشأ الفاتورة؛ هذه الشحنات لا تدخل فيها:\n${why.join("\n")}`);
     }
     if (!candidates.length) throw new Error("لا توجد شحنات معتمدة غير مفوترة لهذا العميل حتى تاريخ الفاتورة");
 
@@ -345,8 +379,19 @@ async function addWaybillLinesTx(tx: Tx, inv: typeof s.salesInvoices.$inferSelec
   const ok = await tx
     .select({ id: s.waybills.id })
     .from(s.waybills)
-    .where(and(uninvoicedWaybills(), eq(s.waybills.customerId, inv.customerId), inArray(s.waybills.id, ids)));
-  if (ok.length !== ids.length) throw new Error("بعض الشحنات غير معتمدة أو مفوترة أو لعميل آخر");
+    .where(
+      and(
+        uninvoicedWaybills(),
+        eq(s.waybills.customerId, inv.customerId),
+        eq(s.waybills.currencyCode, inv.currencyCode),
+        lte(s.waybills.waybillDate, inv.invoiceDate),
+        inArray(s.waybills.id, ids),
+      ),
+    );
+  if (ok.length !== ids.length) {
+    const why = await waybillRejections(tx, ids.filter((id) => !ok.some((o) => o.id === id)), { customerId: inv.customerId, currencyCode: inv.currencyCode, invoiceDate: inv.invoiceDate });
+    throw new Error(`هذه الشحنات لا تدخل الفاتورة ${inv.number}:\n${why.join("\n")}`);
+  }
   await insertLines(tx, inv.id, await buildLines(tx, ids, inv.currencyCode, num(inv.exchangeRate)));
 }
 
@@ -1292,7 +1337,7 @@ export async function fundingAccounts(db: Db | Tx) {
   return db
     .select({ id: s.accounts.id, code: s.accounts.code, nameAr: s.accounts.nameAr, currencyCode: s.accounts.currencyCode })
     .from(s.accounts)
-    .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), sql`(${s.accounts.code} like '1%' or ${s.accounts.code} like '2%')`))
+    .where(and(eq(s.accounts.isPostable, true), eq(s.accounts.isActive, true), payFromCodeSql(s.accounts.code)))
     .orderBy(sql`case when ${s.accounts.code} like '1101%' or ${s.accounts.code} like '1102%' then 0 else 1 end`, asc(s.accounts.code));
 }
 

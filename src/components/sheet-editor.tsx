@@ -120,7 +120,7 @@ export function SheetEditor({
       history.reset(keep.length ? [...keep.map((f) => f.row), emptyRow(columns)] : Array.from({ length: initialRows }, () => emptyRow(columns)));
       setErrors(nextErrors);
       setMessage({
-        ok: result.saved ? `تم حفظ الصفوف: ${result.saved}` : undefined,
+        ok: result.saved ? [`تم حفظ الصفوف: ${result.saved}`, result.notice].filter(Boolean).join("\n") : undefined,
         error: result.error ?? (failed.size ? `صفوف لم تُحفظ: ${failed.size}؛ السبب تحت الشيت` : undefined),
       });
     });
@@ -191,7 +191,7 @@ export function SheetEditor({
         </ul>
       )}
       {message.error && Object.keys(errors).length === 0 && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700"><MsgText text={message.error} /></p>}
-      {message.ok && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">{message.ok}</p>}
+      {message.ok && <p className="rounded-lg bg-green-50 px-3 py-2 text-sm whitespace-pre-line text-green-800"><MsgText text={message.ok} /></p>}
     </div>
   );
 }

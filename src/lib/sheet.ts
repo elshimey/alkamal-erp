@@ -5,6 +5,8 @@ export interface SheetResult {
   // سبب رفض كل صف، مفهرس بترتيب الصفوف المرسلة
   rowErrors?: Record<number, string>;
   error?: string;
+  // تنبيه لا يمنع الحفظ (مثل موانع اعتماد الشحنات المحفوظة)
+  notice?: string;
 }
 
 /** يقرأ نصاً مفصولاً (ملصوقاً من Excel بـ Tab، أو CSV بفاصلة) مع دعم الخلايا بين علامتي تنصيص. */
