@@ -24,7 +24,7 @@ const radio = "flex items-center gap-2 rounded-lg border border-gray-300 bg-whit
  * وعلى أي فاتورة مورد. المرحّل يُعاد ترحيله عند الحفظ. سند سداد القسط أو المصروف المستحق يُعدَّل
  * تاريخه وحسابه وطريقته ومرجعه فقط لأن مبلغه وجهته مربوطان بما سدده.
  */
-export async function PaymentPanel({ closeHref, canPost, payment, forInvoice, startKind }: { closeHref: string; canPost: boolean; payment?: typeof s.payments.$inferSelect | null; forInvoice?: number | null; startKind?: "custody" }) {
+export async function PaymentPanel({ closeHref, canPost, canCustody = true, payment, forInvoice, startKind }: { closeHref: string; canPost: boolean; canCustody?: boolean; payment?: typeof s.payments.$inferSelect | null; forInvoice?: number | null; startKind?: "custody" }) {
   const p = payment ?? null;
   const allocated = p ? await db.select({ invoiceId: s.paymentAllocations.invoiceId }).from(s.paymentAllocations).where(eq(s.paymentAllocations.paymentId, p.id)) : [];
   const currentInvoice = allocated.length === 1 ? allocated[0].invoiceId : null;
@@ -50,7 +50,7 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice, st
   const cashOpts = await toAccountOptions(cashes);
   const firstCash = cashes.find((a) => a.code.startsWith("1101")) ?? cashes[0];
   const locked = p?.kind === "expense" || p?.kind === "installment";
-  const kind = p?.kind ?? startKind ?? "supplier";
+  const kind = p?.kind ?? (canCustody ? startKind : undefined) ?? "supplier";
   const val = (v: string | number | null | undefined) => (v == null ? "" : String(v));
   // «سدّدها» من فاتورة المورد: الجهة والمبلغ المتبقي والفاتورة جاهزة
   const inv = !p && forInvoice ? invoices.find((i) => i.id === forInvoice) : undefined;
@@ -88,11 +88,14 @@ export async function PaymentPanel({ closeHref, canPost, payment, forInvoice, st
                 <input id="pay-supplier" type="radio" name="kind" value="supplier" defaultChecked={kind === "supplier"} required className="accent-brand-600" />
                 سداد لمورد أو ناقل
               </label>
+              {(canCustody || kind === "custody") && (
               <label className={radio}>
                 <input id="pay-custody" type="radio" name="kind" value="custody" defaultChecked={kind === "custody"} className="accent-brand-600" />
                 صرف عهدة لسائق أو موظف
               </label>
+              )}
             </span>
+            {!canCustody && kind !== "custody" && <p className="text-xs text-gray-500">صرف العهدة يحتاج صلاحية «العُهد النقدية والعينية» أيضاً.</p>}
             <div className="group-has-[#pay-supplier:checked]/kind:block hidden">
               <PanelField label="المورد / الناقل / الورشة">
                 <FormCombo name="partyId" defaultValue={val(p?.partyId ?? inv?.supplierId)} options={suppliers} create="supplier" placeholder="اكتب اسم الجهة…" />

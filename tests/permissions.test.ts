@@ -57,3 +57,16 @@ describe("الصلاحيات", () => {
     for (const e of ALL_ENTITIES) expect(ENTITIES[e].module).toBeTruthy();
   });
 });
+
+describe("صرف العهدة النقدية يحتاج صلاحية العهد مع السند (قرار أحمد 2026-12-11)", () => {
+  it("من يملك سندات الصرف وحدها لا يصرف عهدة", async () => {
+    const { custodyPermissionError } = await import("@/lib/purchases");
+    const payOnly = { isAdmin: false, rows: [{ entity: "payments", action: "create", scope: "all" as const }, { entity: "payments", action: "approve", scope: "all" as const }] };
+    expect(custodyPermissionError(payOnly, "create")).toContain("العُهد النقدية والعينية");
+    expect(custodyPermissionError(payOnly, "approve")).toContain("اعتماد");
+    const both = { isAdmin: false, rows: [...payOnly.rows, { entity: "custody", action: "create", scope: "all" as const }] };
+    expect(custodyPermissionError(both, "create")).toBeNull();
+    expect(custodyPermissionError(both, "approve")).toContain("اعتماد");
+    expect(custodyPermissionError({ isAdmin: true, rows: [] }, "approve")).toBeNull();
+  });
+});

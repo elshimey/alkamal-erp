@@ -481,7 +481,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           />
         </DeskDrawer>
       )}
-      {(creating || editing) && <PaymentPanel closeHref={href({ new: undefined, edit: undefined })} canPost={canPost} payment={editing} forInvoice={Number(sp.invoice) || null} startKind={sp.kind === "custody" ? "custody" : undefined} />}
+      {(creating || editing) && <PaymentPanel closeHref={href({ new: undefined, edit: undefined })} canPost={canPost} canCustody={can(user.perms, "custody", "create")} payment={editing} forInvoice={Number(sp.invoice) || null} startKind={sp.kind === "custody" ? "custody" : undefined} />}
     </>
   );
 }
