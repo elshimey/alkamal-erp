@@ -20,6 +20,7 @@ import {
 } from "@/lib/lookups";
 import * as reports from "@/lib/reports";
 import { cashFlow } from "@/lib/dashboard";
+import { listCriteria } from "@/lib/hr";
 import { aiError, defineTool, type AiTool } from "@/lib/ai/tool-kit";
 
 // أدوات القراءة: البحث عن السجلات بأسمائها، وقوائم المستندات، ومستند برقمه، والتقارير. كلها بصلاحية المستخدم.
@@ -66,6 +67,11 @@ const LOOKUPS = {
     entity: "leaves",
     label: "أنواع الإجازات",
     run: async () => (await db.select().from(s.leaveTypes)).map((t) => ({ value: String(t.id), label: t.nameAr })),
+  },
+  evaluation_criteria: {
+    entity: "evaluations",
+    label: "معايير التقييم",
+    run: async () => (await listCriteria(db, true)).map((c) => ({ value: String(c.id), label: `${c.nameAr} (الوزن ${c.weight})` })),
   },
 } satisfies Record<string, { entity: Entity; label: string; run: () => Promise<{ value: string; label: string }[]> }>;
 

@@ -8,7 +8,7 @@ import { requirePermission } from "@/lib/auth";
 import { createContract, setContractStatus } from "@/lib/operations";
 import { errorMessage } from "@/lib/errors";
 import { cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
-import { PRICING_METHODS } from "@/data/operations";
+import { insertContractRate as insertRate, type RateRow } from "@/lib/contract-rates";
 import type { FormState } from "@/components/action-form";
 import type { PanelResult } from "@/components/record-panel";
 import { can } from "@/lib/permissions";
@@ -39,26 +39,6 @@ export async function saveRates(contractId: number, rows: SheetRow[]) {
   });
   revalidatePath(`/contracts/${contractId}`);
   return result;
-}
-
-type RateRow = Record<string, string | undefined>;
-
-/** بند تسعير واحد: الخانات المطلوبة حسب الطريقة (من شيت البنود ومن نافذة العقد). */
-async function insertRate(tx: Pick<typeof db, "insert">, contractId: number, r: RateRow) {
-  const method = cell.required(r.method, "طريقة التسعير") as keyof typeof PRICING_METHODS;
-  if (!(method in PRICING_METHODS)) throw new Error("طريقة التسعير غير معروفة");
-  const price = cell.number(r.price, "السعر");
-  if (!price) throw new Error("السعر إلزامي");
-  const need = (v: string | undefined, label: string) => Number(cell.required(v, label));
-  await tx.insert(s.contractRates).values({
-    contractId,
-    method,
-    routeId: ["route_fixed", "specific_vehicle", "car_transport"].includes(method) ? need(r.routeId, "المسار") : r.routeId ? Number(r.routeId) : null,
-    vehicleTypeId: method === "per_km_vehicle_type" ? need(r.vehicleTypeId, "فئة المركبة") : null,
-    vehicleId: method === "specific_vehicle" ? need(r.vehicleId, "المركبة") : null,
-    price: String(price),
-    unit: method === "per_quantity" ? cell.required(r.unit, "الوحدة") : null,
-  });
 }
 
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
