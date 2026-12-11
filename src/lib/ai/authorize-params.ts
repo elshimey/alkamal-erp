@@ -21,7 +21,7 @@ export async function parseAuthorize(p: Raw): Promise<AuthorizeRequest | { error
   const clientId = read(p, "client_id");
   const redirectUri = read(p, "redirect_uri");
   const client = await getClient(clientId);
-  if (!client) return { error: "التطبيق الذي طلب الربط غير معروف. ابدأ الربط من جديد من كلود أو ChatGPT." };
+  if (!client) return { error: "التطبيق الذي طلب الربط غير معروف. ابدأ الربط من جديد من Claude أو ChatGPT." };
   if (!redirectUri || !redirectMatches(client.redirect_uris, redirectUri)) return { error: "عنوان الرجوع غير مسجل لهذا التطبيق. ابدأ الربط من جديد." };
   if (read(p, "response_type") && read(p, "response_type") !== "code") return { error: "نوع الطلب غير مدعوم." };
   const codeChallenge = read(p, "code_challenge");

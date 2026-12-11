@@ -114,7 +114,7 @@ export default async function AuthorizePage({ searchParams }: { searchParams: Pr
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-xs text-gray-500">تستطيع فصله في أي وقت من الإعدادات ← «ربط كلود وChatGPT».</p>
+      <p className="mt-3 text-xs text-gray-500">تستطيع فصله في أي وقت من الإعدادات ← «ربط Claude وChatGPT».</p>
       <div className="mt-4 flex gap-2">
         <form action={aiAllow} className="flex-1">
           <Hidden r={req} />
