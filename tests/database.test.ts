@@ -88,7 +88,7 @@ import { PAGE_SIZE, pageOf } from "@/lib/paging";
 import * as rec from "@/lib/reconciliation";
 import { accrualPreview, postRevenueAccrual, undoRevenueAccrual } from "@/lib/accruals";
 import { averageCost, createProduct, updateProduct, createStockDoc, createWarehouse, listProducts, onHand, postStockDoc, productCard, revertStockDoc, saveCount, stockDoc } from "@/lib/inventory";
-import { buildClaim, listClaims, saveClaim } from "@/lib/claims";
+import { cancelClaim, claimMarksForDoc, claimOpenItems, claimTotals, customerClaimsHistory, listClaims, rejectClaimItem, saveClaim } from "@/lib/claims";
 import { createAsset, deleteAsset, depreciationPreview, disposeAsset, lifeMonthsFrom, listAssets, runDepreciation, undoLastDepreciation } from "@/lib/assets";
 import { IMPORT_SPECS } from "@/data/import-specs";
 import * as hr from "@/lib/hr";
@@ -4897,41 +4897,84 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     });
   });
 
-  describe("المطالبة المالية (ملف المختبر 2026-12-08، البند 6)", () => {
-    it("تجمع المسودات والشحنات غير المفوترة والرصيد بتعريف واحد، وتُحفظ برقم CLM دون أي قيد", async () => {
-      const D = `${YEAR + 5}-12-31`;
-      // كل عميل له مسودة أو شحنة معتمدة غير مفوترة أو رصيد
+  describe("المطالبة المالية حسب العميل (قرار أحمد 2026-12-11)", () => {
+    it("البنود المفتوحة بتعريف واحد، والحفظ دون قيد، ولا بند في مطالبتين، والتعديل نسخة جديدة، والرفض والإلغاء يحرران البند", async () => {
       const custs = (await db.execute(sql`select distinct customer_id as id from (
-          select customer_id from sales_invoices where status = 'draft'
+          select customer_id from sales_invoices where status = 'draft' or (status = 'issued' and paid_amount < total)
           union select customer_id from waybills where status = 'approved' and source_invoice_id is null) x`)) as unknown as { id: number }[];
       expect(custs.length).toBeGreaterThan(0);
       let unbilled = 0;
       let target = 0;
       for (const { id } of custs) {
-        const c = await buildClaim(db, { customerId: Number(id), to: D });
-        if (!target && c.drafts.length + c.waybills.length > 0) target = Number(id);
-        const items = [...c.drafts, ...c.waybills];
-        const sum = items.reduce((t2, x) => t2 + x.total + x.charges.reduce((u, ch) => u + ch.total, 0), 0);
-        expect(c.totals.pending).toBeCloseTo(sum, 2);
-        expect(c.totals.due).toBeCloseTo(c.ledger.balance + c.totals.pending, 2);
-        for (const x of items) expect(x.total).toBeCloseTo(x.amount + x.vat, 2);
-        // مستند بلا سعر لا يدخل الإجمالي
-        expect(items.some((x) => c.unpriced.some((u) => u.number === x.number))).toBe(false);
-        unbilled += c.waybills.length + c.unpriced.filter((u) => u.kind === "waybill").length;
+        const o = await claimOpenItems(db, Number(id));
+        if (!target && o.items.length >= 2) target = Number(id);
+        for (const x of o.items) {
+          expect(x.total).toBeCloseTo(x.amount + x.vat + x.charges.reduce((t, c) => t + c.total, 0), 2);
+          if (x.kind === "invoice") expect(x.total).toBeGreaterThan(0);
+        }
+        // الفاتورة المسددة بالكامل والمستند بلا سعر لا يظهران
+        expect(o.items.some((x) => o.unpriced.some((u) => u.number === x.number))).toBe(false);
+        const t = claimTotals(o.items, o.credits);
+        expect(t.due).toBeCloseTo(Math.max(0, t.gross - o.credits.unapplied - o.credits.advances), 2);
+        unbilled += o.items.filter((x) => x.kind === "waybill").length + o.unpriced.filter((u) => u.kind === "waybill").length;
       }
-      // الشحنات غير المفوترة = تعريف تنبيه الرئيسية نفسه
+      // الشحنات المعتمدة غير المفوترة = تعريف تنبيه الرئيسية نفسه
       const [{ n: dash }] = (await db.execute(sql`select count(*)::int as n from waybills w where w.status = 'approved' and w.source_invoice_id is null
           and not exists (select 1 from sales_invoice_lines l where l.waybill_id = w.id and l.kind = 'waybill')`)) as unknown as { n: number }[];
       expect(unbilled).toBe(dash);
+      // الفاتورة الصادرة تظهر بباقيها
+      const [inv] = (await db.execute(sql`select id, customer_id, (total - paid_amount) * exchange_rate as rest from sales_invoices where status = 'issued' and paid_amount < total limit 1`)) as unknown as { id: number; customer_id: number; rest: string }[];
+      if (inv) {
+        const o = await claimOpenItems(db, Number(inv.customer_id));
+        expect(o.items.find((x) => x.kind === "invoice" && x.id === Number(inv.id))?.total).toBeCloseTo(Number(inv.rest), 2);
+      }
 
       expect(target).toBeGreaterThan(0);
+      const open0 = await claimOpenItems(db, target);
+      const [k1, k2] = open0.items.map((x) => x.key);
       const [{ n: before }] = (await db.execute(sql`select count(*)::int as n from journal_entries`)) as unknown as { n: number }[];
-      const row = await saveClaim(db, { customerId: target, to: D, claimDate: `${YEAR}-12-08` });
-      expect(row.number).toMatch(/^CLM-/);
-      expect(Number(row.total)).toBeCloseTo(row.snapshot.totals.due, 2);
+      const c1 = await saveClaim(db, { customerId: target, keys: [k1], claimDate: `${YEAR}-12-11` });
+      expect(c1.number).toMatch(/^CLM-/);
+      expect(c1.status).toBe("sent");
       const [{ n: after }] = (await db.execute(sql`select count(*)::int as n from journal_entries`)) as unknown as { n: number }[];
       expect(after).toBe(before);
-      expect((await listClaims(db, target)).some((x) => x.c.id === row.id)).toBe(true);
+      // البند صار «طولب به» ولا يدخل مطالبة ثانية
+      const it1 = (await claimOpenItems(db, target)).items.find((x) => x.key === k1)!;
+      expect(it1.inClaim?.number).toBe(c1.number);
+      await expect(saveClaim(db, { customerId: target, keys: [k1], claimDate: `${YEAR}-12-11` })).rejects.toThrow(/ضمن المطالبة/);
+      const c2 = await saveClaim(db, { customerId: target, keys: [k2], claimDate: `${YEAR}-12-11` });
+      // التعديل: نسخة جديدة تحل محل الأولى، ولا تأخذ بنداً في مطالبة مفتوحة أخرى
+      await expect(saveClaim(db, { customerId: target, keys: [k1, k2], claimDate: `${YEAR}-12-11`, replaceId: c1.id })).rejects.toThrow(/ضمن المطالبة/);
+      const c1b = await saveClaim(db, { customerId: target, keys: [k1], claimDate: `${YEAR}-12-11`, replaceId: c1.id });
+      const hist = await customerClaimsHistory(db, target);
+      expect(hist.find((h) => h.id === c1.id)?.status).toBe("replaced");
+      expect(hist.find((h) => h.id === c1.id)?.replacedBy).toBe(c1b.number);
+      await expect(saveClaim(db, { customerId: target, keys: [k1], claimDate: `${YEAR}-12-11`, replaceId: c1.id })).rejects.toThrow(/مستبدلة/);
+      // رفض العميل لبند يحرره ويبقى سببه
+      const item = hist.find((h) => h.id === c1b.id)!.items[0];
+      await expect(rejectClaimItem(db, item.id, "  ")).rejects.toThrow(/سبب/);
+      await rejectClaimItem(db, item.id, "السعر غير متفق عليه");
+      const it1b = (await claimOpenItems(db, target)).items.find((x) => x.key === k1)!;
+      expect(it1b.inClaim).toBeNull();
+      expect(it1b.rejected?.rejectReason).toBe("السعر غير متفق عليه");
+      // الإلغاء يحرر كل البنود
+      await cancelClaim(db, c2.id);
+      await expect(cancelClaim(db, c2.id)).rejects.toThrow(/ملغاة/);
+      expect((await claimOpenItems(db, target)).items.find((x) => x.key === k2)!.inClaim).toBeNull();
+      // العلامة على صفحة المستند، والمستبدلة لا تظهر
+      const o1 = open0.items[0];
+      const marks = await claimMarksForDoc(db, o1.kind === "waybill" ? { waybillId: o1.id } : { invoiceId: o1.id });
+      expect(marks.map((m) => m.number)).toContain(c1b.number);
+      expect(marks.map((m) => m.number)).not.toContain(c1.number);
+      expect((await listClaims(db, target)).some((x) => x.c.id === c1b.id)).toBe(true);
+      // البند يتبع شحنته: شحنة مطالب بها ثم دخلت مسودة فاتورة = المسودة مطالب بها
+      const viaWb = open0.items.find((x) => x.kind !== "waybill" && x.waybillIds.length > 0);
+      if (viaWb) {
+        const c3 = await saveClaim(db, { customerId: target, keys: [viaWb.key], claimDate: `${YEAR}-12-11` });
+        await db.update(s.customerClaimItems).set({ kind: "waybill", invoiceId: null }).where(eq(s.customerClaimItems.claimId, c3.id));
+        expect((await claimOpenItems(db, target)).items.find((x) => x.key === viaWb.key)!.inClaim?.number).toBe(c3.number);
+        await cancelClaim(db, c3.id);
+      }
     });
   });
 });

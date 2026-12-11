@@ -14,7 +14,7 @@ import { createQuotation } from "@/lib/quotations";
 import { addMaintenanceLines, createBreakdownRequest, createMaintenanceOrder, savePlan } from "@/lib/maintenance";
 import { createPayrollRun } from "@/lib/payroll";
 import { saveAttendance, saveEvaluation } from "@/lib/hr";
-import { saveClaim } from "@/lib/claims";
+import { claimOpenItems, saveClaim } from "@/lib/claims";
 import { createStatement } from "@/lib/fuel-cards";
 import { insertVehicle } from "@/lib/records";
 import { createProduct, createWarehouse } from "@/lib/inventory";
@@ -281,12 +281,24 @@ export const CREATE_TOOLS: AiTool[] = [
   defineTool({
     name: "create_customer_claim",
     title: "مطالبة مالية للعميل",
-    description: "Customer financial claim (CLM, no ledger entry): draft invoices, approved uninvoiced shipments, unbilled charges and ledger balance up to `to`. / مطالبة مالية بلا قيد.",
+    description:
+      "Customer financial claim (CLM, no ledger entry) by customer, no dates: open items = issued invoices not fully paid (remaining), draft invoices, approved shipments not in any invoice. item_numbers = document numbers (INV-…, WB-…) to claim; omit to claim every open item not already in an open claim and not rejected by the customer. replace_claim_id = a sent claim to replace by a new version. / مطالبة مالية بلا قيد ببنود العميل المفتوحة.",
     readOnly: false,
-    input: z.object({ customer_id: id, from: isoDate.optional(), to: isoDate, claim_date: isoDate }),
+    input: z.object({ customer_id: id, claim_date: isoDate, item_numbers: z.array(z.string()).optional(), replace_claim_id: id.optional() }),
     run: async (a, { user }) => {
       needs(user, "sales_invoices");
-      const c = await saveClaim(db, { customerId: a.customer_id, from: a.from ?? null, to: a.to, claimDate: a.claim_date, userId: user.id });
+      const open = await claimOpenItems(db, a.customer_id, { excludeClaimId: a.replace_claim_id ?? null });
+      let keys: string[];
+      if (a.item_numbers?.length) {
+        const want = a.item_numbers.map((n) => n.trim());
+        const missing = want.filter((n) => !open.items.some((i) => i.number === n));
+        if (missing.length) throw new Error(`ليست بنوداً مفتوحة لهذا العميل: ${missing.join("، ")}. المتاح: ${open.items.map((i) => i.number).join("، ") || "لا شيء"}`);
+        keys = open.items.filter((i) => want.includes(i.number)).map((i) => i.key);
+      } else {
+        keys = open.items.filter((i) => !i.inClaim && !i.rejected).map((i) => i.key);
+      }
+      if (!keys.length) throw new Error("لا بنود مفتوحة للمطالبة لهذا العميل");
+      const c = await saveClaim(db, { customerId: a.customer_id, keys, claimDate: a.claim_date, userId: user.id, replaceId: a.replace_claim_id ?? null });
       return saved("مطالبة مالية", c);
     },
   }),

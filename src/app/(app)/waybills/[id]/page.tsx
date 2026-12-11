@@ -20,6 +20,8 @@ import { SendDocument } from "@/components/send-document";
 import { getBrand } from "@/lib/brand";
 import { ATTACHMENT_KINDS, isCustomerPhoto, listAttachments, type AttachmentKind } from "@/lib/attachments";
 import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
+import { claimMarksForDoc } from "@/lib/claims";
+import { ClaimMarks } from "@/components/claim-marks";
 import { addStage, approveOne, deleteOne, removeItem, revertOne, saveExpenses, saveFuel, saveWaybillDetails, togglePhotoHidden } from "../actions";
 
 const fmt = (v: string | number | null | undefined) =>
@@ -135,6 +137,7 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
     ...(row.rep ? ([["المندوب", `${row.rep} · ${fmt(w.salesRepCommission)}`]] as [string, React.ReactNode][]) : []),
     ...(fleet ? [] : ([["تكلفة الناقل", <span key="k" className="ltr-nums">{fmt(w.carrierCost)}</span>]] as [string, React.ReactNode][])),
   ];
+  const claimMarks = await claimMarksForDoc(db, { waybillId: w.id });
 
   return (
     <>
@@ -149,6 +152,7 @@ export default async function WaybillPage({ params }: { params: Promise<{ id: st
           <SendDocument kind="waybills" id={w.id} label={`بوليصة شحن رقم ${w.number}`} company={brand.name} phone={customerMobile} email={customerEmail} />
         </div>
       </PageHeader>
+      <ClaimMarks marks={claimMarks} noun="بها" />
       </div>
 
       {w.status === "rejected" && w.rejectionReason && (

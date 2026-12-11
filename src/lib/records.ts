@@ -851,6 +851,7 @@ const AUDIT_FIELDS: Record<string, string> = {
 // بقية خانات الجداول كلها (إعادة فحص المختبر 5، 2026-12-04: ظهر في السجل الحي «behavior» و«closed_at» و«consignee»...)؛
 // اختبار tests/audit-labels.test.ts يمنع أي خانة جديدة بلا اسم عربي.
 const AUDIT_FIELDS_MORE: Record<string, string> = {
+  replaced_by_id: "استُبدلت بالمطالبة", cancelled_at: "تاريخ الإلغاء", cancelled_by: "ألغاها", claim_id: "المطالبة",
   absence_days: "أيام الغياب", absence_deduction: "خصم الغياب", accumulated_account_id: "حساب مجمع الإهلاك", acquisition_date: "تاريخ الاقتناء",
   acquisition_entry_id: "قيد الاقتناء", active: "نشط", additions: "الإضافات", advance_cap_domestic: "سقف مقدم العمولة (داخلي)",
   advance_cap_international: "سقف مقدم العمولة (دولي)", advance_close_day: "يوم إغلاق طلب المقدم", advance_deduction: "خصم السلفة",

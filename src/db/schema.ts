@@ -1185,11 +1185,36 @@ export const customerClaims = pgTable(
     fromDate: date("from_date"),
     toDate: date("to_date").notNull(),
     total: money("total").notNull(),
-    snapshot: jsonb("snapshot").$type<import("@/data/claims").ClaimSnapshot>().notNull(),
+    snapshot: jsonb("snapshot").$type<import("@/data/claims").AnyClaimSnapshot>().notNull(),
+    // أُرسلت، أو مستبدلة بنسخة جديدة (replaced_by_id)، أو ملغاة؛ الترحيل 0058
+    status: varchar("status", { length: 20 }).$type<"sent" | "replaced" | "cancelled">().notNull().default("sent"),
+    replacedById: ref("replaced_by_id").references((): AnyPgColumn => customerClaims.id),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    cancelledBy: ref("cancelled_by").references(() => users.id),
     createdBy: ref("created_by").references(() => users.id),
     createdAt: createdAt(),
   },
-  (t) => [index("customer_claims_customer_idx").on(t.customerId, t.claimDate)],
+  (t) => [index("customer_claims_customer_idx").on(t.customerId, t.claimDate), index("customer_claims_status_idx").on(t.customerId, t.status)],
+);
+
+// بنود المطالبة (الترحيل 0058): البند يتبع شحناته (waybill_ids) فيبقى معلّماً حين تصير الشحنة مسودة ثم فاتورة.
+// لا مفتاح أجنبي للفاتورة والشحنة: قد تُحذف المسودة أو الشحنة ويبقى السجل.
+export const customerClaimItems = pgTable(
+  "customer_claim_items",
+  {
+    id: id(),
+    claimId: ref("claim_id").notNull().references(() => customerClaims.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 10 }).$type<"invoice" | "draft" | "waybill">().notNull(),
+    invoiceId: ref("invoice_id"),
+    waybillIds: bigint("waybill_ids", { mode: "number" }).array().notNull().default(sql`'{}'`),
+    number: varchar("number", { length: 30 }).notNull(),
+    docDate: date("doc_date").notNull(),
+    amount: money("amount").notNull(),
+    rejectedAt: timestamp("rejected_at", { withTimezone: true }),
+    rejectReason: text("reject_reason"),
+    rejectedBy: ref("rejected_by").references(() => users.id),
+  },
+  (t) => [index("customer_claim_items_claim_idx").on(t.claimId), index("customer_claim_items_invoice_idx").on(t.invoiceId)],
 );
 
 // تخصيص القبض على الفواتير (يُغذي تقرير الأعمار)
