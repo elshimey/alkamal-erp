@@ -763,3 +763,19 @@ table[data-report]:not([data-noserial]) > tbody > tr:not(.font-bold):not(.font-s
     box-shadow: none;
   }
 }
+
+/* جداول التقارير على الشاشة: كل سطر على سطر واحد لا يلتف كلمة كلمة (طلب أحمد 2026-12-11)، والجدول يُسحب جانبياً.
+   البيان الطويل يُقص بنقاط ويُفتح بالنقر (MemoText). على الورق تلتف الخانات كما هي. */
+@media screen {
+  table[data-report] td {
+    white-space: nowrap;
+  }
+}
+/* اللوحة المقسومة ووسم السائق لا يلتفان على الورق (المركبة فوق السائق في عمود «المركبة والسائق») */
+@media print {
+  [data-nowrap],
+  [data-nowrap] * {
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+  }
+}

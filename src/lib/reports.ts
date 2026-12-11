@@ -3,6 +3,7 @@ import type { Db } from "@/db";
 import * as s from "@/db/schema";
 import { TAX_BEHAVIORS, type TaxBehaviorKey } from "@/data/tax-codes";
 import { DEPRECIATION_CODES } from "@/data/depreciation";
+import { FLEET_COLS, FLEET_JOINS } from "@/lib/line-fleet";
 
 /** سطر على حساب إهلاك (a = جدول الحسابات). */
 const depMatch = sql.join(DEPRECIATION_CODES.map((c) => sql`a.code like ${c + "%"}`), sql` or `);
@@ -221,6 +222,8 @@ export async function accountLedger(db: Db, opts: { accountId: number; from: str
     account_code: string;
     account_name: string;
     cost_center: string | null;
+    plate: string | null;
+    driver: string | null;
     debit: string;
     credit: string;
     currency_code: string;
@@ -229,12 +232,13 @@ export async function accountLedger(db: Db, opts: { accountId: number; from: str
     db,
     sql`select e.id as entry_id, e.number, to_char(e.entry_date, 'YYYY-MM-DD') as entry_date, e.source_type, e.source_id,
           l.description, e.description as entry_description, a.code as account_code, a.name_ar as account_name,
-          cc.name_ar as cost_center, l.debit_base as debit, l.credit_base as credit, l.currency_code,
+          cc.name_ar as cost_center, ${FLEET_COLS}, l.debit_base as debit, l.credit_base as credit, l.currency_code,
           (l.debit + l.credit) as amount
         from journal_lines l
         join journal_entries e on e.id = l.entry_id and e.status = 'posted'
         join accounts a on a.id = l.account_id
         left join cost_centers cc on cc.id = l.cost_center_id
+        ${FLEET_JOINS}
         where ${scope} and e.entry_date between ${opts.from} and ${opts.to}
         order by e.entry_date, e.id, l.line_no`,
   );
@@ -419,12 +423,13 @@ export async function generalLedger(db: Db, opts: { from: string; to: string; pr
           from journal_lines l join journal_entries e on e.id = l.entry_id and e.status = 'posted' join accounts a on a.id = l.account_id
           where e.entry_date < ${opts.from} ${pre} ${cc} group by l.account_id`,
     ),
-    rows<{ account_id: number; entry_id: number; number: string; entry_date: string; source_type: string | null; source_id: number | null; description: string | null; cost_center: string | null; debit: string; credit: string }>(
+    rows<{ account_id: number; entry_id: number; number: string; entry_date: string; source_type: string | null; source_id: number | null; description: string | null; cost_center: string | null; plate: string | null; driver: string | null; debit: string; credit: string }>(
       db,
       sql`select l.account_id, e.id as entry_id, e.number, to_char(e.entry_date, 'YYYY-MM-DD') as entry_date, e.source_type, e.source_id,
-            coalesce(l.description, e.description) as description, cc.name_ar as cost_center, l.debit_base as debit, l.credit_base as credit
+            coalesce(l.description, e.description) as description, cc.name_ar as cost_center, ${FLEET_COLS}, l.debit_base as debit, l.credit_base as credit
           from journal_lines l join journal_entries e on e.id = l.entry_id and e.status = 'posted' join accounts a on a.id = l.account_id
           left join cost_centers cc on cc.id = l.cost_center_id
+          ${FLEET_JOINS}
           where e.entry_date between ${opts.from} and ${opts.to} ${pre} ${cc}
           order by a.code, e.entry_date, e.id, l.line_no`,
     ),

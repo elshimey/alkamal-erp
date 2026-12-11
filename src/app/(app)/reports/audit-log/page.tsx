@@ -112,7 +112,7 @@ export default async function AuditLogPage({ searchParams }: { searchParams: Pro
               <C className="ltr-nums text-xs">{r.entityId}</C>
               <C className="text-xs text-gray-600">
                 {changes.slice(0, 6).map(([k, [before, after]]) => (
-                  <div key={k}>
+                  <div key={k} className="max-w-[28rem] truncate print:max-w-none print:overflow-visible print:whitespace-normal">
                     {auditFieldLabel(k)}: <span className="text-gray-400 line-through">{readable(r.entity, k, before, userNames)}</span> ← {readable(r.entity, k, after, userNames)}
                   </div>
                 ))}

@@ -1,6 +1,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "@/db";
 import { PAGE_SIZE } from "@/lib/paging";
+import { FLEET_COLS, LINE_DRIVER_ID } from "@/lib/line-fleet";
 
 /**
  * «مصدر الرقم» (طلب أحمد 2026-11-24): كل رقم في لوحة القيادة والتقارير رابط يفتح القيود التي حُسب منها
@@ -146,10 +147,7 @@ async function rows<T>(db: Db, q: SQL) {
 const codeMatch = (codes: string[]) => sql.join(codes.map((c) => (c.startsWith("=") ? sql`a.code = ${c.slice(1)}` : sql`a.code like ${c + "%"}`)), sql` or `);
 
 /** نفس نسبة السائق في تقرير الربحية (`fleetProfitability`). */
-const DRIVER_OF = sql`coalesce(l.driver_id, w.driver_id,
-  (select va.driver_id from vehicle_assignments va
-    where va.vehicle_id = v.id and va.from_date <= e.entry_date and (va.to_date is null or va.to_date >= e.entry_date)
-    order by va.from_date desc limit 1))`;
+const DRIVER_OF = LINE_DRIVER_ID;
 
 /** شروط السطر عدا التاريخ. */
 function lineScope(f: SourceFilter) {
@@ -194,6 +192,8 @@ export interface SourceLine {
   account_name: string;
   party: string | null;
   cost_center: string | null;
+  plate: string | null;
+  driver: string | null;
   debit: number;
   credit: number;
   balance: number;
@@ -225,7 +225,7 @@ export async function sourceLines(db: Db, f: SourceFilter, page = 1) {
     db,
     sql`select e.id as entry_id, e.number, to_char(e.entry_date, 'YYYY-MM-DD') as entry_date, e.source_type, e.source_id,
           coalesce(l.description, e.description) as description, a.code as account_code, a.name_ar as account_name,
-          p.name_ar as party, cc.name_ar as cost_center, l.debit_base as debit, l.credit_base as credit
+          p.name_ar as party, cc.name_ar as cost_center, ${FLEET_COLS}, l.debit_base as debit, l.credit_base as credit
         ${FROM}
         left join parties p on p.id = l.party_id
         left join cost_centers cc on cc.id = l.cost_center_id

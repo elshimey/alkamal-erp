@@ -1,3 +1,4 @@
+import { MemoText } from "@/components/memo-text";
 import Link from "next/link";
 import { fmtDate } from "@/lib/format";
 import { sql } from "drizzle-orm";
@@ -54,7 +55,7 @@ export default async function UnbilledChargesReport() {
             <C>{r.status ? (WAYBILL_STATUS[r.status]?.label ?? r.status) : "فاتورة مباشرة"}</C>
             <C>
               {r.type}
-              {r.note && <span className="block text-xs text-gray-500">{r.note}</span>}
+              {r.note && <MemoText text={r.note} className="text-xs text-gray-500" />}
             </C>
             <C>{EXPENSE_PAYERS[r.payer as keyof typeof EXPENSE_PAYERS] ?? r.payer}</C>
             <C num>
