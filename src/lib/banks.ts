@@ -3,6 +3,7 @@ import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { addSubAccountTx } from "@/lib/accounts";
 import { createJournalEntryTx } from "@/lib/ledger";
+import { isPayFromCode } from "@/data/pay-from";
 
 // الحسابات البنكية والصناديق: حساب تفصيلي تحت 1102 (البنوك) أو 1101 (الصناديق) مع بيانات البنك،
 // والرصيد دائماً من القيود المرحّلة. الرصيد الافتتاحي يُقيد مقابل الأرباح المبقاة 3103.
@@ -80,7 +81,7 @@ export async function createCashAccount(db: Db, input: BankInput) {
  * الصناديق والبنوك مقترحة أولاً، و«عرض كل الشجرة» يسمح بأي حساب تفصيلي نشط من الأصول أو الالتزامات
  * (خزينة فرعية، جاري الشريك، دائن…)، عدا ذمم العملاء 1103 ومصاريف العملاء المستردة 1114.
  */
-export const isPayFromCode = (code: string) => /^[12]/.test(code) && !/^110[3]/.test(code) && !code.startsWith("1114");
+export { isPayFromCode };
 
 export async function cashAccountFor(db: Db | Tx, id: number | null | undefined, message: string) {
   const [cash] = id ? await db.select().from(s.accounts).where(eq(s.accounts.id, id)) : [];
