@@ -407,6 +407,13 @@
       "when": 1793820000000,
       "tag": "0057_payment_employee_custody",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1793820100000,
+      "tag": "0058_claim_items",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ export const AUDIT_EXTRA_TABLES: [string, string][] = [
   ["cash_transfers", "التحويل بين الحسابات"], ["document_submissions", "وثائق رفعها السائقون"], ["document_types", "أنواع الوثائق"],
   ["invoice_template", "قالب الفاتورة"], ["user_roles", "أدوار المستخدمين"], ["role_permissions", "صلاحيات الأدوار"], ["sessions", "جلسات الدخول"],
   ["party_contacts", "أشخاص الجهات"], ["number_sequences", "تسلسل الأرقام"], ["lookup_values", "القوائم القابلة للإضافة"],
-  ["customer_claims", "المطالبات المالية"], ["vehicle_handovers", "محاضر الاستلام والتسليم"], ["vehicle_handover_items", "أدوات المحاضر"], ["waybill_goods", "بضائع الشحنات"],
+  ["customer_claims", "المطالبات المالية"], ["customer_claim_items", "بنود المطالبات المالية"], ["vehicle_handovers", "محاضر الاستلام والتسليم"], ["vehicle_handover_items", "أدوات المحاضر"], ["waybill_goods", "بضائع الشحنات"],
   ["driver_trip_requests", "رحلات بدأها السائقون"], ["driver_trip_request_stages", "مراحل رحلات السائقين"], ["waybill_price_components", "مكونات سعر الشحنة"],
   ["installment_plans", "جداول الأقساط"], ["installments", "الأقساط"], ["installment_payments", "سداد الأقساط"], ["installment_alert_sends", "تنبيهات الأقساط"],
   ["zatca_settings", "إعدادات الفوترة الإلكترونية"], ["zatca_documents", "مستندات الفوترة الإلكترونية"], ["hr_settings", "إعدادات الموارد البشرية"],

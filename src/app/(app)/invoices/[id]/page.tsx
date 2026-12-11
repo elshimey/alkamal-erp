@@ -23,6 +23,8 @@ import { fundingAccounts, invoiceTrips, invoiceWaybillIds } from "@/lib/invoices
 import { customerPhotos } from "@/lib/attachments";
 import { CashAccountField } from "@/components/cash-account-field";
 import { invoicePendingCharges } from "@/lib/unpaid";
+import { claimMarksForDoc } from "@/lib/claims";
+import { ClaimMarks } from "@/components/claim-marks";
 
 export default async function InvoicePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ print?: string }> }) {
   const user = await requirePermission("sales_invoices", "view");
@@ -82,6 +84,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   const canUpdate = draft && can(user.perms, "sales_invoices", "update");
   // مصاريف على العميل «لم يُدفع بعد» لم تُعتمد: الإصدار ينتظرها
   const pendingCharges = draft ? await invoicePendingCharges(db, id) : [];
+  const claimMarks = await claimMarksForDoc(db, { invoiceId: id });
 
   return (
     <>
@@ -115,6 +118,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
             />
           </div>
         </PageHeader>
+        <ClaimMarks marks={claimMarks} noun="بها" />
         {pendingCharges.length > 0 && (
           <div role="status" className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             في الفاتورة {pendingCharges.length} مصروف على العميل «لم يُدفع بعد» لم يُعتمد ({pendingCharges.map((c) => c.type).join("، ")})، فلا تصدر حتى يُعتمد.{" "}
