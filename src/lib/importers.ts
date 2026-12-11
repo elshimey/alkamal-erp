@@ -87,7 +87,9 @@ const addDays = (iso: string, days: number) => {
 /** فهرس بحث بالنص الموحد؛ القيمة المكررة بمعنيين تُعلَّم غامضة. */
 class Index<T> {
   private map = new Map<string, T | null>();
+  private labels = new Set<string>();
   add(keys: (string | null | undefined)[], value: T) {
+    if (keys[0]) this.labels.add(keys[0]);
     for (const k of keys) {
       if (!k) continue;
       const n = normText(k);
@@ -98,6 +100,18 @@ class Index<T> {
   }
   find(raw: string): T | undefined | null {
     return this.map.get(normText(raw));
+  }
+  /** الاسم كاملاً، وإلا اسم واحد فقط يحتوي ما كُتب («رسوم جمركية» ← «رسوم جمركية باسم العميل») حتى لا يفشل الصف لكلمة ناقصة. */
+  findLoose(raw: string): T | undefined | null {
+    const exact = this.find(raw);
+    const n = normText(raw);
+    if (exact !== undefined || n.length < 3) return exact;
+    const hits = [...this.map.entries()].filter(([k]) => k.includes(n) || n.includes(k));
+    const ids = new Set(hits.map(([, v]) => v));
+    return ids.size === 1 ? hits[0][1] : ids.size > 1 ? null : undefined;
+  }
+  names() {
+    return [...this.labels];
   }
 }
 
@@ -363,8 +377,11 @@ function rowCharges(r: ImportRow, ctx: Ctx, look: WbLook): BulkCharge[] {
     const payerRaw = normText(v(r, `charge${n}Payer`));
     const fromRaw = v(r, `charge${n}From`);
     if (!typeRaw && !amountRaw && !payerRaw && !fromRaw) return [];
-    const chargeTypeId = look.chargeType.find(required(r, `charge${n}`, `مصروف على العميل ${n}`));
-    if (chargeTypeId == null) throw new Error(`مصروف على العميل ${n} «${typeRaw}» غير موجود في أنواع المصروفات (أضفه من «+ إضافة» في نافذة الشحنة) أو مكرر`);
+    const chargeTypeId = look.chargeType.findLoose(required(r, `charge${n}`, `مصروف على العميل ${n}`));
+    if (chargeTypeId == null)
+      throw new Error(
+        `مصروف على العميل ${n} «${typeRaw}» ${chargeTypeId === null ? "يطابق أكثر من نوع" : "غير موجود في أنواع المصروفات"}؛ اكتب أحدها كما هو: ${look.chargeType.names().slice(0, 12).join("، ")} (أو أضفه من «+ إضافة» في نافذة الشحنة)`,
+      );
     const amount = toNumber(required(r, `charge${n}Amount`, `مبلغ المصروف ${n}`), `مبلغ المصروف ${n}`, { positive: true });
     if (/سائق|عهد|driver|custody/.test(payerRaw)) throw new Error(`دافع المصروف ${n}: ما دفعه السائق من عهدته يُحمَّل من إيصاله في التطبيق، لا يُكتب في الملف`);
     const from = required(r, `charge${n}From`, `حساب أو مخلص المصروف ${n}`);
@@ -376,7 +393,7 @@ function rowCharges(r: ImportRow, ctx: Ctx, look: WbLook): BulkCharge[] {
       return [{ chargeTypeId, amount, payer: "customs_broker" as const, partyId }];
     }
     const account = findAccount(ctx, from, `حساب أو مخلص المصروف ${n}`);
-    if (!/^[12]/.test(account.code) || account.code === "1114") throw new Error(`حساب أو مخلص المصروف ${n}: الحساب ${account.code} ليس صندوقاً أو بنكاً أو التزاماً (اختر حساباً من الأصول أو الالتزامات غير 1114)`);
+    if (!isPayFromCode(account.code)) throw new Error(`حساب أو مخلص المصروف ${n}: الحساب ${account.code} لا يُدفع منه (اختر صندوقاً أو بنكاً أو عهدة أو حساباً من الأصول والالتزامات غير الذمم والضريبة والمخصصات)`);
     return [{ chargeTypeId, amount, payer: "cash" as const, cashAccountId: account.id }];
   });
 }
@@ -891,7 +908,7 @@ export async function templateLists(db: Db, spec: ImportSpec): Promise<TemplateL
       db.select({ n: s.chargeTypes.nameAr }).from(s.chargeTypes).where(eq(s.chargeTypes.isActive, true)),
       db.select({ n: s.parties.nameAr }).from(s.parties).innerJoin(s.partyRoles, and(eq(s.partyRoles.partyId, s.parties.id), eq(s.partyRoles.role, "customs_broker"))),
     ]);
-    const pay = ctx.accounts.filter((a) => /^[12]/.test(a.code) && a.code !== "1114").sort((a, b) => a.code.localeCompare(b.code));
+    const pay = ctx.accounts.filter((a) => a.isPostable && isPayFromCode(a.code)).sort((a, b) => a.code.localeCompare(b.code));
     return [
       { title: "أنواع مصاريف العميل", values: types.map((x) => x.n), field: ["charge1", "charge2", "charge3"] },
       { title: "دافع المصروف", values: ["الشركة", "المخلص"], field: ["charge1Payer", "charge2Payer", "charge3Payer"] },

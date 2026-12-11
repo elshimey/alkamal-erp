@@ -1,3 +1,4 @@
+import { isPayFromCode } from "@/data/pay-from";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
@@ -149,7 +150,7 @@ export default async function WaybillsPage({ searchParams }: { searchParams: Pro
     creating || editing || bulkAdding ? chargeTypeOptions() : Promise.resolve([]),
     creating || editing || bulkAdding ? partyOptions("customs_broker") : Promise.resolve([]),
     // «دفعه: الشركة» من أي حساب في الشجرة (الصناديق والبنوك أولاً في البحث)
-    creating || editing || bulkAdding ? accountOptions(["1", "2"]).then((o) => o.filter((x) => x.code !== "1114")) : Promise.resolve([]),
+    creating || editing || bulkAdding ? accountOptions(["1", "2"]).then((o) => o.filter((x) => isPayFromCode(x.code))) : Promise.resolve([]),
     editing && editRow
       ? db
           .select({ e: s.waybillExpenses, label: s.chargeTypes.nameAr, line: s.salesInvoiceLines.id })

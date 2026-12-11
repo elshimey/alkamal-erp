@@ -23,6 +23,7 @@ import {
   deleteWaybillItem,
   editWaybill,
   invoiceSelectedWaybills,
+  approvalHint,
   invoiceWaybillsNow,
   patchWaybill,
   recordStage,
@@ -98,8 +99,9 @@ function sheetCharges(r: SheetRow): BulkCharge[] {
 export async function saveWaybills(rows: SheetRow[]) {
   const user = await guard("create");
   const prices = hasSpecial(user.perms, "view_prices");
+  const hints: string[] = [];
   const result = await saveSheetRows(rows, async (r) => {
-    await createBulkWaybill(db, {
+    const w = await createBulkWaybill(db, {
       // التاريخ الفارغ = اليوم، كما يظهر في الخلية
       waybillDate: cell.date(r.date, "التاريخ") ?? todayRiyadh(),
       customerId: Number(cell.required(r.customerId, "العميل")),
@@ -128,9 +130,11 @@ export async function saveWaybills(rows: SheetRow[]) {
       notes: cell.text(r.notes),
       userId: user.id,
     });
+    const hint = await approvalHint(db, w.id);
+    if (hint) hints.push(hint);
   });
   refresh();
-  return result;
+  return hints.length ? { ...result, notice: hints.join("\n") } : result;
 }
 
 const formNumber = (fd: FormData, key: string) => {
@@ -455,7 +459,8 @@ export async function saveWaybillPanel(id: number | null, fd: FormData): Promise
       }
     }
     refresh(row.id);
-    return { ok: id ? `حُفظت الشحنة ${row.number}` : `أُنشئت الشحنة ${row.number}`, id: row.id, label: row.number };
+    const hint = await approvalHint(db, row.id);
+    return { ok: [id ? `حُفظت الشحنة ${row.number}` : `أُنشئت الشحنة ${row.number}`, hint].filter(Boolean).join("\n"), id: row.id, label: row.number };
   } catch (err) {
     return { error: errorMessage(err) };
   }
