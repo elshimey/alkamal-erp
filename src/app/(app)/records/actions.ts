@@ -14,7 +14,7 @@ export async function saveRecordAction(kind: string, id: number, _: FormState, d
   const def = RECORDS[kind];
   const me = await requirePermission(def.perm, "update");
   try {
-    const values = parseForm(def, data);
+    const values = parseForm(def, data, me.perms);
     if (kind === "users" && id === me.id && !values.isActive) throw new Error("لا يمكنك إيقاف حسابك أنت");
     await saveRecord(kind, id, values);
   } catch (err) {

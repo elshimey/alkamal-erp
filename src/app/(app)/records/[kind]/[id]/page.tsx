@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
-import { can } from "@/lib/permissions";
+import { can, hasSpecial } from "@/lib/permissions";
 import { isRecordKind, loadRecord, RECORDS, TABLE_NAME, withCustom } from "@/lib/records";
 import { FieldInput } from "@/components/record-field";
 import { ActionForm, SubmitButton } from "@/components/action-form";
@@ -32,7 +32,7 @@ export default async function RecordPage({ params }: { params: Promise<{ kind: s
       <Card title={`بيانات ${def.noun}`} className="mb-6">
         <ActionForm action={saveRecordAction.bind(null, kind, id)} resetOnSuccess={false} className="grid gap-4 sm:grid-cols-3">
           {def.fields.map((f) => (
-            <FieldInput key={f.key} f={f} value={row[f.key]} disabled={!canEdit || f.readOnly} />
+            <FieldInput key={f.key} f={f} value={row[f.key]} disabled={!canEdit || f.readOnly || (!!f.special && !hasSpecial(user.perms, f.special))} />
           ))}
           {canEdit && (
             <div className="col-span-full">

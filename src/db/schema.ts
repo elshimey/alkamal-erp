@@ -156,6 +156,8 @@ export const parties = pgTable("parties", {
     .references(() => currencies.code),
   // حساب الذمة للمورد (2101 إلى 2105)؛ فارغ = حسب الدور (PAYABLE_BY_ROLE)
   payableCode: varchar("payable_code", { length: 4 }),
+  // العميل يُسعَّر يدوياً دون عقد: لا يمنع «لا يوجد عقد ساري» اعتماد شحنته (صلاحية override_controls)
+  allowManualPrice: boolean("allow_manual_price").notNull().default(false),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

@@ -526,7 +526,16 @@ export interface ControlIssue {
 export async function approvalIssues(db: Db | Tx, w: typeof s.waybills.$inferSelect): Promise<ControlIssue[]> {
   const issues: ControlIssue[] = [];
   const contract = await activeContract(db, w.customerId, w.waybillDate);
-  if (!contract) issues.push({ code: "no_contract", message: "لا يوجد عقد ساري للعميل في تاريخ الشحنة" });
+  if (!contract) {
+    // العميل المسموح له بالسعر اليدوي دون عقد (بطاقته، بصلاحية تجاوز الضوابط) لا يُمنع ولا يُطلب له سبب
+    const [c] = await db.select({ allow: s.parties.allowManualPrice }).from(s.parties).where(eq(s.parties.id, w.customerId));
+    if (!c?.allow) {
+      issues.push({
+        code: "no_contract",
+        message: `لا يوجد عقد ساري للعميل في تاريخ الشحنة: [إنشاء عقد الآن](/contracts?new=1&customer=${w.customerId})، أو فعّل «يُسمح بالسعر اليدوي دون عقد» في [بطاقة العميل](/records/parties/${w.customerId})`,
+      });
+    }
+  }
   if (!(num(w.amount) > 0)) issues.push({ code: "zero_amount", message: "مبلغ الشحنة صفر" });
   if (contract?.creditLimit != null) {
     // الرصيد المرحّل على حساب العملاء + المعتمد غير المفوتر + هذه الشحنة
@@ -570,7 +579,39 @@ export async function approvalHint(db: Db | Tx, id: number) {
   const [w] = await db.select().from(s.waybills).where(eq(s.waybills.id, id));
   if (!w || !["draft", "in_transit", "delivered"].includes(w.status)) return "";
   const issues = await approvalIssues(db, w);
-  return issues.length ? `تنبيه قبل اعتماد ${w.number}: ${issues.map((i) => i.message).join("؛ ")}` : "";
+  const busy = w.status === "delivered" ? "" : await busyVehicleHint(db, id);
+  return [issues.length ? `تنبيه قبل اعتماد ${w.number}: ${issues.map((i) => i.message).join("؛ ")}` : "", busy].filter(Boolean).join("\n");
+}
+
+/** شحنات المركبة السابقة التي لم تُسلَّم بعد: في الطريق، أو أُرسلت للسائق ولم تبدأ. */
+export async function previousUndelivered(db: Db | Tx, w: { id: number; vehicleId: number | null; waybillDate: string }) {
+  if (!w.vehicleId) return [];
+  return db
+    .select({ id: s.waybills.id, number: s.waybills.number })
+    .from(s.waybills)
+    .where(
+      and(
+        eq(s.waybills.vehicleId, w.vehicleId),
+        eq(s.waybills.execution, "fleet"),
+        ne(s.waybills.id, w.id),
+        lte(s.waybills.waybillDate, w.waybillDate),
+        or(eq(s.waybills.status, "in_transit"), and(eq(s.waybills.status, "draft"), sql`${s.waybills.sentToDriverAt} is not null`)),
+      ),
+    )
+    .orderBy(asc(s.waybills.waybillDate), asc(s.waybills.id));
+}
+
+/**
+ * تنبيه وقت الحفظ (قرار أحمد 2026-12-11): المركبة لم تُسلِّم شحنتها السابقة بعد. لا يمنع الحفظ، لأن المركبة قد تُسلَّم
+ * لسائق آخر في منتصف الرحلة (والعمولة تبقى لسائق الشحنة الأول). نص فارغ = لا شيء.
+ */
+export async function busyVehicleHint(db: Db | Tx, id: number) {
+  const [w] = await db.select({ id: s.waybills.id, number: s.waybills.number, vehicleId: s.waybills.vehicleId, waybillDate: s.waybills.waybillDate, execution: s.waybills.execution, status: s.waybills.status }).from(s.waybills).where(eq(s.waybills.id, id));
+  if (!w || w.execution !== "fleet" || ["delivered", "invoiced", "rejected"].includes(w.status)) return "";
+  const prev = await previousUndelivered(db, w);
+  if (!prev.length) return "";
+  const [v] = await db.select({ plate: s.vehicles.plate }).from(s.vehicles).where(eq(s.vehicles.id, w.vehicleId!));
+  return `تنبيه: المركبة ${v?.plate ?? ""} لم تُسلِّم شحنتها السابقة ${prev.map((p) => p.number).join("، ")} بعد. تأكد أنها تنتهي قبل ${w.number} أو سلّم المركبة لسائق آخر`;
 }
 
 async function accountIds(tx: Tx) {

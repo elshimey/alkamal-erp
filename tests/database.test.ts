@@ -96,7 +96,8 @@ import * as platform from "@/lib/platform";
 import { explainError, recentErrors, recordError } from "@/lib/error-log";
 import { DRIVER_DICT } from "@/data/driver-i18n";
 import { runInTenant, tenantClient } from "@/db/tenant";
-import { addExpense, addFuel, approvalHint, approvalIssues, approveWaybill, createWaybill, deleteWaybill, invoiceSelectedWaybills, invoiceWaybillsNow, listWaybills, parseWaybillFilter, patchWaybill, recordStage, rejectWaybill, revertWaybill, saveTransportDoc, setWaybillStatus, updateWaybill, waybillDoc } from "@/lib/waybills";
+import { parseForm, RECORDS } from "@/lib/records";
+import { addExpense, addFuel, approvalHint, approvalIssues, approveWaybill, busyVehicleHint, createWaybill, deleteWaybill, invoiceSelectedWaybills, invoiceWaybillsNow, listWaybills, parseWaybillFilter, patchWaybill, recordStage, rejectWaybill, revertWaybill, saveTransportDoc, setWaybillStatus, updateWaybill, waybillDoc } from "@/lib/waybills";
 import { sendTrip, unsendTrip, bulkTrips, invoiceTripIds } from "@/lib/trip-dispatch";
 import { parseTransport } from "@/lib/transport-draft";
 import { addTaxCode, matchTaxCode, setTaxCodeActive } from "@/lib/tax-codes";
@@ -1390,6 +1391,46 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await expect(mergeInvoices(db, [issued.id, draftD.id])).rejects.toThrow(`الدمج للمسودات فقط؛ صادرة: ${issued.number}`);
       const invF = await createInvoice(db, { customerId: other, invoiceDate: `${YEAR}-12-20`, waybillIds: [f.id] });
       await expect(mergeInvoices(db, [draftD.id, invF.id])).rejects.toThrow("لعملاء أو عملات مختلفة");
+    });
+
+    it("العميل المسموح له بالسعر اليدوي لا يُمنع بلا عقد، والمركبة التي لم تُسلِّم شحنتها السابقة تُنبَّه عند الحفظ", async () => {
+      const D = `${YEAR}-12-14`;
+      const cust = (await createParty(db, { nameAr: "عميل بسعر يدوي", roles: ["customer"] })).id;
+      const w = await createWaybill(db, { waybillDate: D, customerId: cust, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 900 });
+      // دون الخانة: المنع برابط «إنشاء عقد الآن» على العميل نفسه
+      const before = await approvalIssues(db, w);
+      expect(before.map((i) => i.code)).toContain("no_contract");
+      expect(before.find((i) => i.code === "no_contract")!.message).toContain(`[إنشاء عقد الآن](/contracts?new=1&customer=${cust})`);
+      // الخانة لا يغيّرها من لا يملك «تجاوز الضوابط»: لا تُقرأ من النموذج أصلاً فتبقى كما هي
+      const fd = new FormData();
+      fd.set("nameAr", "عميل بسعر يدوي");
+      fd.set("country", "SA");
+      fd.set("allowManualPrice", "on");
+      expect("allowManualPrice" in parseForm(RECORDS.parties, fd)).toBe(false);
+      expect("allowManualPrice" in parseForm(RECORDS.parties, fd, { isAdmin: false, rows: [] })).toBe(false);
+      const special = { isAdmin: false, rows: [{ entity: "special", action: "override_controls", scope: "all" as const }] };
+      expect(parseForm(RECORDS.parties, fd, special).allowManualPrice).toBe(true);
+      await db.update(s.parties).set({ allowManualPrice: true }).where(eq(s.parties.id, cust));
+      expect((await approvalIssues(db, w)).map((i) => i.code)).not.toContain("no_contract");
+      // يُعتمد دون سبب تجاوز (لا مانع آخر)
+      await setWaybillStatus(db, w.id, "approved", {});
+      const [approved] = await db.select().from(s.waybills).where(eq(s.waybills.id, w.id));
+      expect(approved.status).toBe("approved");
+
+      // المركبة: شحنة في الطريق ثم شحنة جديدة لها، فالتنبيه يذكر السابقة ولا يمنع الحفظ
+      const prev = await createWaybill(db, { waybillDate: D, customerId: cust, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 900 });
+      await db.update(s.waybills).set({ status: "in_transit" }).where(eq(s.waybills.id, prev.id));
+      const next = await createWaybill(db, { waybillDate: `${YEAR}-12-15`, customerId: cust, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 900 });
+      expect(await busyVehicleHint(db, next.id)).toContain(`لم تُسلِّم شحنتها السابقة ${prev.number}`);
+      expect(await approvalHint(db, next.id)).toContain(prev.number);
+      // الشحنة الأقدم لا تُنبَّه بالأحدث، والمسلّمة لا تُحسب
+      expect(await busyVehicleHint(db, prev.id)).toBe("");
+      await db.update(s.waybills).set({ status: "delivered" }).where(eq(s.waybills.id, prev.id));
+      expect(await busyVehicleHint(db, next.id)).toBe("");
+      // المرسلة للسائق ولم تبدأ تُحسب أيضاً
+      await db.update(s.waybills).set({ status: "draft", sentToDriverAt: new Date() }).where(eq(s.waybills.id, prev.id));
+      expect(await busyVehicleHint(db, next.id)).toContain(prev.number);
+      await db.update(s.waybills).set({ status: "rejected" }).where(eq(s.waybills.id, prev.id));
     });
 
     it("الفاتورة المباشرة: مسودة بلا شحنة برقم مسودة، تُعدّل وتُدمج مع مسودة أخرى ويُفك دمجها، والحذف للمسودة فقط", async () => {

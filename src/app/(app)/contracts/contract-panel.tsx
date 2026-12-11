@@ -13,14 +13,14 @@ const nextYear = (iso: string) => `${Number(iso.slice(0, 4)) + 1}${iso.slice(4)}
  * نافذة «+ عقد جديد» (ملاحظة العميل التجريبي 24): العقد وبنود تسعيره وتفعيله في نافذة واحدة بأقسام مرقمة
  * مثل الشحنة، بدل الإضافة الجماعية ثم البنود ثم التفعيل في صفحتين.
  */
-export async function ContractPanel({ closeHref }: { closeHref: string }) {
+export async function ContractPanel({ closeHref, customerId }: { closeHref: string; customerId?: string }) {
   const [customers, routes, types, vehicles] = await Promise.all([customerOptions(), routeOptions(), vehicleTypeOptions(), vehicleOptions("head")]);
   const today = todayRiyadh();
   return (
     <RecordPanel title="عقد جديد" subtitle="العقد وبنود تسعيره؛ الشحنة تأخذ سعرها من العقد الساري تلقائياً" closeHref={closeHref} action={saveContractPanel} creating>
       <PanelSection title="العقد">
         <PanelField label="العميل" required>
-          <FormCombo name="customerId" options={customers} create="customer" required placeholder="ابحث عن العميل…" />
+          <FormCombo name="customerId" options={customers} create="customer" required placeholder="ابحث عن العميل…" defaultValue={customerId && /^\d+$/.test(customerId) ? customerId : ""} />
         </PanelField>
         <PanelField label="رقم العقد" required hint="رقم العقد الورقي أو أي رقم تختاره؛ لا يتكرر">
           <Input name="number" required dir="ltr" className="w-full" />

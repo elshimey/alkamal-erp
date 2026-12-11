@@ -10,6 +10,7 @@ import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { todayRiyadh } from "@/lib/dates";
+import { busyVehicleHint } from "@/lib/waybills";
 import {
   addInvoiceChargesTx,
   addWaybillsToInvoice,
@@ -365,6 +366,10 @@ export async function saveInvoicePanel(id: number | null, fd: FormData): Promise
     // بعد الحفظ: الإرسال للسائق على مرحلة التسليم، ثم الإصدار (كل خطوة تُذكر نتيجتها ولا تلغي الحفظ)
     const after = await afterSave(inv.id, fd, user.id);
     done.push(...after.ok);
+    // رحلة الفاتورة المباشرة بمركبة لم تُسلِّم شحنتها السابقة: تنبيه لا يمنع (كما في الشحنة)
+    const savedTrip = await currentTrip(db, inv.id);
+    const busy = savedTrip ? await busyVehicleHint(db, savedTrip.id) : "";
+    if (busy) done.push(busy);
     if (!after.ok.length && !after.error && !id) done[0] += "؛ أصدرها لتأخذ رقمها الرسمي";
     return after.error ? { error: `${done.join("، ")}، لكن: ${after.error}`, id: inv.id, label: inv.number } : { ok: done.join("، "), id: inv.id, label: inv.number };
   } catch (err) {
