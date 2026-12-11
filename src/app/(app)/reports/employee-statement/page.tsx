@@ -8,7 +8,7 @@ import { employeeOptions } from "@/lib/lookups";
 import { FormCombo } from "@/components/form-combo";
 import { Drill } from "@/components/drill";
 import { sourceHref } from "@/lib/source-lines";
-import { C, money, param, PeriodFilter, periodFrom, ReportHeader, RTable, SourceLink, type ReportParams } from "../report-ui";
+import { C, MemoCell, money, param, PeriodFilter, periodFrom, ReportHeader, type ReportParams, RTable, SourceLink } from "../report-ui";
 
 /**
  * كشف حساب موظف: حساب راتبه المستحق (2107…: الراتب والعمولات والخصومات والصرف) وحساب عهدته (1105…)،
@@ -79,7 +79,7 @@ export default async function EmployeeStatementPage({ searchParams }: { searchPa
                       <SourceLink type={x.source_type} id={x.source_id} entryId={x.entry_id} />
                     </C>
                     <C className="ltr-nums text-xs text-gray-500"><a href={`/journal/${x.entry_id}`} className="drill">{x.number}</a></C>
-                    <C className="max-w-md">{x.description ?? x.entry_description}</C>
+                    <MemoCell text={x.description ?? x.entry_description} />
                     <C num>{money(x.debit)}</C>
                     <C num>{money(x.credit)}</C>
                     <C num className="font-medium">

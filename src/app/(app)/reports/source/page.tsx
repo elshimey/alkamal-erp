@@ -10,7 +10,8 @@ import { parseSource, sourceDocs, sourceHref, sourceLines, type SourceFilter } f
 import { TAX_BEHAVIORS, isTaxBehavior } from "@/data/tax-codes";
 import { DrillBack } from "@/components/drill";
 import { Pager } from "@/components/ui";
-import { C, money, ReportHeader, RTable, SOURCE, SourceLink, type ReportParams } from "../report-ui";
+import { C, Chip, FLEET_HEAD, FleetBlank, FleetCells, LineCards, MemoCell, money, ReportHeader, RTable, SOURCE, SourceLink, type ReportParams } from "../report-ui";
+import { Plate } from "@/components/doc-card";
 
 /**
  * «مصدر الرقم» (طلب أحمد 2026-11-24): القيود أو المستندات التي حُسب منها الرقم المنقور في اللوحة أو أي تقرير،
@@ -94,7 +95,7 @@ export default async function SourcePage({ searchParams }: { searchParams: Promi
                 </Link>
               </C>
               <C>{d.party ?? ""}</C>
-              <C className="text-xs text-gray-600">{d.note ?? ""}</C>
+              <MemoCell text={d.note} className="text-xs text-gray-600" />
               <C num>{money(d.amount)}</C>
             </tr>
           ))}
@@ -105,12 +106,34 @@ export default async function SourcePage({ searchParams }: { searchParams: Promi
         </RTable>
       ) : (
         <>
-          <RTable name="مصدر الرقم" head={["التاريخ", "القيد", "المستند", "الحساب", "الجهة", "البيان", "مركز التكلفة", "مدين", "دائن", "الرصيد"]}>
+          <LineCards
+            lines={data!.lines.map((l) => ({
+              date: l.entry_date,
+              doc: (
+                <span className="truncate">
+                  <SourceLink type={l.source_type} id={l.source_id} entryId={l.entry_id} /> <span className="ltr-nums text-gray-400">{l.number}</span>
+                </span>
+              ),
+              memo: l.description,
+              tags: (
+                <>
+                  {l.plate ? <Plate>{l.plate}</Plate> : l.cost_center ? <Chip>{l.cost_center}</Chip> : null}
+                  {l.driver && <Chip>{l.driver}</Chip>}
+                  {l.party && <Chip>{l.party}</Chip>}
+                </>
+              ),
+              debit: l.debit,
+              credit: l.credit,
+              balance: l.balance,
+            }))}
+            total={{ label: `الإجمالي (${data!.count.toLocaleString("en")} سطراً)`, value: money(f.mode === "bal" ? data!.closing : data!.net, false) }}
+          />
+          <RTable name="مصدر الرقم" className="max-md:hidden" head={["التاريخ", "القيد", "المستند", "الحساب", "الجهة", "البيان", ...FLEET_HEAD, "مدين", "دائن", "الرصيد"]}>
             {f.mode === "bal" && f.from && (
               <tr className="bg-gray-50 font-semibold">
                 <C className="ltr-nums">{fmtDate(f.from)}</C>
                 <C colSpan={5}>رصيد افتتاحي</C>
-                <C />
+                <FleetBlank />
                 <C />
                 <C />
                 <C num>{money(data!.opening, false)}</C>
@@ -137,16 +160,17 @@ export default async function SourcePage({ searchParams }: { searchParams: Promi
                 <C className="text-xs whitespace-nowrap">
                   <span className="ltr-nums text-gray-400">{l.account_code}</span> {l.account_name}
                 </C>
-                <C className="text-xs">{l.party ?? ""}</C>
-                <C className="max-w-sm">{l.description}</C>
-                <C className="text-xs text-gray-500">{l.cost_center ?? ""}</C>
+                <C className="whitespace-nowrap">{l.party ? <Chip>{l.party}</Chip> : ""}</C>
+                <MemoCell text={l.description} />
+                <FleetCells plate={l.plate} driver={l.driver} costCenter={l.cost_center} />
                 <C num>{money(l.debit)}</C>
                 <C num>{money(l.credit)}</C>
                 <C num className={`font-medium ${l.balance < 0 ? "text-red-600" : ""}`}>{money(l.balance, false)}</C>
               </tr>
             ))}
             <tr className="bg-asphalt-900/5 font-bold text-brand-900">
-              <C colSpan={7}>الإجمالي ({data!.count.toLocaleString("en")} سطراً)</C>
+              <C colSpan={6}>الإجمالي ({data!.count.toLocaleString("en")} سطراً)</C>
+              <FleetBlank />
               <C num>{money(data!.debit, false)}</C>
               <C num>{money(data!.credit, false)}</C>
               <C num>{money(f.mode === "bal" ? data!.closing : data!.net, false)}</C>

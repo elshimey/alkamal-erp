@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { BackButton } from "@/components/breadcrumb";
 import { ScrollTable } from "@/components/scroll-table";
+import { Plate } from "@/components/doc-card";
+import { MemoText } from "@/components/memo-text";
+import { fmtDate } from "@/lib/format";
 import type { ReactNode } from "react";
 import { presetRanges } from "@/lib/reports";
 import { getBrand } from "@/lib/brand";
@@ -155,15 +158,19 @@ function PresetLink({ from, to, label, active }: { from: string; to: string; lab
 }
 
 /** جدول التقرير، وفيه عمود «م» للتسلسل تلقائياً (globals.css)؛ serial={false} لجدول له ترقيمه الخاص مثل خانات الإقرار. */
-export function RTable({ name, head, children, className = "", serial = true, stickyName = false }: { name: string; head: ReactNode[]; children: ReactNode; className?: string; serial?: boolean; stickyName?: boolean }) {
+/** عنوان عمود بصنف خاص (مثل عمودي المركبة والسائق على الورق فقط). */
+export type HeadCell = ReactNode | { h: ReactNode; cls: string };
+const isHeadObj = (h: HeadCell): h is { h: ReactNode; cls: string } => typeof h === "object" && h !== null && "cls" in (h as object) && "h" in (h as object);
+
+export function RTable({ name, head, children, className = "", serial = true, stickyName = false }: { name: string; head: HeadCell[]; children: ReactNode; className?: string; serial?: boolean; stickyName?: boolean }) {
   return (
     <ScrollTable className={`overflow-hidden rounded-2xl border border-black/[0.06] bg-white shadow-[0_4px_16px_-8px_rgba(27,33,38,0.08)] print:overflow-visible print:rounded-none print:border-0 print:shadow-none ${className}`}>
       <table data-report={name} data-noserial={serial ? undefined : ""} className={`sticky-first w-full text-sm print:border-collapse print:text-[10px] ${stickyName ? "sticky-name" : ""}`}>
         <thead className="bg-asphalt-900 text-white/85 print:table-header-group print:bg-white print:text-black">
           <tr>
             {head.map((h, i) => (
-              <th key={i} className="px-4 py-3 text-start font-medium whitespace-nowrap print:border print:border-gray-500 print:bg-gray-100 print:px-2 print:py-1.5">
-                {h}
+              <th key={i} className={`px-4 py-3 text-start font-medium whitespace-nowrap print:border print:border-gray-500 print:bg-gray-100 print:px-2 print:py-1.5 ${isHeadObj(h) ? h.cls : ""}`}>
+                {isHeadObj(h) ? h.h : h}
               </th>
             ))}
           </tr>
@@ -176,6 +183,88 @@ export function RTable({ name, head, children, className = "", serial = true, st
 
 export function C({ children, className = "", num = false, colSpan }: { children?: ReactNode; className?: string; num?: boolean; colSpan?: number }) {
   return <td colSpan={colSpan} className={`px-4 py-2.5 print:border print:border-gray-400 print:px-2 print:py-1 ${num ? "ltr-nums text-end whitespace-nowrap" : ""} ${className}`}>{children}</td>;
+}
+
+/**
+ * البيان في جداول التقارير على سطر واحد (طلب أحمد 2026-12-11): يُقص بنقاط ويُفتح بالنقر، ويُطبع كاملاً.
+ */
+export function MemoCell({ text, children, className = "" }: { text: string | null | undefined; children?: ReactNode; className?: string }) {
+  return (
+    <C className={`max-w-[26rem] ${className}`}>
+      <MemoText text={text}>{children}</MemoText>
+    </C>
+  );
+}
+
+/**
+ * المركبة والسائق (بدل «مركز التكلفة»): عمود واحد باللوحة المقسومة ووسم السائق، على الشاشة والورق
+ * (المعاينة الأولى التي اختارها أحمد 2026-12-11). المركز اليدوي يظهر باسمه.
+ */
+export const FLEET_HEAD: HeadCell[] = ["المركبة والسائق"];
+export function FleetCells({ plate, driver, costCenter }: { plate?: string | null; driver?: string | null; costCenter?: string | null }) {
+  const place = plate ? null : costCenter;
+  return (
+    <C className="whitespace-nowrap">
+      <span data-nowrap className="inline-flex flex-wrap items-center gap-1.5 print:flex-col print:items-start print:gap-0.5">
+        {plate && <Plate>{plate}</Plate>}
+        {place && <Chip>{place}</Chip>}
+        {driver && <Chip>{driver}</Chip>}
+      </span>
+    </C>
+  );
+}
+/** خلية فارغة لعمود المركبة والسائق في سطور الافتتاحي والإجمالي. */
+export function FleetBlank() {
+  return <C />;
+}
+
+/** وسم صغير على سطر واحد (الجهة، السائق، مركز التكلفة). */
+export function Chip({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <span className={`inline-block rounded-full border border-gray-200 bg-gray-50 px-2 py-px text-[11px] whitespace-nowrap [overflow-wrap:normal] text-gray-600 ${className}`}>{children}</span>;
+}
+
+export interface LineCard {
+  date: string;
+  doc: ReactNode;
+  memo: string | null | undefined;
+  tags?: ReactNode;
+  debit: number;
+  credit: number;
+  balance?: number;
+}
+/**
+ * قيود التقرير على الجوال بطاقة لكل سطر (المعاينة التي وافق عليها أحمد 2026-12-11): التاريخ والمستند والمبلغ،
+ * ثم البيان سطراً واحداً، ثم اللوحة والسائق والجهة والرصيد. الجدول نفسه يبقى للكمبيوتر والطباعة.
+ */
+export function LineCards({ lines, total }: { lines: LineCard[]; total?: { label: string; value: string } }) {
+  return (
+    <div className="flex flex-col gap-2 md:hidden print:hidden" data-line-cards="">
+      {lines.map((l, i) => (
+        <div key={i} className="rounded-2xl border border-black/[0.06] bg-white px-3 py-2.5 shadow-sm">
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1.5 text-xs">
+              <span className="ltr-nums text-gray-500">{fmtDate(l.date)}</span>
+              {l.doc}
+            </span>
+            <span className={`ltr-nums shrink-0 font-semibold ${l.credit ? "text-red-700" : ""}`}>{l.credit ? `(${money(l.credit, false)})` : money(l.debit, false)}</span>
+          </div>
+          <div className="my-1 text-sm">
+            <MemoText text={l.memo} full />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="flex min-w-0 items-center gap-1 overflow-hidden">{l.tags}</span>
+            {l.balance != null && <span className="ltr-nums shrink-0 text-[11px] text-gray-500">الرصيد {money(l.balance, false)}</span>}
+          </div>
+        </div>
+      ))}
+      {total && (
+        <div className="flex items-center justify-between rounded-2xl bg-asphalt-900/5 px-3 py-2.5 font-bold text-brand-900">
+          <span>{total.label}</span>
+          <span className="ltr-nums">{total.value}</span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** أزرار التبديل داخل التقرير (العملاء / الموردون، ملخص / تفاصيل). */

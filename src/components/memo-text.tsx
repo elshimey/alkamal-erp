@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
  * يُقص بنقاط ويظهر كاملاً عند المرور عليه، والنقر (أو اللمس على الجوال) يفتحه كاملاً في مكانه ويطويه.
  * على الورق يُطبع كاملاً ملتفاً.
  */
-export function MemoText({ text, children, className = "" }: { text: string | null | undefined; children?: ReactNode; className?: string }) {
+export function MemoText({ text, children, className = "", full = false }: { text: string | null | undefined; children?: ReactNode; className?: string; full?: boolean }) {
   const [open, setOpen] = useState(false);
   const t = (text ?? "").trim();
   if (!t && !children) return null;
@@ -25,7 +25,7 @@ export function MemoText({ text, children, className = "" }: { text: string | nu
           setOpen((o) => !o);
         }
       }}
-      className={`block max-w-[16rem] cursor-pointer md:max-w-[26rem] print:max-w-none print:cursor-auto print:overflow-visible print:whitespace-normal ${
+      className={`block cursor-pointer ${full ? "max-w-full" : "max-w-[16rem] md:max-w-[26rem]"} print:max-w-none print:cursor-auto print:overflow-visible print:whitespace-normal ${
         open ? "whitespace-normal" : "truncate"
       } ${className}`}
     >
