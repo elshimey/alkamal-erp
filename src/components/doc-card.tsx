@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { fmtDate } from "@/lib/format";
 import { Badge } from "./ui";
 import { EmptyArt } from "./empty-art";
+import { MAX_PLATE_LETTERS, splitPlate } from "@/lib/plates";
 
 type Tone = "gray" | "blue" | "amber" | "green" | "red";
 
@@ -30,8 +31,21 @@ export function TruckGlyph({ className = "w-6", muted = false }: { className?: s
 }
 
 /** اللوحة في إطار صغير يشبه لوحة المركبة */
+/**
+ * اللوحة في مستطيل (طلب أحمد 2026-12-11): السعودية «ا ب ج 1234» مقسومة خانتين، الأحرف في جهة والأرقام في جهة،
+ * والأجنبية أو الاسم الوصفي في خانة واحدة. نفس الشكل في كل القوائم والبطاقات والمعاينات.
+ */
 export function Plate({ children }: { children: ReactNode }) {
-  return <span className="inline-flex h-[22px] shrink-0 items-center rounded-[5px] border-[1.5px] border-asphalt-600 bg-white px-1.5 text-[11px] font-semibold whitespace-nowrap text-asphalt-900">{children}</span>;
+  const box = "inline-flex h-[22px] shrink-0 items-stretch overflow-hidden rounded-[5px] border-[1.5px] border-asphalt-600 bg-white text-[11px] font-semibold whitespace-nowrap text-asphalt-900";
+  const parts = typeof children === "string" ? splitPlate(children) : null;
+  const split = parts && parts.letters && parts.numbers && /[\u0621-\u064A]/.test(parts.letters) && parts.letters.replace(/\s/g, "").length <= MAX_PLATE_LETTERS;
+  if (!split) return <span className={`${box} items-center px-1.5`}>{children}</span>;
+  return (
+    <span className={box} aria-label={`اللوحة ${children}`}>
+      <span className="flex items-center px-1.5">{parts.letters}</span>
+      <span className="ltr-nums flex items-center border-s-[1.5px] border-asphalt-600 px-1.5 tracking-wide">{parts.numbers}</span>
+    </span>
+  );
 }
 
 /** قائمة بطاقات المستندات على الجوال فقط؛ الكمبيوتر يبقى جدولاً. */

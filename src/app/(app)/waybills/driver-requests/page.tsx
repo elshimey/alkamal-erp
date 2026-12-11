@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions";
 import { linkableWaybills, listTripRequests, type TripRequestStatus } from "@/lib/driver-trip-requests";
 import { listAttachments, ATTACHMENT_KINDS, type AttachmentKind } from "@/lib/attachments";
 import { fmtDate } from "@/lib/format";
+import { Plate } from "@/components/doc-card";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { Badge, Card, EmptyRow, Field, Input, PageHeader, Select, Table, Td, Chevron } from "@/components/ui";
 import { linkRequestAction, rejectRequestAction } from "../actions";
@@ -69,7 +70,7 @@ export default async function DriverTripRequestsPage({ searchParams }: { searchP
             <tr key={r.id} className={r.id === open?.r.id ? "bg-brand-50/60" : undefined}>
               <Td className="ltr-nums whitespace-nowrap">{time(r.requestedAt)}</Td>
               <Td>{driver}</Td>
-              <Td className="whitespace-nowrap">{plate}</Td>
+              <Td className="whitespace-nowrap">{plate ? <Plate>{plate}</Plate> : "—"}</Td>
               <Td className="whitespace-nowrap text-xs">{stages.length ? stages.map((x) => STAGE_AR[x.stage] ?? x.stage).join(" ← ") : <span className="text-gray-400">لم يحمّل بعد</span>}</Td>
               <Td className="ltr-nums">{r.status === "converted" ? "—" : photos.filter((p) => p.entityId === r.id).length}</Td>
               <Td>
@@ -100,7 +101,7 @@ export default async function DriverTripRequestsPage({ searchParams }: { searchP
               <dt className="text-gray-500">بدأها</dt>
               <dd className="ltr-nums">{time(open.r.requestedAt)}</dd>
               <dt className="text-gray-500">المركبة</dt>
-              <dd>{open.plate}</dd>
+              <dd>{open.plate ? <Plate>{open.plate}</Plate> : "—"}</dd>
               <dt className="text-gray-500">الموقع</dt>
               <dd>
                 {open.r.latitude && open.r.longitude ? (
