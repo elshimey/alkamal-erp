@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { Plate } from "@/components/doc-card";
 import type { DriverDict } from "@/data/driver-i18n";
 import type { DriverDocRow } from "@/lib/driver-docs";
 import { Pill } from "../../driver-ui";
@@ -76,7 +77,7 @@ export function DocsView({
 
       <p className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
         {g.plate ? (
-          <span className="rounded-md border border-gray-300 bg-white px-2 py-0.5 text-xs font-bold whitespace-nowrap">{g.plate}</span>
+          <Plate>{g.plate}</Plate>
         ) : (
           <b className="font-semibold">{tab === "mine" ? driverName : ""}</b>
         )}

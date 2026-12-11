@@ -18,6 +18,7 @@ test("الكمبيوتر: الشحنات والفواتير والسندات ص�
     ["/receipts", "نوع السند", "معاينة السند", "الخطوة التالية"],
     ["/purchases", "حالة فواتير الموردين", "معاينة فاتورة المورد", "الخطوة التالية"],
     ["/purchase-orders", "حالة أوامر الشراء", "معاينة أمر الشراء", "الخطوة التالية"],
+    ["/payments", "حالة السند", "معاينة سند الصرف", "الخطوة التالية"],
   ] as const) {
     await page.goto(path);
     // رأس الجدول فاتح لا أسود
@@ -31,12 +32,14 @@ test("الكمبيوتر: الشحنات والفواتير والسندات ص�
     expect(await noSideScroll(), path).toBe(true);
 
     for (const close of ["esc", "x", "backdrop"] as const) {
-      await page.locator("main tbody tr").first().locator("td").nth(path === "/receipts" || path === "/purchase-orders" ? 1 : 2).click();
+      await page.locator("main tbody tr").first().locator("td").nth(path === "/receipts" || path === "/purchase-orders" || path === "/payments" ? 1 : 2).click();
       const drawer = page.getByRole("complementary", { name: new RegExp(label) });
       await expect(drawer, `${path} ${close}`).toBeVisible();
-      await expect(drawer.getByRole("link", { name: /فتح كاملة/ })).toBeVisible();
+      // سند الصرف لا صفحة كاملة له، فيُفحص زر الإغلاق
+      const main = drawer.getByRole("link", { name: path === "/payments" ? "إغلاق المعاينة" : /فتح كاملة/ });
+      await expect(main).toBeVisible();
       // أزرار المعاينة داخل الشاشة (لا تختفي أسفلها)
-      const box = await drawer.getByRole("link", { name: /فتح كاملة/ }).boundingBox();
+      const box = await main.boundingBox();
       expect(box && box.y + box.height <= 860, `${path} أزرار المعاينة ظاهرة`).toBe(true);
       if (close === "esc") await page.keyboard.press("Escape");
       else if (close === "x") await drawer.getByRole("link", { name: "إغلاق المعاينة" }).click();
@@ -45,6 +48,21 @@ test("الكمبيوتر: الشحنات والفواتير والسندات ص�
       await expect(page).not.toHaveURL(/[?&]open=/);
     }
   }
+
+  // سندات الصرف (طلب أحمد 2026-12-11 على طريقة وافق): سطر إجمالي لكل الصفحات وملخص بالمبالغ،
+  // والبيان والحساب والمخصص على سطر واحد لا يلتف
+  await page.goto("/payments");
+  await expect(page.locator("main tfoot, main tbody").getByText("الإجمالي").first()).toBeVisible();
+  await expect(page.getByText(/سند في كل الصفحات/)).toBeVisible();
+  const wrapped = await page.locator("main tbody tr").first().evaluate((tr) =>
+    [...tr.querySelectorAll("td")].some((td) => td.getBoundingClientRect().height > 90));
+  expect(wrapped, "صف السند لا يلتف").toBe(false);
+
+  // اللوحة في مستطيل مقسوم (الحروف | الأرقام) في قائمة الشحنات
+  await page.goto("/waybills");
+  const plate = page.locator('main tbody [aria-label^="اللوحة"]').first();
+  await expect(plate).toBeVisible();
+  expect(await plate.locator(":scope > span").count()).toBe(2);
 
   // الشحنة المسودة غير المرسلة: «أرسلها للسائق» بالأخضر في صفها
   await page.goto("/waybills?status=draft");
