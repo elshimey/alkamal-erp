@@ -11,6 +11,8 @@ const PUBLIC_ACTIONS = new Set([
   "src/app/login/actions.ts:requestResetLink",
   "src/app/login/actions.ts:completeReset",
   "src/app/driver/login/actions.ts:chooseLanguage",
+  // «رفض» ربط كلود أو ChatGPT يعود للتطبيق دون أي وصول، ولو من شاشة الدخول قبل الجلسة
+  "src/app/oauth/authorize/actions.ts:aiDeny",
 ]);
 
 // استدعاءات تتحقق من الجلسة أو الصلاحية (من src/lib/auth.ts وsrc/lib/driver-auth.ts وما يلفها)
