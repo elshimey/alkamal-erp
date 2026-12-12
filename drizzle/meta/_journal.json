@@ -421,6 +421,13 @@
       "when": 1793820200000,
       "tag": "0059_party_manual_price",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1793820300000,
+      "tag": "0060_payroll_payments",
+      "breakpoints": true
     }
   ]
 }

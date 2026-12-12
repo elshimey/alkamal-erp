@@ -69,6 +69,19 @@ async function main() {
     ],
   });
 
+  // تمويل الصندوق من جاري المالك: صرف الرواتب (payroll-pay.spec.ts) يأتي بعد اختبارات تصرف من الصندوق،
+  // والصندوق لا يصير سالباً أبداً فيُرفض الصرف. القيد في حقوق الملكية فلا يمس الإيراد ولا الربح.
+  await createJournalEntry(db, {
+    entryDate: new Date().toISOString().slice(0, 10),
+    post: true,
+    description: "تمويل الصندوق لاختبارات الصرف",
+    source: { type: "e2e_seed", id: 2 },
+    lines: [
+      { accountId: await acc("110101"), debit: 5000 },
+      { accountId: await acc("3104"), credit: 5000 },
+    ],
+  });
+
   // فاتورة مسودة عليها مصروف «لم يُدفع بعد» لعميل مستقل: رسالة منع إصدارها تحمل رابط «سندات صرف تحت المراجعة»
   // (msg-links.spec.ts). عميل مستقل حتى لا تُدمج فيها شحنات العميل الأساسي.
   const today = new Date().toISOString().slice(0, 10);

@@ -1,9 +1,12 @@
-import { eq } from "drizzle-orm";
+import { and, asc, eq, gte, lte } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { todayRiyadh } from "@/lib/dates";
 import { accountLedger } from "@/lib/reports";
+import { payrollRunBalances } from "@/lib/payroll";
+import { monthLabel } from "@/data/payroll";
+import Link from "next/link";
 import { employeeOptions } from "@/lib/lookups";
 import { FormCombo } from "@/components/form-combo";
 import { Drill } from "@/components/drill";
@@ -33,6 +36,16 @@ export default async function EmployeeStatementPage({ searchParams }: { searchPa
   ]);
   const accountIds = emp ? [emp.payable, emp.driverCustody ?? emp.custody].filter((x): x is number => !!x) : [];
   const ledgers = await Promise.all(accountIds.map((accountId) => accountLedger(db, { accountId, from, to })));
+  // قسائم رواتبه في الفترة: صافي الشهر والمستحق والمصروف والباقي من المسير نفسه (طلب أحمد 2026-12-11)
+  const runs = employeeId
+    ? await db
+        .select({ id: s.payrollRuns.id, month: s.payrollRuns.month, number: s.payrollRuns.number, status: s.payrollRuns.status })
+        .from(s.payrollLines)
+        .innerJoin(s.payrollRuns, eq(s.payrollRuns.id, s.payrollLines.runId))
+        .where(and(eq(s.payrollLines.employeeId, employeeId), gte(s.payrollRuns.month, `${from.slice(0, 7)}-01`), lte(s.payrollRuns.month, to)))
+        .orderBy(asc(s.payrollRuns.month))
+    : [];
+  const slips = await Promise.all(runs.map(async (r) => ({ ...r, b: (await payrollRunBalances(db, r.id)).get(employeeId!)! })));
   const dayBefore = new Date(Date.parse(from) - 86400000).toISOString().slice(0, 10);
   return (
     <>
@@ -100,6 +113,32 @@ export default async function EmployeeStatementPage({ searchParams }: { searchPa
             </section>
           );
         })
+      )}
+      {slips.length > 0 && (
+        <section className="mb-8">
+          <h2 className="mb-1 text-base font-semibold text-brand-900">قسائم الرواتب في الفترة</h2>
+          <p className="mb-3 text-xs text-gray-500">المستحق = الرصيد السابق في حساب راتبه + صافي الشهر. كل قسيمة تُفتح وتُطبع وتُرسل للموظف.</p>
+          <RTable name="قسائم الرواتب" head={["الشهر", "المسير", "صافي الشهر", "رصيد سابق", "المستحق", "صُرف", "الباقي", "القسيمة"]}>
+            {slips.map((x) => (
+              <tr key={x.id}>
+                <C>{monthLabel(x.month)}</C>
+                <C className="ltr-nums text-xs">
+                  <a href={`/payroll/${x.id}`} className="drill">{x.number}</a>
+                </C>
+                <C num>{money(x.b.net, false)}</C>
+                <C num>{money(x.b.prev, false)}</C>
+                <C num className="font-medium">{money(x.b.due, false)}</C>
+                <C num>{x.status === "draft" ? "مسودة" : money(x.b.paid, false)}</C>
+                <C num className="font-medium">{x.status === "draft" ? "—" : x.b.carriedTo ? `رُحّل إلى ${monthLabel(x.b.carriedTo.month)}` : money(x.b.left, false)}</C>
+                <C>
+                  <Link href={`/payroll/${x.id}/slip/${employeeId}`} className="drill text-xs">
+                    القسيمة
+                  </Link>
+                </C>
+              </tr>
+            ))}
+          </RTable>
+        </section>
       )}
     </>
   );

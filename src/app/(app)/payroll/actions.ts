@@ -6,6 +6,7 @@ import { db } from "@/db";
 import { requirePermission } from "@/lib/auth";
 import { errorMessage } from "@/lib/errors";
 import { todayRiyadh } from "@/lib/dates";
+import { toLatinDigits } from "@/lib/digits";
 import { applyDocSheet, cell, saveSheetRows, type SheetRow } from "@/lib/sheet-server";
 import { can } from "@/lib/permissions";
 import { eq } from "drizzle-orm";
@@ -19,7 +20,7 @@ import {
   deleteAdvance,
   deletePayrollRun,
   payAdvance,
-  payPayrollRun,
+  payPayrollEmployees,
   refreshPayrollRun,
   revertAdvance,
   revertPayrollPayment,
@@ -116,18 +117,23 @@ export async function revertRun(id: number): Promise<FormState> {
   return done(() => revertPayrollRun(db, id), "أُرجع المسير لمسودة وأُلغي قيده", id);
 }
 
-export async function payRun(id: number, _: FormState, fd: FormData): Promise<FormState> {
+/** صرف راتب موظف أو أكثر: صفوف «amount_<رقم الموظف>» من نافذة الصرف، والفارغ أو الصفر لا يُصرف. */
+export async function payEmployees(id: number, _: FormState, fd: FormData): Promise<FormState> {
   const user = await requirePermission("payroll", "approve");
+  const rows = [...fd.entries()]
+    .filter(([k]) => k.startsWith("amount_"))
+    .map(([k, v]) => ({ employeeId: Number(k.slice(7)), amount: Number(toLatinDigits(String(v)).replace(/,/g, "")) || 0 }))
+    .filter((r) => Number.isInteger(r.employeeId) && r.amount);
   return done(
-    () => payPayrollRun(db, id, { bankAccountId: Number(fd.get("bankAccountId")) || 0, paymentDate: String(fd.get("paymentDate") || todayRiyadh()), userId: user.id }),
-    "صُرفت الرواتب ورُحّل قيد الصرف",
+    () => payPayrollEmployees(db, id, { accountId: Number(fd.get("accountId")) || 0, paymentDate: String(fd.get("paymentDate") || todayRiyadh()), rows, userId: user.id }),
+    rows.length === 1 ? "صُرف الراتب ورُحّل قيد الصرف" : `صُرفت رواتب ${rows.length} موظفين ورُحّل قيد الصرف`,
     id,
   );
 }
 
-export async function revertPay(id: number): Promise<FormState> {
+export async function revertPay(id: number, entryId: number): Promise<FormState> {
   await requirePermission("payroll", "revert");
-  return done(() => revertPayrollPayment(db, id), "أُلغي قيد الصرف", id);
+  return done(() => revertPayrollPayment(db, id, entryId), "أُلغيت دفعة الصرف وقيدها", id);
 }
 
 export async function deleteRun(id: number, _: FormState, fd: FormData): Promise<FormState> {

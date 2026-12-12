@@ -126,6 +126,7 @@ test("الطباعة: كل المستندات وصفحات التفاصيل دا
     handovers: "vehicle_handovers",
     violations: "traffic_violations",
     quotations: "quotations",
+    payslips: "payroll_lines",
   };
   for (const [kind, table] of Object.entries(DOCS)) {
     const i = await id(table);
@@ -139,6 +140,8 @@ test("الطباعة: كل المستندات وصفحات التفاصيل دا
   if (inv) urls.push(`/invoices/${inv}`);
   if (rc) urls.push(`/receipts/${rc}`);
   if (jr) urls.push(`/journal/${jr}`);
+  const [pl] = await sql`select run_id, employee_id from payroll_lines order by id desc limit 1`;
+  if (pl) urls.push(`/payroll/${pl.run_id}`, `/payroll/${pl.run_id}/slip/${pl.employee_id}`);
   for (const u of urls) {
     await page.goto(u);
     await page.waitForLoadState("networkidle");

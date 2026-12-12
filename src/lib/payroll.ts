@@ -7,6 +7,7 @@ import { NEG_CONFIRM } from "@/lib/neg-confirm";
 import { todayRiyadh } from "@/lib/dates";
 import { computePayrollLine, monthLabel, monthRange, PAYROLL_ACCOUNTS } from "@/data/payroll";
 import { cashAccountFor } from "@/lib/banks";
+import { checkPartyFields } from "@/lib/party-fields";
 
 // الرواتب: الموظف ← السلفة ← مسير الشهر (قيد الاستحقاق عند الاعتماد) ← الصرف من البنك بالصافي.
 // العمولات قُيدت لحساب راتب السائق عند اعتماد الشحنات، فالمسير يعرضها ويصرفها ولا يقيدها مرة ثانية.
@@ -28,6 +29,7 @@ export interface EmployeeInput {
   nameAr: string;
   nationalId?: string | null;
   jobTitle?: string | null;
+  mobile?: string | null;
   hireDate?: string | null;
   basicSalary?: number;
   housingAllowance?: number;
@@ -56,6 +58,7 @@ export async function createEmployee(db: Db, input: EmployeeInput) {
         nameAr: name,
         nationalId: input.nationalId || null,
         jobTitle: input.jobTitle || null,
+        mobile: checkPartyFields({ mobile: input.mobile }).mobile,
         hireDate: input.hireDate || null,
         basicSalary: String(input.basicSalary ?? 0),
         housingAllowance: String(input.housingAllowance ?? 0),
@@ -76,6 +79,7 @@ export async function updateEmployee(db: Db, id: number, input: Partial<Employee
   if (input.nameAr !== undefined) set.nameAr = input.nameAr.trim();
   if (input.nationalId !== undefined) set.nationalId = input.nationalId || null;
   if (input.jobTitle !== undefined) set.jobTitle = input.jobTitle || null;
+  if (input.mobile !== undefined) set.mobile = checkPartyFields({ mobile: input.mobile }).mobile;
   if (input.hireDate !== undefined) set.hireDate = input.hireDate || null;
   if (input.basicSalary !== undefined) set.basicSalary = String(input.basicSalary);
   if (input.housingAllowance !== undefined) set.housingAllowance = String(input.housingAllowance);
@@ -668,6 +672,8 @@ export async function revertPayrollRun(db: Db, runId: number) {
   return db.transaction(async (tx) => {
     const run = await lockRun(tx, runId);
     if (run.status !== "approved") throw new Error(run.status === "paid" ? "ألغِ الصرف أولاً" : "المسير مسودة");
+    const [anyPay] = await tx.select({ id: s.payrollPayments.id }).from(s.payrollPayments).where(eq(s.payrollPayments.runId, runId)).limit(1);
+    if (anyPay) throw new Error("ألغِ دفعات الصرف أولاً ثم أرجع المسير");
     const [later] = await tx
       .select({ number: s.payrollRuns.number })
       .from(s.payrollRuns)
@@ -696,43 +702,177 @@ export async function revertPayrollRun(db: Db, runId: number) {
   });
 }
 
-/** الصرف: من حسابات الرواتب المستحقة بالصافي إلى البنك. الصافي السالب يبقى رصيداً على الموظف. */
-export async function payPayrollRun(db: Db, runId: number, opts: { bankAccountId: number; paymentDate: string; userId?: number }) {
+/** المبلغ الذي يقيده المسير دائناً لحساب راتب الموظف: الاستحقاق ناقص التأمينات والجزاءات وقسط السلفة (كما في payrollPostingLines). */
+const accrualCredit = (l: LineRow) =>
+  r2(num(l.basic) + num(l.housing) + num(l.otherAllowances) + num(l.additions) + num(l.incentives) - num(l.absenceDeduction) - num(l.deductions) - num(l.gosiEmployee) - num(l.penalties) - num(l.advanceDeduction));
+
+export interface PayrollBalance {
+  employeeId: number;
+  name: string;
+  net: number;
+  /** ما بقي في حساب راتبه من قبل هذا الشهر (موجب له، سالب عليه). */
+  prev: number;
+  /** صافي الشهر + الرصيد السابق = رصيد حسابه في الدفتر في آخر الشهر بعد قيد المسير. */
+  due: number;
+  paid: number;
+  /** الباقي له من هذا المسير، ولا يزيد عن رصيد حسابه الآن. */
+  left: number;
+  /** الباقي رُحّل لمسير أحدث معتمد (يظهر فيه رصيداً سابقاً) فيُصرف من هناك. */
+  carriedTo: { id: number; month: string } | null;
+  payments: { amount: number; date: string; account: string; entryId: number; entry: string }[];
+}
+
+/**
+ * أرصدة المسير لكل موظف (قرار أحمد 2026-12-11) مأخوذة من الدفتر حتى تطابق كشف الموظف:
+ * المستحق = رصيد حساب راتبه حتى آخر الشهر دون قيد هذا المسير ودفعاته + ما يقيده المسير له،
+ * والرصيد السابق = المستحق − صافي الشهر (فالعمولات والمخالفات المقيدة خلال الشهر لا تُحسب مرتين).
+ */
+export async function payrollRunBalances(db: Db | Tx, runId: number): Promise<Map<number, PayrollBalance>> {
+  const [run] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.id, runId));
+  if (!run) throw new Error("المسير غير موجود");
+  const { end } = monthRange(run.month);
+  const lines = await db
+    .select({ l: s.payrollLines, name: s.employees.nameAr, account: s.employees.payableAccountId })
+    .from(s.payrollLines)
+    .innerJoin(s.employees, eq(s.employees.id, s.payrollLines.employeeId))
+    .where(eq(s.payrollLines.runId, runId));
+  const out = new Map<number, PayrollBalance>();
+  if (!lines.length) return out;
+  const je = s.journalEntries;
+  const pays = await db
+    .select({ p: s.payrollPayments, account: s.accounts.nameAr, entry: je.number })
+    .from(s.payrollPayments)
+    .innerJoin(s.accounts, eq(s.accounts.id, s.payrollPayments.accountId))
+    .innerJoin(je, eq(je.id, s.payrollPayments.entryId))
+    .where(eq(s.payrollPayments.runId, runId))
+    .orderBy(asc(s.payrollPayments.paymentDate), asc(s.payrollPayments.id));
+  const skip = [...new Set([run.journalEntryId, ...pays.map((p) => p.p.entryId)].filter((v): v is number => v != null))];
+  const accountIds = lines.map((x) => x.account).filter((v): v is number => v != null);
+  const bal = (until: string | null) =>
+    accountIds.length
+      ? db
+          .select({ accountId: s.journalLines.accountId, total: sql<string>`sum(${s.journalLines.creditBase} - ${s.journalLines.debitBase})` })
+          .from(s.journalLines)
+          .innerJoin(je, eq(je.id, s.journalLines.entryId))
+          .where(
+            and(
+              eq(je.status, "posted"),
+              inArray(s.journalLines.accountId, accountIds),
+              ...(until ? [lte(je.entryDate, until), ...(skip.length ? [sql`${je.id} not in (${sql.join(skip.map((v) => sql`${v}`), sql`, `)})`] : [])] : []),
+            ),
+          )
+          .groupBy(s.journalLines.accountId)
+          .then((rows) => new Map(rows.map((r) => [r.accountId, num(r.total)])))
+      : Promise.resolve(new Map<number, number>());
+  const [atEnd, now, later] = await Promise.all([
+    bal(end),
+    bal(null),
+    db
+      .select({ employeeId: s.payrollLines.employeeId, id: s.payrollRuns.id, month: s.payrollRuns.month })
+      .from(s.payrollLines)
+      .innerJoin(s.payrollRuns, eq(s.payrollRuns.id, s.payrollLines.runId))
+      .where(and(gt(s.payrollRuns.month, run.month), inArray(s.payrollRuns.status, ["approved", "paid"]), inArray(s.payrollLines.employeeId, lines.map((x) => x.l.employeeId))))
+      .orderBy(asc(s.payrollRuns.month)),
+  ]);
+  const posted = run.status !== "draft";
+  for (const { l, name, account } of lines) {
+    const net = num(l.net);
+    const due = r2((account ? (atEnd.get(account) ?? 0) : 0) + accrualCredit(l));
+    const mine = pays.filter((p) => p.p.employeeId === l.employeeId);
+    const paid = r2(mine.reduce((t, p) => t + num(p.p.amount), 0));
+    const next = later.find((x) => x.employeeId === l.employeeId);
+    const current = account ? (now.get(account) ?? 0) : 0;
+    const left = !posted ? r2(due - paid) : next ? 0 : r2(Math.max(0, Math.min(due - paid, current)));
+    out.set(l.employeeId, {
+      employeeId: l.employeeId,
+      name,
+      net,
+      prev: r2(due - net),
+      due,
+      paid,
+      left,
+      carriedTo: next ? { id: next.id, month: next.month } : null,
+      payments: mine.map((p) => ({ amount: num(p.p.amount), date: p.p.paymentDate, account: p.account, entryId: p.p.entryId!, entry: p.entry })),
+    });
+  }
+  return out;
+}
+
+/**
+ * صرف راتب موظف أو أكثر من مسير معتمد (قرار أحمد 2026-12-11): المبلغ افتراضياً رصيده كله ويمكن تقليله،
+ * فيُخصم من رصيده المبلغ المصروف فقط والباقي يبقى له. قيد واحد للدفعة: مدين حساب راتب كل موظف، دائن الحساب المصروف منه.
+ * الصرف بعد الاعتماد بأي تاريخ من أول الشهر (قراره)، والمسير «مصروف» حين لا يبقى لأحد شيء.
+ */
+export async function payPayrollEmployees(
+  db: Db,
+  runId: number,
+  opts: { accountId: number; paymentDate: string; rows: { employeeId: number; amount: number }[]; userId?: number },
+) {
   return db.transaction(async (tx) => {
     const run = await lockRun(tx, runId);
-    if (run.status !== "approved") throw new Error("اعتمد المسير قبل الصرف");
-    const { end } = monthRange(run.month);
-    if (opts.paymentDate < end) throw new Error("تاريخ الصرف قبل نهاية الشهر");
-    const bank = await cashAccount(tx, opts.bankAccountId, "البنك أو الصندوق الذي صُرفت منه الرواتب");
-    const lines = (await runLines(tx, runId)).filter((l) => num(l.net) > 0);
-    if (!lines.length) throw new Error("لا يوجد صافٍ مستحق للصرف");
+    if (run.status === "draft") throw new Error("اعتمد المسير قبل الصرف");
+    const { start } = monthRange(run.month);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(opts.paymentDate)) throw new Error("اختر تاريخ الصرف");
+    if (opts.paymentDate < start) throw new Error(`تاريخ الصرف قبل بداية شهر المسير (${start.split("-").reverse().join("/")})`);
+    const cash = await cashAccount(tx, opts.accountId, "الحساب الذي يُصرف منه");
+    const rows = opts.rows.map((r) => ({ employeeId: r.employeeId, amount: r2(r.amount) })).filter((r) => r.amount !== 0);
+    if (!rows.length) throw new Error("اكتب مبلغاً لموظف واحد على الأقل");
+    if (new Set(rows.map((r) => r.employeeId)).size !== rows.length) throw new Error("الموظف مكرر في الدفعة");
+    const balances = await payrollRunBalances(tx, runId);
+    const emps = await tx
+      .select({ id: s.employees.id, account: s.employees.payableAccountId, driverId: s.drivers.id })
+      .from(s.employees)
+      .leftJoin(s.drivers, eq(s.drivers.employeeId, s.employees.id))
+      .where(inArray(s.employees.id, rows.map((r) => r.employeeId)));
+    const lines: LineInput[] = [];
+    for (const r of rows) {
+      const b = balances.get(r.employeeId);
+      const emp = emps.find((e) => e.id === r.employeeId);
+      if (!b || !emp?.account) throw new Error("الموظف ليس في هذا المسير");
+      if (r.amount < 0) throw new Error(`المبلغ لـ ${b.name} بالسالب`);
+      if (b.carriedTo) throw new Error(`الباقي لـ ${b.name} رُحّل إلى مسير ${monthLabel(b.carriedTo.month)}؛ اصرفه من هناك`);
+      if (b.left <= 0) throw new Error(`لا يوجد مستحق لـ ${b.name} في هذا المسير`);
+      if (r.amount > b.left + 0.001) throw new Error(`المبلغ لـ ${b.name} (${r.amount.toFixed(2)}) أكبر من المستحق له (${b.left.toFixed(2)})`);
+      lines.push({ accountId: emp.account, driverId: emp.driverId, debit: r.amount, description: `صرف راتب ${b.name} – ${monthLabel(run.month)}` });
+    }
+    const total = r2(rows.reduce((t, r) => t + r.amount, 0));
     const label = `صرف رواتب ${monthLabel(run.month)} – ${run.number}`;
-    const total = r2(lines.reduce((t, l) => t + num(l.net), 0));
+    // الدفعات أولاً: رقم أولها مصدر القيد (للمسير أكثر من دفعة، ومصدر القيد لا يتكرر)
+    const saved = await tx
+      .insert(s.payrollPayments)
+      .values(rows.map((r) => ({ runId, employeeId: r.employeeId, amount: String(r.amount), accountId: cash.id, paymentDate: opts.paymentDate, createdBy: opts.userId ?? null })))
+      .returning({ id: s.payrollPayments.id });
     const entry = await createJournalEntryTx(tx, {
       entryDate: opts.paymentDate,
-      description: label,
-      source: { type: "payroll_payment", id: run.id },
+      description: rows.length === 1 ? `صرف راتب ${balances.get(rows[0].employeeId)!.name} – ${monthLabel(run.month)} – ${run.number}` : label,
+      source: { type: "payroll_pay", id: Math.min(...saved.map((x) => x.id)) },
       post: true,
       userId: opts.userId,
-      lines: [
-        ...lines.map((l) => ({ accountId: l.payableAccountId!, driverId: l.driverId, debit: num(l.net), description: `صافي راتب ${l.name} – ${monthLabel(run.month)}` })),
-        { accountId: bank.id, credit: total, description: label },
-      ],
+      lines: [...lines, { accountId: cash.id, credit: total, description: label }],
     });
-    await tx
-      .update(s.payrollRuns)
-      .set({ status: "paid", paymentEntryId: entry.id, bankAccountId: bank.id, paymentDate: opts.paymentDate })
-      .where(eq(s.payrollRuns.id, runId));
+    await tx.update(s.payrollPayments).set({ entryId: entry.id }).where(inArray(s.payrollPayments.id, saved.map((x) => x.id)));
+    await syncRunPaidStatus(tx, runId);
     return entry;
   });
 }
 
-export async function revertPayrollPayment(db: Db, runId: number) {
+/** «مصروف» حين لا يبقى لأي موظف شيء من هذا المسير (صُرف أو رُحّل لمسير أحدث)، وإلا «معتمد». */
+async function syncRunPaidStatus(tx: Tx, runId: number) {
+  const balances = [...(await payrollRunBalances(tx, runId)).values()];
+  const done = balances.every((b) => b.left <= 0) && balances.some((b) => b.paid > 0);
+  await tx.update(s.payrollRuns).set({ status: done ? "paid" : "approved" }).where(eq(s.payrollRuns.id, runId));
+}
+
+/** إلغاء دفعة صرف واحدة: يحذف قيدها ودفعاتها فيعود المبلغ مستحقاً للموظفين. */
+export async function revertPayrollPayment(db: Db, runId: number, entryId: number) {
   return db.transaction(async (tx) => {
     const run = await lockRun(tx, runId);
-    if (run.status !== "paid") throw new Error("المسير غير مصروف");
-    await tx.update(s.payrollRuns).set({ status: "approved", paymentEntryId: null, paymentDate: null, bankAccountId: null }).where(eq(s.payrollRuns.id, runId));
-    if (run.paymentEntryId) await deleteEntryTx(tx, run.paymentEntryId);
+    const rows = await tx.select({ id: s.payrollPayments.id }).from(s.payrollPayments).where(and(eq(s.payrollPayments.runId, runId), eq(s.payrollPayments.entryId, entryId)));
+    if (!rows.length) throw new Error("دفعة الصرف غير موجودة في هذا المسير");
+    await tx.delete(s.payrollPayments).where(eq(s.payrollPayments.entryId, entryId));
+    if (run.paymentEntryId === entryId) await tx.update(s.payrollRuns).set({ paymentEntryId: null, paymentDate: null, bankAccountId: null }).where(eq(s.payrollRuns.id, runId));
+    await deleteEntryTx(tx, entryId);
+    await syncRunPaidStatus(tx, runId);
   });
 }
 
@@ -747,15 +887,17 @@ export async function deletePayrollRun(db: Db, runId: number, opts: { reason: st
   });
 }
 
-/** ملف التحويل البنكي: الاسم والآيبان والصافي لكل موظف له صافٍ موجب. */
+/** ملف التحويل البنكي: الاسم والآيبان والباقي لكل موظف له مستحق لم يُصرف بعد. */
 export async function bankTransferRows(db: Db, runId: number) {
+  const balances = await payrollRunBalances(db, runId);
+  const ids = [...balances.values()].filter((b) => b.left > 0).map((b) => b.employeeId);
+  if (!ids.length) return [];
   const rows = await db
-    .select({ name: s.employees.nameAr, nationalId: s.employees.nationalId, bank: s.employees.bankName, iban: s.employees.iban, net: s.payrollLines.net })
-    .from(s.payrollLines)
-    .innerJoin(s.employees, eq(s.employees.id, s.payrollLines.employeeId))
-    .where(and(eq(s.payrollLines.runId, runId), gt(s.payrollLines.net, "0")))
+    .select({ id: s.employees.id, name: s.employees.nameAr, nationalId: s.employees.nationalId, bank: s.employees.bankName, iban: s.employees.iban })
+    .from(s.employees)
+    .where(inArray(s.employees.id, ids))
     .orderBy(asc(s.employees.nameAr));
-  return rows.map((r) => ({ ...r, net: num(r.net) }));
+  return rows.map(({ id, ...r }) => ({ ...r, net: balances.get(id)!.left }));
 }
 
 /** إجماليات المسير للعرض. */
@@ -781,3 +923,92 @@ export async function payrollScheduler(db: Db | Tx) {
     return monthLabel(`${m}-01`);
   };
 }
+
+/**
+ * قسيمة راتب موظف في مسير (طلب أحمد 2026-12-11): بنود الشهر، والرصيد السابق، وكل سلفة بتاريخها ومبلغها وما سُدد منها
+ * قبل هذا الشهر وقسط الشهر والمتبقي، والمخالفات والجزاءات والحوافز الداخلة فيه، وما صُرف وتاريخه.
+ * المعرّف رقم سطر المسير (payroll_lines.id) حتى تُطبع وتُشارك مثل باقي المستندات.
+ */
+export async function payslipDoc(db: Db | Tx, lineId: number) {
+  const [row] = await db
+    .select({
+      l: s.payrollLines,
+      run: s.payrollRuns,
+      e: s.employees,
+      driverMobile: s.drivers.mobile,
+      cc: s.costCenters.nameAr,
+      accrual: s.journalEntries.number,
+    })
+    .from(s.payrollLines)
+    .innerJoin(s.payrollRuns, eq(s.payrollRuns.id, s.payrollLines.runId))
+    .innerJoin(s.employees, eq(s.employees.id, s.payrollLines.employeeId))
+    .leftJoin(s.drivers, eq(s.drivers.employeeId, s.employees.id))
+    .leftJoin(s.costCenters, eq(s.costCenters.id, s.payrollLines.costCenterId))
+    .leftJoin(s.journalEntries, eq(s.journalEntries.id, s.payrollRuns.journalEntryId))
+    .where(eq(s.payrollLines.id, lineId));
+  if (!row) return null;
+  const { l, run, e } = row;
+  const [balances, advances, history, violations, hr] = await Promise.all([
+    payrollRunBalances(db, run.id),
+    db
+      .select()
+      .from(s.employeeAdvances)
+      .where(and(eq(s.employeeAdvances.employeeId, e.id), inArray(s.employeeAdvances.status, ["paid", "settled"])))
+      .orderBy(asc(s.employeeAdvances.advanceDate), asc(s.employeeAdvances.id)),
+    db
+      .select({ month: s.payrollRuns.month, ded: s.payrollLines.advanceDeduction })
+      .from(s.payrollLines)
+      .innerJoin(s.payrollRuns, eq(s.payrollRuns.id, s.payrollLines.runId))
+      .where(and(eq(s.payrollLines.employeeId, e.id), inArray(s.payrollRuns.status, ["approved", "paid"]), sql`${s.payrollRuns.month} < ${run.month}`))
+      .orderBy(asc(s.payrollRuns.month)),
+    l.driverId
+      ? db
+          .select({ number: s.trafficViolations.number, date: s.trafficViolations.violationDate, type: s.trafficViolations.violationType, amount: s.trafficViolations.amount, plate: s.vehicles.plate })
+          .from(s.trafficViolations)
+          .innerJoin(s.vehicles, eq(s.vehicles.id, s.trafficViolations.vehicleId))
+          .where(and(eq(s.trafficViolations.payrollRunId, run.id), eq(s.trafficViolations.driverId, l.driverId)))
+          .orderBy(asc(s.trafficViolations.violationDate))
+      : Promise.resolve([]),
+    db
+      .select({ number: s.hrActions.number, kind: s.hrActions.kind, date: s.hrActions.actionDate, amount: s.hrActions.amount, reason: s.hrActions.reason })
+      .from(s.hrActions)
+      .where(and(eq(s.hrActions.payrollRunId, run.id), eq(s.hrActions.employeeId, e.id)))
+      .orderBy(asc(s.hrActions.actionDate)),
+  ]);
+  // أقساط السلف تُستقطع من الأقدم أولاً (كما في الاعتماد): نعيد التوزيع بترتيب المسيرات لنعرف ما سُدد قبل هذا الشهر وقسطه
+  const before = new Map<number, number>();
+  const alloc = (amount: number, into: Map<number, number>, base: Map<number, number>) => {
+    let left = amount;
+    for (const a of advances) {
+      if (left <= 0) break;
+      const room = r2(num(a.amount) - (base.get(a.id) ?? 0) - (into === base ? 0 : (into.get(a.id) ?? 0)));
+      const take = r2(Math.min(left, room));
+      if (take <= 0) continue;
+      into.set(a.id, r2((into.get(a.id) ?? 0) + take));
+      left = r2(left - take);
+    }
+  };
+  for (const h of history) alloc(num(h.ded), before, before);
+  const thisMonth = new Map<number, number>();
+  alloc(num(l.advanceDeduction), thisMonth, before);
+  const advRows = advances
+    .map((a) => {
+      const paidBefore = before.get(a.id) ?? 0;
+      const now = thisMonth.get(a.id) ?? 0;
+      return { number: a.number, date: a.advanceDate, amount: num(a.amount), installment: num(a.installment), paidBefore, thisMonth: now, remaining: r2(num(a.amount) - paidBefore - now) };
+    })
+    .filter((a) => a.thisMonth > 0 || (a.date <= monthRange(run.month).end && a.amount - a.paidBefore > 0.001));
+  const bal = balances.get(e.id)!;
+  return {
+    line: l,
+    run,
+    employee: { id: e.id, name: e.nameAr, job: l.driverId ? "سائق" : (e.jobTitle ?? "إداري"), nationalId: e.nationalId, bank: e.bankName, iban: e.iban, mobile: e.mobile ?? row.driverMobile, costCenter: row.cc },
+    accrualEntry: row.accrual,
+    balance: bal,
+    advances: advRows,
+    violations: violations.map((v) => ({ ...v, amount: num(v.amount) })),
+    hr: hr.map((h) => ({ ...h, amount: num(h.amount) })),
+  };
+}
+
+export type PayslipDoc = NonNullable<Awaited<ReturnType<typeof payslipDoc>>>;
