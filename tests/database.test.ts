@@ -50,7 +50,7 @@ import {
 import { parseDocFilter } from "@/lib/doc-filters";
 import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, paymentToInput, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, linkOrderPurchaseInvoice, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
-import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollRun, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
+import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollEmployees, payrollRunBalances, payslipDoc, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
 import { computePayrollLine } from "@/data/payroll";
 import { accountLedger, balanceSheet, costCenterProfit, incomeStatement, previousRange, trialBalance, vatReturn } from "@/lib/reports";
@@ -1180,16 +1180,77 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(Number(a.repaidAmount)).toBe(400);
       await expect(revertAdvance(db, adv.id)).rejects.toThrow("مسير");
 
-      await expect(payPayrollRun(db, run.id, { bankAccountId: acc["110101"], paymentDate: `${YEAR}-08-20` })).rejects.toThrow("قبل نهاية");
-      const pay = await payPayrollRun(db, run.id, { bankAccountId: acc["110101"], paymentDate: `${YEAR}-09-01` });
+      // الصرف لكل موظف وحده (طلب أحمد 2026-12-11): المستحق = الرصيد السابق في حساب راتبه + صافي الشهر
       const bank = await bankTransferRows(db, run.id);
-      const pl = await linesOf(pay.id);
-      expect(pl.find((l) => l.account === driver.payableAccountId)).toMatchObject({ debit: Number(dl.net) });
-      expect(pl.filter((l) => l.code === "110101").reduce((t, l) => t + l.credit, 0)).toBe(bank.reduce((t, r) => t + r.net, 0));
       expect(bank.find((r) => r.name === "محاسب الرواتب")).toMatchObject({ iban: "SA0380000000608010167519", net: 8825 });
+      let bal = await payrollRunBalances(db, run.id);
+      expect(bal.get(staff.id)).toMatchObject({ net: 8825, prev: 0, due: 8825, paid: 0, left: 8825, carriedTo: null });
+      const db0 = bal.get(drvRow.employeeId)!;
+      expect(db0.net).toBe(Number(dl.net));
+      expect(db0.due).toBeCloseTo(db0.prev + db0.net, 2);
+      const pay = (date: string, rows: { employeeId: number; amount: number }[]) => payPayrollEmployees(db, run.id, { accountId: acc["110101"], paymentDate: date, rows });
+      await expect(pay(`${YEAR}-07-31`, [{ employeeId: staff.id, amount: 100 }])).rejects.toThrow("قبل بداية");
+      await expect(pay(`${YEAR}-08-25`, [{ employeeId: staff.id, amount: 9000 }])).rejects.toThrow("أكبر من المستحق");
+      await expect(pay(`${YEAR}-08-25`, [{ employeeId: staff.id, amount: 100 }, { employeeId: staff.id, amount: 100 }])).rejects.toThrow("مكرر");
+      // صرف جزء قبل نهاية الشهر (القرار: بعد اعتماد المسير بأي تاريخ من بداية الشهر)
+      const p1 = await pay(`${YEAR}-08-25`, [{ employeeId: staff.id, amount: 5000 }]);
+      const p1l = await linesOf(p1.id);
+      expect(p1l.find((l) => l.account === staff.payableAccountId)).toMatchObject({ debit: 5000 });
+      expect(p1l.filter((l) => l.code === "110101").reduce((t, l) => t + l.credit, 0)).toBe(5000);
+      bal = await payrollRunBalances(db, run.id);
+      expect(bal.get(staff.id)).toMatchObject({ paid: 5000, left: 3825 });
+      let [rr] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.id, run.id));
+      expect(rr.status).toBe("approved");
+      expect((await bankTransferRows(db, run.id)).find((r) => r.name === "محاسب الرواتب")?.net).toBe(3825);
+      // الباقي كله للموظفين: المسير «مصروف»
+      const rest = [...bal.values()].filter((b) => b.left > 0).map((b) => ({ employeeId: b.employeeId, amount: b.left }));
+      const p2 = await pay(`${YEAR}-09-01`, rest);
+      const p2l = await linesOf(p2.id);
+      expect(p2l.filter((l) => l.code === "110101").reduce((t, l) => t + l.credit, 0)).toBeCloseTo(rest.reduce((t, r) => t + r.amount, 0), 2);
+      bal = await payrollRunBalances(db, run.id);
+      expect([...bal.values()].every((b) => b.left === 0)).toBe(true);
+      expect(bal.get(staff.id)).toMatchObject({ paid: 8825, left: 0 });
+      [rr] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.id, run.id));
+      expect(rr.status).toBe("paid");
+      expect(await bankTransferRows(db, run.id)).toHaveLength(0);
+      await expect(pay(`${YEAR}-09-02`, [{ employeeId: staff.id, amount: 1 }])).rejects.toThrow("لا يوجد مستحق");
 
+      // ترحيل 0060: مسير صُرف كله بالطريقة القديمة (قيد واحد على المسير) تُنشأ له دفعة لكل موظف صافيه موجب
+      {
+        const before = await db.select().from(s.payrollPayments).where(eq(s.payrollPayments.runId, run.id));
+        await db.delete(s.payrollPayments).where(eq(s.payrollPayments.runId, run.id));
+        await db.update(s.payrollRuns).set({ paymentEntryId: p2.id, bankAccountId: acc["110101"], paymentDate: `${YEAR}-09-01` }).where(eq(s.payrollRuns.id, run.id));
+        const backfill = fs.readFileSync(path.join(process.cwd(), "drizzle/0060_payroll_payments.sql"), "utf8").split("--> statement-breakpoint").find((q) => q.includes("INSERT INTO"))!;
+        await db.execute(sql.raw(backfill));
+        await db.execute(sql.raw(backfill)); // لا يتكرر
+        const legacy = await db.select().from(s.payrollPayments).where(eq(s.payrollPayments.runId, run.id));
+        const positive = lines.filter((l) => Number(l.net) > 0);
+        expect(legacy).toHaveLength(positive.length);
+        for (const l of positive) expect(legacy.find((x) => x.employeeId === l.employeeId)).toMatchObject({ amount: Number(l.net).toFixed(3), entryId: p2.id, paymentDate: `${YEAR}-09-01`, accountId: acc["110101"] });
+        await db.delete(s.payrollPayments).where(eq(s.payrollPayments.runId, run.id));
+        await db.insert(s.payrollPayments).values(before.map(({ id: _id, ...x }) => x));
+        await db.update(s.payrollRuns).set({ paymentEntryId: null, bankAccountId: null, paymentDate: null }).where(eq(s.payrollRuns.id, run.id));
+        expect((await payrollRunBalances(db, run.id)).get(staff.id)).toMatchObject({ paid: 8825, left: 0 });
+      }
+
+      // قسيمة الراتب: السلفة بتاريخها ومبلغها وقسط الشهر والمتبقي، والرصيد كما في المسير
+      const slip = (await payslipDoc(db, dl.id))!;
+      expect(slip.balance).toMatchObject({ net: Number(dl.net), due: db0.due, prev: db0.prev });
+      expect(slip.advances.find((x) => x.number === adv.number)).toMatchObject({ date: `${YEAR}-08-10`, amount: 1000, paidBefore: 0, thisMonth: 400, remaining: 600 });
+      const sslip = (await payslipDoc(db, sl.id))!;
+      expect(sslip.balance).toMatchObject({ paid: 8825, left: 0 });
+      expect(sslip.balance.payments.map((p) => p.amount)).toEqual([5000, 3825]);
+
+      // إلغاء دفعة واحدة يعيد مبلغها باقياً، ولا يُرجع المسير قبل إلغاء كل الدفعات
       await expect(revertPayrollRun(db, run.id)).rejects.toThrow("الصرف");
-      await revertPayrollPayment(db, run.id);
+      await revertPayrollPayment(db, run.id, p2.id);
+      bal = await payrollRunBalances(db, run.id);
+      expect(bal.get(staff.id)).toMatchObject({ paid: 5000, left: 3825 });
+      [rr] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.id, run.id));
+      expect(rr.status).toBe("approved");
+      expect(await db.select().from(s.journalEntries).where(eq(s.journalEntries.id, p2.id))).toHaveLength(0);
+      await expect(revertPayrollRun(db, run.id)).rejects.toThrow("الصرف");
+      await revertPayrollPayment(db, run.id, p1.id);
       await revertPayrollRun(db, run.id);
       [a] = await db.select().from(s.employeeAdvances).where(eq(s.employeeAdvances.id, adv.id));
       expect(Number(a.repaidAmount)).toBe(0);
@@ -4900,6 +4961,22 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
         await refreshPayrollRun(db, dec.id);
         expect(Number((await lineOf(dec.id, d1.id)).commissions)).toBe(0);
       }
+
+      // الصرف الجزئي: الباقي يبقى له في هذا المسير، ومن دخل مسيراً أحدث معتمداً يُصرف باقيه من هناك
+      await approvePayrollRun(db, oct.id);
+      const [d1r] = await db.select().from(s.drivers).where(eq(s.drivers.id, d1.id));
+      const paid = await payPayrollEmployees(db, oct.id, { accountId: acc["110101"], paymentDate: `${Y}-10-28`, rows: [{ employeeId: d1r.employeeId, amount: 500 }] });
+      const bal = await payrollRunBalances(db, oct.id);
+      expect(bal.get(d1r.employeeId)).toMatchObject({ net: 820, due: 820, paid: 500, left: 320, carriedTo: null });
+      const [nov] = await db.select().from(s.payrollRuns).where(eq(s.payrollRuns.month, `${Y}-11-01`));
+      if (nov && nov.status !== "draft") {
+        const inNov = new Set((await db.select({ e: s.payrollLines.employeeId }).from(s.payrollLines).where(eq(s.payrollLines.runId, nov.id))).map((x) => x.e));
+        for (const b of bal.values()) if (inNov.has(b.employeeId)) expect([b.carriedTo?.id, b.left]).toEqual([nov.id, 0]);
+        const other = [...bal.values()].find((b) => inNov.has(b.employeeId) && b.due > 0);
+        if (other) await expect(payPayrollEmployees(db, oct.id, { accountId: acc["110101"], paymentDate: `${Y}-10-28`, rows: [{ employeeId: other.employeeId, amount: 1 }] })).rejects.toThrow("رُحّل");
+      }
+      await revertPayrollPayment(db, oct.id, paid.id);
+      expect((await payrollRunBalances(db, oct.id)).get(d1r.employeeId)).toMatchObject({ paid: 0, left: 820 });
     });
 
     it("إنذار يُعتمد بعد اعتماد التقييم يعيد احتساب الدرجة ويكتب السبب، وإلغاؤه يعيدها", async () => {

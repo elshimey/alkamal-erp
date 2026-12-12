@@ -348,6 +348,7 @@ export const RECORDS: Record<string, RecordDef> = {
       { key: "nameAr", label: "الاسم", required: true },
       { key: "jobTitle", label: "الوظيفة" },
       { key: "nationalId", label: "الهوية / الإقامة", ltr: true },
+      { key: "mobile", label: "الجوال (لإرسال قسيمة الراتب)", ltr: true },
       { key: "hireDate", label: "تاريخ التعيين", type: "date" },
       { key: "basicSalary", label: "الراتب الأساسي", type: "number", required: true },
       { key: "housingAllowance", label: "بدل السكن", type: "number", required: true },
@@ -360,6 +361,10 @@ export const RECORDS: Record<string, RecordDef> = {
     ],
     after: async (tx, id, v, before) => {
       if (v.iban) v.iban = normalizeIban(String(v.iban));
+      if (v.mobile !== before.mobile) {
+        const { mobile } = checkPartyFields({ mobile: v.mobile as string | null });
+        await tx.update(s.employees).set({ mobile }).where(eq(s.employees.id, id));
+      }
       if (v.status === "terminated" && before.status !== "terminated") {
         const [open] = await tx
           .select({ number: s.custodyDocs.number })

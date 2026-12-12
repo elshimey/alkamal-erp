@@ -2,7 +2,7 @@
 // هذا الاختبار يفتح كل صفحة في القائمة الجانبية والصفحات الإضافية بمقاس جوال، ويتأكد أن لا شيء يخرج عن الشاشة ولا زر يغطيه عنصر آخر.
 import { expect, test } from "@playwright/test";
 import { EXTRA_PAGES, NAV } from "@/data/nav";
-import { officeLogin } from "./helpers";
+import { officeLogin, sql } from "./helpers";
 import { overlapProblems } from "./mobile-overlap";
 
 const PAGES = Array.from(new Set([...NAV.flatMap((g) => g.items.map((i) => i.href)), ...EXTRA_PAGES.map((p) => p.href)])).filter((h) => !h.includes("[") && !h.startsWith("/owner"));
@@ -16,6 +16,9 @@ test("لا تداخل ولا خروج عن الشاشة في أي صفحة عل�
   const ctx = await browser.newContext({ locale: "ar", timezoneId: "Asia/Riyadh", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const page = await ctx.newPage();
   await officeLogin(page);
+  // مسير الرواتب وقسيمة موظف فيه (طلب أحمد 2026-12-11: لا تداخل للأرقام ولا جدول يخرج عن الشاشة)
+  const [line] = await sql`select run_id, employee_id from payroll_lines order by id desc limit 1`;
+  if (line) PAGES.push(`/payroll/${line.run_id}`, `/payroll/${line.run_id}?cols=all`, `/payroll/${line.run_id}/slip/${line.employee_id}`);
   const found: string[] = [];
   for (const href of PAGES) {
     const res = await page.goto(href, { waitUntil: "networkidle" }).catch(() => null);

@@ -18,6 +18,7 @@ export async function saveEmployees(rows: SheetRow[]) {
       nameAr: cell.required(r.nameAr, "الاسم"),
       nationalId: cell.text(r.nationalId),
       jobTitle: cell.text(r.jobTitle),
+      mobile: cell.text(r.mobile),
       hireDate: cell.date(r.hireDate, "تاريخ التعيين"),
       basicSalary: cell.number(r.basicSalary, "الأساسي") ?? 0,
       housingAllowance: cell.number(r.housingAllowance, "بدل السكن") ?? 0,

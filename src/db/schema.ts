@@ -465,6 +465,8 @@ export const employees = pgTable("employees", {
   nameAr: text("name_ar").notNull(),
   nationalId: varchar("national_id", { length: 20 }).unique(),
   jobTitle: text("job_title"),
+  // جوال الموظف لإرسال قسيمة الراتب بواتساب (السائق: جواله في سجل السائق)
+  mobile: varchar("mobile", { length: 20 }),
   hireDate: date("hire_date"),
   basicSalary: money("basic_salary").notNull().default("0"),
   housingAllowance: money("housing_allowance").notNull().default("0"),
@@ -1726,6 +1728,30 @@ export const payrollRuns = pgTable(
     createdAt: createdAt(),
   },
   (t) => [check("payroll_runs_month_start", sql`extract(day from ${t.month}) = 1`)],
+);
+
+// صرف راتب موظف من مسير معتمد (قرار أحمد 2026-12-11): كل دفعة قيد واحد قد يجمع عدة موظفين،
+// والمبلغ يُكتب افتراضياً برصيد الموظف كله ويمكن تقليله فيبقى الباقي في حسابه
+export const payrollPayments = pgTable(
+  "payroll_payments",
+  {
+    id: id(),
+    runId: ref("run_id").notNull().references(() => payrollRuns.id),
+    employeeId: ref("employee_id").notNull().references(() => employees.id),
+    amount: money("amount").notNull(),
+    accountId: ref("account_id").notNull().references(() => accounts.id),
+    paymentDate: date("payment_date").notNull(),
+    // يُكتب بعد إنشاء القيد في المعاملة نفسها (مصدر القيد رقم أول دفعة)
+    entryId: ref("entry_id").references(() => journalEntries.id),
+    createdBy: ref("created_by").references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("payroll_payments_run_idx").on(t.runId, t.employeeId),
+    index("payroll_payments_employee_idx").on(t.employeeId, t.paymentDate),
+    index("payroll_payments_entry_idx").on(t.entryId),
+    check("payroll_payments_amount", sql`${t.amount} > 0`),
+  ],
 );
 
 export const payrollLines = pgTable(

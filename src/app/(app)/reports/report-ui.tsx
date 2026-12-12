@@ -53,6 +53,7 @@ export const SOURCE: Record<string, { label: string; href?: (id: number) => stri
   maintenance_order: { label: "أمر صيانة", href: (id) => `/maintenance/${id}` },
   payroll_run: { label: "مسير", href: (id) => `/payroll/${id}` },
   payroll_payment: { label: "صرف رواتب", href: (id) => `/payroll/${id}` },
+  payroll_pay: { label: "صرف رواتب", href: (id) => `/go/src/payroll_pay/${id}` },
   employee_advance: { label: "سلفة" },
   fixed_asset: { label: "أصل ثابت", href: (id) => `/fixed-assets?open=${id}` },
   traffic_violation: { label: "مخالفة" },

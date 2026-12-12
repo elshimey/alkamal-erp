@@ -62,6 +62,7 @@ export const TABLES: [string, string][] = [
   ["traffic_violations", "المخالفات"],
   ["payroll_runs", "مسيرات الرواتب"],
   ["payroll_lines", "رواتب الموظفين"],
+  ["payroll_payments", "دفعات صرف الرواتب"],
   ["employee_advances", "السلف"],
   ["custody_docs", "العهد"],
   ["hr_actions", "الإنذارات والجزاءات والحوافز"],

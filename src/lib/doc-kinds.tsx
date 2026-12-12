@@ -13,6 +13,8 @@ import { entryDoc } from "@/lib/journal";
 import { violationDoc } from "@/lib/violations";
 import { orderDoc, requestDoc } from "@/lib/maintenance";
 import { custodyDoc } from "@/lib/hr";
+import { payslipDoc } from "@/lib/payroll";
+import { PayslipDocument } from "@/components/payslip-document";
 import { handoverDoc } from "@/lib/handovers";
 import { HandoverDocument } from "@/components/handover-document";
 import { waybillDoc } from "@/lib/waybills";
@@ -90,6 +92,14 @@ export const DOC_KINDS: Record<string, DocKind> = {
     render: async (id, c, t) => {
       const d = await claimDoc(db, id);
       return d && { name: d.number, node: <ClaimDocument company={c} number={d.number} date={d.claimDate} snap={d.snapshot} template={t} /> };
+    },
+  },
+  payslips: {
+    title: "قسائم الرواتب",
+    entity: "payroll",
+    render: async (id, c, t) => {
+      const d = await payslipDoc(db, id);
+      return d && { name: `قسيمة-${d.employee.name}-${d.run.month.slice(0, 7)}`, node: <PayslipDocument company={c} doc={d} template={t} /> };
     },
   },
   notes: {

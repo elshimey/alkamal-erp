@@ -40,6 +40,11 @@ export default async function GoToSource({ params, searchParams }: { params: Pro
     if (x?.waybillId) redirect(`/waybills/${x.waybillId}`);
     if (x?.invoiceId) redirect(`/invoices/${x.invoiceId}`);
   }
+  if (type === "payroll_pay") {
+    // دفعة صرف رواتب: رقم المصدر أول دفعة في القيد، وتفتح مسيرها
+    const [x] = await db.select({ runId: s.payrollPayments.runId }).from(s.payrollPayments).where(eq(s.payrollPayments.id, id));
+    if (x) redirect(`/payroll/${x.runId}`);
+  }
   if (je) redirect(`/journal/${je}`);
   notFound();
 }

@@ -72,6 +72,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                 { key: "nameAr", label: "الاسم", required: true, width: "11rem" },
                 { key: "jobTitle", label: "الوظيفة", width: "8rem" },
                 { key: "nationalId", label: "الهوية / الإقامة", ltr: true, width: "8rem" },
+                { key: "mobile", label: "الجوال", ltr: true, width: "8rem" },
                 { key: "hireDate", label: "تاريخ التعيين", type: "date" },
                 { key: "basicSalary", label: "الأساسي", type: "number", width: "6rem" },
                 { key: "housingAllowance", label: "السكن", type: "number", width: "6rem" },

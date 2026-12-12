@@ -11,6 +11,7 @@ export const ENTRY_SOURCES: Record<string, { label: string; href?: (id: number) 
   maintenance_order: { label: "أمر صيانة", href: (id) => `/maintenance/${id}` },
   payroll_run: { label: "مسير رواتب", href: (id) => `/payroll/${id}` },
   payroll_payment: { label: "صرف رواتب", href: (id) => `/payroll/${id}` },
+  payroll_pay: { label: "صرف رواتب", href: (id) => `/go/src/payroll_pay/${id}` },
   employee_advance: { label: "سلفة موظف", href: () => "/payroll/advances" },
   traffic_violation: { label: "مخالفة مرورية", href: (id) => `/violations?open=${id}` },
   violation_payment: { label: "سداد مخالفة", href: () => "/violations" },
@@ -44,7 +45,7 @@ export const ENTRY_SOURCE_GROUPS: Record<string, { label: string; sources: strin
   sales: { label: "المبيعات والتحصيل", sources: ["sales_invoice", "receipt", "adjustment_note", "invoice_charge", "advance_apply", "revenue_accrual", "revenue_accrual_reversal", "ecl"] },
   purchases: { label: "المشتريات والمصروفات", sources: ["purchase_invoice", "expense", "payment", "waybill_charge", "fuel_card_line", "installment_cost", "installment_payoff", "installment_reclass", "installment_reclass_reversal"] },
   fleet: { label: "الشحنات والأسطول", sources: ["waybill", "maintenance_order", "traffic_violation", "violation_payment"] },
-  payroll: { label: "الرواتب والعهد", sources: ["payroll_run", "payroll_payment", "employee_advance", "custody", "custody_close"] },
+  payroll: { label: "الرواتب والعهد", sources: ["payroll_run", "payroll_payment", "payroll_pay", "employee_advance", "custody", "custody_close"] },
   assets: { label: "الأصول والمخزون", sources: ["fixed_asset", "depreciation", "asset_disposal", "stock_doc"] },
   banks: { label: "البنوك والإقفال", sources: ["cash_transfer", "bank_reconciliation_item", "opening_balance", "year_close"] },
 };

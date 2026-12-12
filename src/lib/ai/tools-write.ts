@@ -539,6 +539,7 @@ export const WRITE_TOOLS: AiTool[] = [
     input: z.object({
       name_ar: z.string().min(1).max(200),
       job_title: z.string().max(80).optional(),
+      mobile: z.string().max(20).optional(),
       national_id: z.string().max(30).optional(),
       hire_date: isoDate.optional(),
       basic_salary: z.number().min(0).optional(),
@@ -551,6 +552,7 @@ export const WRITE_TOOLS: AiTool[] = [
       const e = await createEmployee(db, {
         nameAr: a.name_ar,
         jobTitle: a.job_title ?? null,
+        mobile: a.mobile ?? null,
         nationalId: a.national_id ?? null,
         hireDate: a.hire_date ?? null,
         basicSalary: a.basic_salary,
