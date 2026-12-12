@@ -241,7 +241,7 @@ export const READ_TOOLS: AiTool[] = [
   defineTool({
     name: "get_document",
     title: "مستند برقمه",
-    description: "Get one document by its number (WB-…, INV-…, DRF-…, RC-…, PI-…, EX-…, PV-…, JE-…, QT-…, MO-…) with its lines. / مستند برقمه مع سطوره.",
+    description: "Get one document by its number (WB-…, INV-…, DRF-…, RC-…, PI-…, EX-…, PV-…, JE-…, QT-…, MO-…, PR-… payroll run with a line per employee, ADV-…) with its lines. / مستند برقمه مع سطوره.",
     readOnly: true,
     input: z.object({ number: z.string().min(2).max(40) }),
     run: async ({ number }, { user }) => {
@@ -360,6 +360,7 @@ const LINE_TABLES: Record<string, { table: string; fk: string }> = {
   purchase_orders: { table: "purchase_order_lines", fk: "order_id" },
   purchase_requests: { table: "purchase_request_lines", fk: "request_id" },
   stock_docs: { table: "stock_doc_lines", fk: "doc_id" },
+  payroll_runs: { table: "payroll_lines", fk: "run_id" },
 };
 
 async function documentLines(table: string, id: number, prices: boolean) {

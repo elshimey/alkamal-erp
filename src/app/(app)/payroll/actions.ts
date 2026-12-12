@@ -165,6 +165,7 @@ function advanceRow(r: SheetRow, userId: number) {
     advanceDate: cell.date(r.date, "التاريخ") ?? todayRiyadh(),
     amount,
     installment: cell.number(r.installment, "القسط الشهري"),
+    writtenConsent: r.writtenConsent === "yes",
     notes: cell.text(r.notes),
     userId,
   };
@@ -178,7 +179,7 @@ export async function saveAdvanceSheet(payload: string) {
     current: async (id) => {
       const [a] = await db.select().from(s.employeeAdvances).where(eq(s.employeeAdvances.id, id));
       if (!a) throw new Error("السلفة غير موجودة");
-      return { employeeId: String(a.employeeId), date: a.advanceDate, amount: a.amount, installment: a.installment, notes: a.notes ?? "" };
+      return { employeeId: String(a.employeeId), date: a.advanceDate, amount: a.amount, installment: a.installment, writtenConsent: a.writtenConsent ? "yes" : "no", notes: a.notes ?? "" };
     },
     create: canAdd ? async (r) => createAdvance(db, advanceRow(r, user.id)) : undefined,
     update: (id, r) => updateAdvance(db, id, advanceRow(r, user.id)),
@@ -198,7 +199,7 @@ export async function saveAdvancePanel(fd: FormData): Promise<PanelResult> {
   try {
     await db.transaction(async (tx) => {
       for (const employeeId of list)
-        await createAdvance(tx, { employeeId, advanceDate: s("date") || todayRiyadh(), amount, installment: s("installment") ? Number(s("installment")) : null, notes: s("notes") || null, userId: user.id });
+        await createAdvance(tx, { employeeId, advanceDate: s("date") || todayRiyadh(), amount, installment: s("installment") ? Number(s("installment")) : null, writtenConsent: fd.get("writtenConsent") === "on", notes: s("notes") || null, userId: user.id });
     });
   } catch (err) {
     return { error: `${errorMessage(err)}. لم يُحفظ شيء` };

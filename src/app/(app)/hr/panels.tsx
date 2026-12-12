@@ -211,8 +211,11 @@ export async function AdvancePanel({ closeHref }: { closeHref: string }) {
         <PanelField label="المبلغ" required>
           {num("amount", { required: true })}
         </PanelField>
-        <PanelField label="القسط الشهري" hint="فارغ = يُخصم كاملاً في أول مسير">
+        <PanelField label="القسط الشهري" hint="فارغ = يُخصم كاملاً في أول مسير، بحد نظام العمل">
           {num("installment")}
+        </PanelField>
+        <PanelField label="موافقة خطية من الموظف على الاستقطاع" hint="دونها لا يُستقطع في الشهر أكثر من 10% من الأجر؛ وبها حتى نصف الأجر مع باقي الاستقطاعات">
+          <input type="checkbox" name="writtenConsent" className="size-4 accent-brand-600" />
         </PanelField>
         <PanelField label="ملاحظة" hint="مثل: مقدم عمولة">
           <Input name="notes" className="w-full" />

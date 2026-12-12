@@ -61,6 +61,10 @@ test("صرف راتب موظف وحده بمبلغ جزئي ثم الباقي ل
   await expect(dlg).toBeHidden();
   await expect.poll(async () => (await sql`select coalesce(sum(amount), 0)::float as s from payroll_payments where run_id = ${run.id} and employee_id = ${a.id}`)[0].s).toBe(100);
   await expect(page.locator("main tbody tr").filter({ hasText: A }).getByText("مصروف جزئياً")).toBeVisible();
+  // عرض «كل الأعمدة» يُظهر حالة الصرف بالكلمة أيضاً
+  await page.goto(`/payroll/${run.id}?cols=all`);
+  await expect(page.locator("main tbody tr").filter({ hasText: A }).getByText("مصروف جزئياً")).toBeVisible();
+  await page.goto(`/payroll/${run.id}`);
 
   // الباقي للاثنين معاً من التحديد: كل موظف معبأ بالباقي له
   for (const n of [A, B]) await page.locator("main tbody tr").filter({ hasText: n }).getByRole("checkbox", { name: "تحديد" }).check();

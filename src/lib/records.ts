@@ -355,6 +355,7 @@ export const RECORDS: Record<string, RecordDef> = {
       { key: "allowances", label: "بدلات أخرى", type: "number", required: true },
       { key: "isSaudi", label: "سعودي", ...yesNo },
       { key: "gosiSubject", label: "مسجل بالتأمينات", ...yesNo },
+      { key: "gosiNewLaw", label: "سُجّل بالتأمينات لأول مرة بعد 3 يوليو 2024 (النظام الجديد)", ...yesNo },
       { key: "bankName", label: "البنك" },
       { key: "iban", label: "الآيبان", ltr: true },
       { key: "status", label: "الحالة", type: "select", options: STATUS_EMP },
@@ -861,6 +862,7 @@ const AUDIT_FIELDS: Record<string, string> = {
 // بقية خانات الجداول كلها (إعادة فحص المختبر 5، 2026-12-04: ظهر في السجل الحي «behavior» و«closed_at» و«consignee»...)؛
 // اختبار tests/audit-labels.test.ts يمنع أي خانة جديدة بلا اسم عربي.
 const AUDIT_FIELDS_MORE: Record<string, string> = {
+  gosi_new_law: "نظام التأمينات الجديد", work_days: "أيام العمل في الشهر", written_consent: "موافقة خطية على الاستقطاع",
   replaced_by_id: "استُبدلت بالمطالبة", cancelled_at: "تاريخ الإلغاء", cancelled_by: "ألغاها", claim_id: "المطالبة",
   absence_days: "أيام الغياب", absence_deduction: "خصم الغياب", accumulated_account_id: "حساب مجمع الإهلاك", acquisition_date: "تاريخ الاقتناء",
   acquisition_entry_id: "قيد الاقتناء", active: "نشط", additions: "الإضافات", advance_cap_domestic: "سقف مقدم العمولة (داخلي)",

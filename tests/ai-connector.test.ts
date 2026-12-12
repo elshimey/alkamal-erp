@@ -335,6 +335,46 @@ describe.skipIf(!url)("ربط كلود وChatGPT (MCP)", () => {
     expect(noReport.isError).toBe(true);
   });
 
+  it("الرواتب من كلود: موظف بخانات التأمينات والبنك، واعتماد المسير والسلفة، وصرف الرواتب بموافقة صريحة", async () => {
+    const { grant } = await connect(betaAdmin);
+    const ok = (r: Awaited<ReturnType<typeof call>>) => {
+      expect(r.isError, r.content[0].text).toBeFalsy();
+      return r.structuredContent as Record<string, unknown>;
+    };
+    const emp = ok(
+      await call(grant, "create_employee", { name_ar: "محاسب من كلود", hire_date: `${YEAR}-01-01`, basic_salary: 8000, housing_allowance: 2000, is_saudi: true, gosi_new_law: true, iban: "SA03 8000 0000 6080 1016 7519", bank_name: "الراجحي" }),
+    );
+    const cashId = await runInTenant("t_beta", async () => {
+      const [cash] = await db.select().from(s.accounts).where(eq(s.accounts.code, "110101"));
+      const [cap] = await db.select().from(s.accounts).where(eq(s.accounts.code, "3104"));
+      const { createJournalEntry } = await import("@/lib/ledger");
+      await createJournalEntry(db, { entryDate: `${YEAR}-09-01`, source: { type: "test_fund", id: 1 }, post: true, lines: [{ accountId: cash.id, debit: 50_000 }, { accountId: cap.id, credit: 50_000 }] });
+      const [e] = await db.select().from(s.employees).where(eq(s.employees.id, Number(emp.id)));
+      expect(e).toMatchObject({ gosiNewLaw: true, iban: "SA0380000000608010167519", bankName: "الراجحي" });
+      return cash.id;
+    });
+    // السلفة: تُصرف بـ approve_document من الصندوق، ولا تُصرف دون حسابه
+    const adv = ok(await call(grant, "create_advance", { employee_id: Number(emp.id), date: `${YEAR}-09-02`, amount: 3000, monthly_installment: 3000, written_consent: true }));
+    const noCash = await call(grant, "approve_document", { number: String(adv.number) });
+    expect(noCash.isError).toBe(true);
+    expect(ok(await call(grant, "approve_document", { number: String(adv.number), cash_account_id: cashId }))).toMatchObject({ type: "employee_advances", status: "paid" });
+    const run = ok(await call(grant, "create_payroll_run", { month: `${YEAR}-09` }));
+    const doc = ok(await call(grant, "get_document", { number: String(run.number) })) as { lines?: Record<string, unknown>[] };
+    expect(doc.lines?.length).toBeGreaterThan(0);
+    // الصرف قبل الاعتماد يُرفض، ثم يُعتمد المسير
+    expect((await call(grant, "pay_payroll", { run_number: String(run.number), account_id: cashId, payment_date: `${YEAR}-09-30`, confirmed: true })).isError).toBe(true);
+    expect(ok(await call(grant, "approve_document", { number: String(run.number) }))).toMatchObject({ type: "payroll_runs", status: "approved" });
+    // دون confirmed=true لا يُصرف
+    expect((await call(grant, "pay_payroll", { run_number: String(run.number), account_id: cashId })).isError).toBe(true);
+    // النظام الجديد في سبتمبر 2026: 10.75% من 10,000؛ والسلفة بموافقة حتى نصف الأجر: 5,000 − 1,075 = 3,000 كاملة
+    const net = 10_000 - 1075 - 3000;
+    const part = ok(await call(grant, "pay_payroll", { run_number: String(run.number), account_id: cashId, payment_date: `${YEAR}-09-30`, employees: [{ employee_id: Number(emp.id), amount: 1000 }], confirmed: true }));
+    expect(part).toMatchObject({ ok: true, paid: 1, total: 1000 });
+    const rest = ok(await call(grant, "pay_payroll", { run_number: String(run.number), account_id: cashId, payment_date: `${YEAR}-09-30`, confirmed: true }));
+    expect(rest.total).toBe(net - 1000);
+    expect((await call(grant, "pay_payroll", { run_number: String(run.number), account_id: cashId, confirmed: true })).structuredContent).toMatchObject({ error: { code: "conflict" } });
+  });
+
   it("الفصل يوقف الربط فوراً، والمستخدم يفصل ربطه هو فقط", async () => {
     const mine = await connect(betaAdmin);
     const theirs = await connect(betaClerk);
