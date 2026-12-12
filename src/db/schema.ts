@@ -475,6 +475,8 @@ export const employees = pgTable("employees", {
   // سعودي: يُستقطع منه نصيبه في التأمينات؛ غير السعودي: أخطار مهنية على المنشأة فقط
   isSaudi: boolean("is_saudi").notNull().default(false),
   gosiSubject: boolean("gosi_subject").notNull().default(true),
+  // نظام التأمينات الجديد: السعودي المسجل لأول مرة بعد 3 يوليو 2024 (نسبة المعاشات ترتفع كل يوليو حتى 2028)
+  gosiNewLaw: boolean("gosi_new_law").notNull().default(false),
   bankName: text("bank_name"),
   iban: varchar("iban", { length: 34 }),
   // حساب الرواتب المستحقة الخاص به (فرعي تحت 2107)، وإليه تُقيد العمولات والخصومات
@@ -1693,6 +1695,8 @@ export const employeeAdvances = pgTable(
     amount: money("amount").notNull(),
     installment: money("installment").notNull(),
     repaidAmount: money("repaid_amount").notNull().default("0"),
+    // نظام العمل: سداد قرض صاحب العمل يُستقطع دون موافقة خطية بحد 10% من الأجر؛ وبموافقته حتى نصف الأجر لكل الاستقطاعات
+    writtenConsent: boolean("written_consent").notNull().default(false),
     cashAccountId: ref("cash_account_id").references(() => accounts.id),
     status: advanceStatus("status").notNull().default("pending"),
     notes: text("notes"),
@@ -1782,6 +1786,8 @@ export const payrollLines = pgTable(
     penalties: money("penalties").notNull().default("0"),
     // أيام الإجازة بدون راتب وغياب الحضور في الشهر، تُضاف إلى أيام الغياب اليدوية
     leaveDays: numeric("leave_days", { precision: 5, scale: 2 }).notNull().default("0"),
+    // أيام عمله في الشهر من 30 (من عُيّن خلاله)؛ الأساسي والسكن والبدلات في السطر بنسبتها
+    workDays: numeric("work_days", { precision: 5, scale: 2 }).notNull().default("30"),
     gosiEmployee: money("gosi_employee").notNull().default("0"),
     gosiEmployer: money("gosi_employer").notNull().default("0"),
     eosbAccrual: money("eosb_accrual").notNull().default("0"),

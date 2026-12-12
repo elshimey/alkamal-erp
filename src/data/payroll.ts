@@ -31,6 +31,30 @@ export const GOSI = {
   nonSaudiEmployer: 0.02, // أخطار مهنية فقط
 } as const;
 
+/**
+ * نظام التأمينات الاجتماعية الجديد (نافذ 3 يوليو 2024) للسعودي المسجل لأول مرة بعده:
+ * نسبة المعاشات لكل طرف 9% ترتفع 0.5% كل يوليو من 2025 حتى 11% في يوليو 2028،
+ * وفوقها ساند 0.75% لكل طرف، وأخطار مهنية 2% على المنشأة. ومن سُجّل قبله يبقى على 9%.
+ */
+export const GOSI_NEW_LAW_ANNUITY: { from: string; rate: number }[] = [
+  { from: "2025-07-01", rate: 0.095 },
+  { from: "2026-07-01", rate: 0.1 },
+  { from: "2027-07-01", rate: 0.105 },
+  { from: "2028-07-01", rate: 0.11 },
+];
+const SANED = 0.0075;
+const HAZARDS = 0.02;
+
+/** نسبتا الموظف والمنشأة لشهر المسير (YYYY-MM-01). */
+export function gosiRates(i: { isSaudi: boolean; gosiSubject: boolean; gosiNewLaw?: boolean; month?: string }) {
+  if (!i.gosiSubject) return { employee: 0, employer: 0 };
+  if (!i.isSaudi) return { employee: 0, employer: GOSI.nonSaudiEmployer };
+  let annuity = 0.09;
+  if (i.gosiNewLaw && i.month) for (const step of GOSI_NEW_LAW_ANNUITY) if (i.month >= step.from) annuity = step.rate;
+  const r = (v: number) => Math.round(v * 10_000) / 10_000;
+  return { employee: r(annuity + SANED), employer: r(annuity + SANED + HAZARDS) };
+}
+
 const r2 = (v: number) => Math.round(v * 100) / 100 + 0;
 
 export interface PayrollInputs {
@@ -49,23 +73,53 @@ export interface PayrollInputs {
   penalties?: number;
   isSaudi: boolean;
   gosiSubject: boolean;
+  /** خاضع لنظام التأمينات الجديد (سُجّل لأول مرة بعد 3 يوليو 2024) */
+  gosiNewLaw?: boolean;
+  /** شهر المسير YYYY-MM-01 (لنسبة النظام الجديد) */
+  month?: string;
+  /** أيام عمله في الشهر من 30 (من عُيّن خلال الشهر)؛ الفارغ = شهر كامل */
+  workDays?: number;
   /** سنوات الخدمة في آخر الشهر (لمخصص نهاية الخدمة) */
   serviceYears: number | null;
 }
 
-/** يحسب سطر المسير: الخصم بالغياب على أساس 30 يوماً، والتأمينات، ومخصص نهاية الخدمة، والصافي. */
+/**
+ * يحسب سطر المسير: الخصم بالغياب على أساس 30 يوماً، والتأمينات، ومخصص نهاية الخدمة، والصافي.
+ * من عُيّن خلال الشهر يُستحق له الأجر والتأمينات والمخصص بنسبة أيام عمله من 30.
+ */
 export function computePayrollLine(i: PayrollInputs) {
-  const wage = i.basic + i.housing + i.otherAllowances;
-  const absenceDeduction = r2((wage / 30) * Math.min(i.absenceDays, 30));
-  const gosiBase = Math.min(i.basic + i.housing, GOSI.cap);
-  const gosiEmployee = i.gosiSubject && i.isSaudi ? r2(gosiBase * GOSI.saudiEmployee) : 0;
-  const gosiEmployer = i.gosiSubject ? r2(gosiBase * (i.isSaudi ? GOSI.saudiEmployer : GOSI.nonSaudiEmployer)) : 0;
+  const workDays = Math.max(0, Math.min(i.workDays ?? 30, 30));
+  const f = workDays / 30;
+  const basic = r2(i.basic * f);
+  const housing = r2(i.housing * f);
+  const otherAllowances = r2(i.otherAllowances * f);
+  const fullWage = i.basic + i.housing + i.otherAllowances;
+  const wage = r2(basic + housing + otherAllowances);
+  // أجر اليوم من الأجر الكامل، ولا يُخصم غياب أكثر من أيام عمله
+  const absenceDeduction = Math.min(wage, r2((fullWage / 30) * Math.min(i.absenceDays, workDays)));
+  const gosiBase = Math.min(basic + housing, r2(GOSI.cap * f));
+  const rates = gosiRates(i);
+  const gosiEmployee = r2(gosiBase * rates.employee);
+  const gosiEmployer = r2(gosiBase * rates.employer);
   // نظام العمل: نصف شهر عن كل سنة من الخمس الأولى، وشهر كامل عما بعدها
   const eosbAccrual = i.serviceYears == null ? 0 : r2(i.serviceYears >= 5 ? wage / 12 : wage / 24);
   // الجزاء لا يُنقص مصروف الرواتب: يُحتجز في حسابه لصالح العمال، فيُخصم من الصافي فقط
   const earnings = r2(wage + i.additions + (i.incentives ?? 0) - absenceDeduction - i.deductions);
   const net = r2(earnings - (i.penalties ?? 0) - gosiEmployee - i.advanceDeduction + i.commissions - (i.violations ?? 0));
-  return { absenceDeduction, gosiEmployee, gosiEmployer, eosbAccrual, earnings, net };
+  return { basic, housing, otherAllowances, workDays, absenceDeduction, gosiEmployee, gosiEmployer, eosbAccrual, earnings, net };
+}
+
+/**
+ * أيام عمل الموظف في الشهر على أساس 30: من عُيّن بعد أول الشهر يأخذ نسبة أيامه الفعلية من أيام الشهر
+ * (عُيّن 15 سبتمبر: 16 من 30 يوماً = 16، وعُيّن 15 فبراير 2026: 14 من 28 = 15).
+ */
+export function monthWorkDays(hireDate: string | null, start: string, end: string) {
+  if (!hireDate || hireDate <= start) return 30;
+  if (hireDate > end) return 0;
+  const day = 86_400_000;
+  const monthDays = Math.round((Date.parse(end) - Date.parse(start)) / day) + 1;
+  const worked = Math.round((Date.parse(end) - Date.parse(hireDate)) / day) + 1;
+  return Math.round((worked / monthDays) * 30 * 100) / 100;
 }
 
 /** "2026-10" أو "2026-10-01" → أول وآخر يوم في الشهر. */

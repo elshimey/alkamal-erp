@@ -5,7 +5,7 @@ import { addSubAccountTx } from "@/lib/accounts";
 import { createJournalEntryTx, deleteEntryTx, negMode, nextDocumentNumber, type LineInput } from "@/lib/ledger";
 import { NEG_CONFIRM } from "@/lib/neg-confirm";
 import { todayRiyadh } from "@/lib/dates";
-import { computePayrollLine, monthLabel, monthRange, PAYROLL_ACCOUNTS } from "@/data/payroll";
+import { computePayrollLine, monthLabel, monthRange, monthWorkDays, PAYROLL_ACCOUNTS } from "@/data/payroll";
 import { cashAccountFor } from "@/lib/banks";
 import { checkPartyFields } from "@/lib/party-fields";
 
@@ -36,6 +36,7 @@ export interface EmployeeInput {
   allowances?: number;
   isSaudi?: boolean;
   gosiSubject?: boolean;
+  gosiNewLaw?: boolean;
   bankName?: string | null;
   iban?: string | null;
 }
@@ -65,6 +66,7 @@ export async function createEmployee(db: Db, input: EmployeeInput) {
         allowances: String(input.allowances ?? 0),
         isSaudi: input.isSaudi ?? false,
         gosiSubject: input.gosiSubject ?? true,
+        gosiNewLaw: input.gosiNewLaw ?? false,
         bankName: input.bankName || null,
         iban: cleanIban(input.iban),
         payableAccountId: payable.id,
@@ -86,6 +88,7 @@ export async function updateEmployee(db: Db, id: number, input: Partial<Employee
   if (input.allowances !== undefined) set.allowances = String(input.allowances);
   if (input.isSaudi !== undefined) set.isSaudi = input.isSaudi;
   if (input.gosiSubject !== undefined) set.gosiSubject = input.gosiSubject;
+  if (input.gosiNewLaw !== undefined) set.gosiNewLaw = input.gosiNewLaw;
   if (input.bankName !== undefined) set.bankName = input.bankName || null;
   if (input.iban !== undefined) set.iban = cleanIban(input.iban);
   if (input.status !== undefined) set.status = input.status;
@@ -104,7 +107,7 @@ export async function updateEmployee(db: Db, id: number, input: Partial<Employee
 
 // ───────────── السلف ─────────────
 
-type AdvanceInput = { employeeId: number; advanceDate: string; amount: number; installment?: number | null; notes?: string | null; userId?: number };
+type AdvanceInput = { employeeId: number; advanceDate: string; amount: number; installment?: number | null; writtenConsent?: boolean; notes?: string | null; userId?: number };
 
 /** فحوص السلفة المشتركة بين الإنشاء والتعديل من الورقة. */
 async function checkAdvance(tx: Db | Tx, input: AdvanceInput) {
@@ -128,6 +131,7 @@ export async function createAdvance(db: Db | Tx, input: AdvanceInput) {
         advanceDate: input.advanceDate,
         amount: String(input.amount),
         installment: String(installment),
+        writtenConsent: input.writtenConsent ?? false,
         notes: input.notes || null,
         createdBy: input.userId,
       })
@@ -150,7 +154,7 @@ export async function updateAdvance(db: Db, id: number, input: AdvanceInput) {
     const { emp, installment } = await checkAdvance(tx, input);
     const [row] = await tx
       .update(s.employeeAdvances)
-      .set({ employeeId: emp.id, advanceDate: input.advanceDate, amount: String(input.amount), installment: String(installment), notes: input.notes || null })
+      .set({ employeeId: emp.id, advanceDate: input.advanceDate, amount: String(input.amount), installment: String(installment), writtenConsent: input.writtenConsent ?? false, notes: input.notes || null })
       .where(eq(s.employeeAdvances.id, id))
       .returning();
     return row;
@@ -211,8 +215,10 @@ export async function deleteAdvance(db: Db, id: number, opts: { reason: string; 
 }
 
 /** المتبقي من سلف كل موظف وقسطه المستحق هذا الشهر. */
+type AdvanceDue = { outstanding: number; installment: number; consented: number; unconsented: number; consentedInst: number; unconsentedInst: number };
+
 async function advanceDue(tx: Tx | Db, employeeIds: number[]) {
-  const due = new Map<number, { outstanding: number; installment: number }>();
+  const due = new Map<number, AdvanceDue>();
   if (!employeeIds.length) return due;
   const rows = await tx
     .select()
@@ -220,9 +226,15 @@ async function advanceDue(tx: Tx | Db, employeeIds: number[]) {
     .where(and(eq(s.employeeAdvances.status, "paid"), inArray(s.employeeAdvances.employeeId, employeeIds)));
   for (const a of rows) {
     const left = num(a.amount) - num(a.repaidAmount);
-    const d = due.get(a.employeeId) ?? { outstanding: 0, installment: 0 };
+    const d = due.get(a.employeeId) ?? { outstanding: 0, installment: 0, consented: 0, unconsented: 0, consentedInst: 0, unconsentedInst: 0 };
+    const inst = Math.min(num(a.installment), left);
     d.outstanding = r2(d.outstanding + left);
-    d.installment = r2(d.installment + Math.min(num(a.installment), left));
+    d.installment = r2(d.installment + inst);
+    if (a.writtenConsent) {
+      d.consented = r2(d.consented + left);
+      d.consentedInst = r2(d.consentedInst + inst);
+    } else d.unconsented = r2(d.unconsented + left);
+    if (!a.writtenConsent) d.unconsentedInst = r2(d.unconsentedInst + inst);
     due.set(a.employeeId, d);
   }
   return due;
@@ -382,6 +394,26 @@ async function unpaidDays(tx: Tx, employeeIds: number[], start: string, end: str
 const serviceYears = (hireDate: string | null, asOf: string) =>
   hireDate ? (Date.parse(asOf) - Date.parse(hireDate)) / (365.25 * 86_400_000) : null;
 
+/**
+ * حد قسط السلفة في المسير (قرار أحمد 2026-12-12، صفحة وزارة الموارد البشرية عن الحسم من الأجر):
+ * سداد قرض صاحب العمل دون موافقة خطية لا يزيد عن 10% من الأجر، وكل الاستقطاعات معاً
+ * (التأمينات والجزاءات والمخالفات والخصومات والسلف) لا تزيد عن نصف الأجر. ما زاد يبقى على السلفة للشهر التالي.
+ */
+function advanceCap(
+  pre: { earnings: number; gosiEmployee: number },
+  b: { additions: number; incentives: number; deductions: number; penalties: number; violations: number },
+  adv: AdvanceDue | undefined,
+) {
+  if (!adv) return { planned: 0, max: 0 };
+  // الأجر المستحق في الشهر: الأساسي والبدلات بعد الغياب (دون الإضافات والحوافز والعمولات)
+  const wage = Math.max(0, r2(pre.earnings - b.additions - b.incentives + b.deductions));
+  const room = Math.max(0, r2(wage / 2 - pre.gosiEmployee - b.penalties - b.violations - b.deductions));
+  const ten = r2(wage * 0.1);
+  const planned = Math.min(r2(Math.min(adv.unconsentedInst, ten) + adv.consentedInst), room);
+  const max = Math.min(r2(Math.min(adv.unconsented, ten) + adv.consented), room);
+  return { planned: r2(planned), max: r2(max) };
+}
+
 type LineRow = typeof s.payrollLines.$inferSelect;
 type Adjust = Pick<LineRow, "absenceDays" | "additions" | "deductions" | "advanceDeduction" | "notes">;
 
@@ -410,10 +442,10 @@ async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number
   const [adm] = await tx.select({ id: s.costCenters.id }).from(s.costCenters).where(eq(s.costCenters.code, "ADM"));
   await tx.delete(s.payrollLines).where(eq(s.payrollLines.runId, runId));
   const values = [];
+  const capped: { employeeId: number; name: string; max: number }[] = [];
   for (const { e, driverId } of emps) {
     const k = keep.get(e.id);
     const adv = advances.get(e.id);
-    const advanceDeduction = k ? Math.min(num(k.advanceDeduction), adv?.outstanding ?? 0) : (adv?.installment ?? 0);
     const h = hr.get(e.id);
     const leaveDays = unpaid.get(e.id) ?? 0;
     const base = {
@@ -426,18 +458,38 @@ async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number
       commissions: commissions.get(e.payableAccountId ?? -1)?.total ?? 0,
       carriedCommissions: commissions.get(e.payableAccountId ?? -1)?.carried ?? 0,
       violations: driverId ? (violations.get(driverId) ?? 0) : 0,
-      advanceDeduction,
+      advanceDeduction: 0,
       incentives: h?.incentives ?? 0,
       penalties: h?.penalties ?? 0,
       leaveDays,
     };
-    const c = computePayrollLine({ ...base, absenceDays: base.absenceDays + leaveDays, isSaudi: e.isSaudi, gosiSubject: e.gosiSubject, serviceYears: serviceYears(e.hireDate, end) });
+    const inputs = {
+      ...base,
+      absenceDays: base.absenceDays + leaveDays,
+      isSaudi: e.isSaudi,
+      gosiSubject: e.gosiSubject,
+      gosiNewLaw: e.gosiNewLaw,
+      month: start,
+      workDays: monthWorkDays(e.hireDate, start, end),
+      serviceYears: serviceYears(e.hireDate, end),
+    };
+    // قسط السلفة بحد نظام العمل: يُحسب السطر دونه أولاً لمعرفة الأجر والاستقطاعات الأخرى
+    const pre = computePayrollLine(inputs);
+    const cap = advanceCap(pre, base, adv);
+    base.advanceDeduction = k ? Math.min(num(k.advanceDeduction), cap.max) : cap.planned;
+    if (k && num(k.advanceDeduction) > cap.max) capped.push({ employeeId: e.id, name: e.nameAr, max: cap.max });
+    const c = computePayrollLine({ ...inputs, advanceDeduction: base.advanceDeduction });
     values.push({
       runId,
       employeeId: e.id,
       driverId,
       costCenterId: driverId ? ((await driverCostCenter(tx, driverId, end)) ?? adm?.id ?? null) : null,
       ...Object.fromEntries(Object.entries(base).map(([key, v]) => [key, String(v)])),
+      // من عُيّن خلال الشهر: الأجر المحفوظ في السطر بنسبة أيام عمله (ومنه القيد والقسيمة)
+      basic: String(c.basic),
+      housing: String(c.housing),
+      otherAllowances: String(c.otherAllowances),
+      workDays: String(c.workDays),
       absenceDeduction: String(c.absenceDeduction),
       gosiEmployee: String(c.gosiEmployee),
       gosiEmployer: String(c.gosiEmployer),
@@ -447,7 +499,7 @@ async function buildLines(tx: Tx, runId: number, month: string, keep: Map<number
     } as typeof s.payrollLines.$inferInsert);
   }
   if (values.length) await tx.insert(s.payrollLines).values(values);
-  return values.length;
+  return { count: values.length, capped };
 }
 
 /** مسير شهر جديد بسطر لكل موظف نشط. */
@@ -458,7 +510,7 @@ export async function createPayrollRun(db: Db, input: { month: string; userId?: 
     if (exists) throw new Error(`مسير ${monthLabel(start)} موجود مسبقاً`);
     const number = await nextDocumentNumber(tx, "payroll_run", "PR", Number(start.slice(0, 4)));
     const [run] = await tx.insert(s.payrollRuns).values({ number, month: start, notes: input.notes || null, createdBy: input.userId }).returning();
-    const count = await buildLines(tx, run.id, start, new Map());
+    const { count } = await buildLines(tx, run.id, start, new Map());
     if (!count) throw new Error("لا يوجد موظفون نشطون لهذا الشهر");
     return run;
   });
@@ -526,7 +578,13 @@ export async function adjustPayrollLines(db: Db, runId: number, rows: PayrollAdj
         notes: r.notes !== undefined && r.notes !== null ? r.notes || null : cur.notes,
       });
     }
-    await buildLines(tx, runId, run.month, keep, run.excludedEmployeeIds);
+    const { capped } = await buildLines(tx, runId, run.month, keep, run.excludedEmployeeIds);
+    const asked = capped.filter((c) => rows.some((r) => r.employeeId === c.employeeId && r.advanceDeduction != null));
+    if (asked.length)
+      throw new Error(
+        asked.map((c) => `قسط سلفة ${c.name} يتجاوز حد نظام العمل؛ الحد هذا الشهر ${c.max}`).join("، ") +
+          " (دون موافقة خطية 10% من الأجر، وكل الاستقطاعات معاً لا تزيد عن نصفه)",
+      );
   });
 }
 
@@ -647,7 +705,8 @@ export async function approvePayrollRun(db: Db, runId: number, opts: { userId?: 
         .select()
         .from(s.employeeAdvances)
         .where(and(eq(s.employeeAdvances.employeeId, l.employeeId), eq(s.employeeAdvances.status, "paid")))
-        .orderBy(asc(s.employeeAdvances.advanceDate), asc(s.employeeAdvances.id))
+        // الموافق عليها خطياً أولاً، فلا يتجاوز ما يُسدد من غيرها حد 10% من الأجر
+        .orderBy(desc(s.employeeAdvances.writtenConsent), asc(s.employeeAdvances.advanceDate), asc(s.employeeAdvances.id))
         .for("update");
       for (const a of advs) {
         if (left <= 0) break;
@@ -687,7 +746,7 @@ export async function revertPayrollRun(db: Db, runId: number) {
         .select()
         .from(s.employeeAdvances)
         .where(and(eq(s.employeeAdvances.employeeId, l.employeeId), inArray(s.employeeAdvances.status, ["paid", "settled"])))
-        .orderBy(desc(s.employeeAdvances.advanceDate), desc(s.employeeAdvances.id))
+        .orderBy(asc(s.employeeAdvances.writtenConsent), desc(s.employeeAdvances.advanceDate), desc(s.employeeAdvances.id))
         .for("update");
       for (const a of advs) {
         if (left <= 0) break;

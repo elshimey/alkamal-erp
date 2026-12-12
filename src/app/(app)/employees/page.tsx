@@ -79,6 +79,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                 { key: "allowances", label: "بدلات أخرى", type: "number", width: "6rem" },
                 { key: "isSaudi", label: "سعودي", type: "select", options: YES_NO, width: "5rem", placeholder: "لا" },
                 { key: "gosiSubject", label: "بالتأمينات", type: "select", options: YES_NO, width: "5rem", placeholder: "نعم" },
+                { key: "gosiNewLaw", label: "تأمينات بعد 3/7/2024", type: "select", options: YES_NO, width: "7rem", placeholder: "لا" },
                 { key: "bankName", label: "البنك", width: "7rem" },
                 { key: "iban", label: "الآيبان", ltr: true, width: "13rem" },
               ]}

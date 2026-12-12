@@ -302,10 +302,12 @@ export default async function PayrollRunPage({ params, searchParams }: { params:
                   <Link href={statement(l.employeeId)} title="كشف حساب الموظف لهذا الشهر" className="hover:text-brand-700 hover:underline">
                     {name}
                   </Link>
-                  {draft || allCols ? (
+                  {(draft || allCols) && (
                     <span className="ms-2 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-normal text-gray-600">{l.driverId ? `سائق · ${cc ?? "بلا مركبة"}` : (job ?? "إداري")}</span>
-                  ) : (
-                    st && <span className="ms-2 inline-block align-middle"><Badge tone={st.tone}>{st.label}</Badge></span>
+                  )}
+                  {!draft && st && <span className="ms-2 inline-block align-middle"><Badge tone={st.tone}>{st.label}</Badge></span>}
+                  {Number(l.workDays) < 30 && (
+                    <div className="text-xs font-normal text-gray-500">عُيّن خلال الشهر: الأجر عن {Number(l.workDays)} يوماً من 30</div>
                   )}
                   {l.notes && <div className="max-w-64 truncate text-xs font-normal text-gray-500" title={l.notes}>{l.notes}</div>}
                 </Td>

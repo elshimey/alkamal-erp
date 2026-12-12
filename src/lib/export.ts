@@ -129,7 +129,7 @@ const COLS: Record<string, string> = {
   delivery_address: "عنوان التسليم", delivery_note_number: "رقم إشعار التسليم", depreciation_start: "بداية الإهلاك", disposal_date: "تاريخ الاستبعاد",
   doc_id: "المستند", effective_date: "تاريخ السريان", empty_return: "عودة فارغة", eosb_accrual: "مخصص نهاية الخدمة", estimated_cost: "التكلفة التقديرية",
   estimated_diesel_liters: "الديزل التقديري (لتر)", execution: "التنفيذ", final_score: "الدرجة النهائية", from_basic: "الأساسي السابق", from_title: "المسمى السابق",
-  gosi_employee: "التأمينات على الموظف", gosi_employer: "التأمينات على المنشأة", gosi_subject: "خاضع للتأمينات", incentives: "الحوافز", installment: "القسط",
+  gosi_employee: "التأمينات على الموظف", gosi_employer: "التأمينات على المنشأة", gosi_subject: "خاضع للتأمينات", gosi_new_law: "نظام التأمينات الجديد", work_days: "أيام العمل في الشهر", written_consent: "موافقة خطية على الاستقطاع", incentives: "الحوافز", installment: "القسط",
   interval_days: "كل (يوم)", is_annual: "سنوية", is_base: "العملة الأساسية", is_border_crossing: "منفذ حدودي", is_opening: "افتتاحية", is_saudi: "سعودي",
   key: "المفتاح", last_done_date: "آخر تنفيذ", late_minutes: "دقائق التأخير", latitude: "خط العرض", leave_days: "أيام الإجازة", locale: "اللغة",
   location: "الموقع", longitude: "خط الطول", offset_account_id: "الحساب المقابل", opening_depreciation: "الإهلاك الافتتاحي", other_allowances: "بدلات أخرى",

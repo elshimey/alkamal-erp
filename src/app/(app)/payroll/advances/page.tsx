@@ -6,6 +6,7 @@ import { can } from "@/lib/permissions";
 import { cashAccounts } from "@/lib/invoices";
 import { todayRiyadh } from "@/lib/dates";
 import { ADVANCE_STATUS } from "@/data/payroll";
+import { YES_NO } from "@/data/operations";
 import { ActionForm, SubmitButton } from "@/components/action-form";
 import { SheetEditor } from "@/components/sheet-editor";
 import { DocSheet, type DocSheetRow } from "@/components/doc-sheet";
@@ -93,6 +94,7 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
               { key: "employeeId", label: "الموظف", type: "select", required: true, options: employeeOpts, width: "12rem" },
               { key: "amount", label: "المبلغ", type: "number", required: true, width: "7rem" },
               { key: "installment", label: "القسط الشهري", type: "number", width: "7rem", placeholder: "كامل المبلغ" },
+              { key: "writtenConsent", label: "موافقة خطية", type: "select", options: YES_NO, width: "6rem", placeholder: "لا" },
               { key: "notes", label: "ملاحظة", width: "16rem", placeholder: "مقدم عمولة" },
             ]}
           />
@@ -112,13 +114,14 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
             { key: "employeeId", label: "الموظف", type: "select", editable: true, options: employeeOpts, width: "12rem" },
             { key: "amount", label: "المبلغ", type: "number", editable: true, width: "7rem" },
             { key: "installment", label: "القسط الشهري", type: "number", editable: true, width: "7rem" },
+            { key: "writtenConsent", label: "موافقة خطية", type: "select", editable: true, options: YES_NO, width: "6rem" },
             { key: "notes", label: "ملاحظة", editable: true, width: "16rem" },
           ]}
           rows={shown.map(({ a }): DocSheetRow => ({
             id: a.id,
             href: tabHref(a.status),
             editable: a.status === "pending",
-            cells: { number: a.number, date: a.advanceDate, employeeId: String(a.employeeId), amount: a.amount, installment: a.installment, notes: a.notes ?? "" },
+            cells: { number: a.number, date: a.advanceDate, employeeId: String(a.employeeId), amount: a.amount, installment: a.installment, writtenConsent: a.writtenConsent ? "yes" : "no", notes: a.notes ?? "" },
             badges: { status: { label: ADVANCE_STATUS[a.status].label, tone: ADVANCE_STATUS[a.status].tone } },
           }))}
         />
@@ -137,7 +140,10 @@ export default async function AdvancesPage({ searchParams }: { searchParams: Pro
               )}
             </Td>
             <Td className="ltr-nums">{fmt(a.amount)}</Td>
-            <Td className="ltr-nums">{fmt(a.installment)}</Td>
+            <Td className="ltr-nums">
+              {fmt(a.installment)}
+              <div className="text-xs text-gray-500">{a.writtenConsent ? "بموافقة خطية" : "دون موافقة: حتى 10% من الأجر"}</div>
+            </Td>
             <Td className="ltr-nums">{fmt(a.repaidAmount)}</Td>
             <Td className="ltr-nums font-semibold">{fmt(Number(a.amount) - Number(a.repaidAmount))}</Td>
             <Td>
