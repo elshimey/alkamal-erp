@@ -3,11 +3,13 @@
 import { expect, test } from "@playwright/test";
 import { officeLogin, pick, sql, unbalancedEntries } from "./helpers";
 
-const A = "موظف الصرف أ";
-const B = "موظف الصرف ب";
-
 test("صرف راتب موظف وحده بمبلغ جزئي ثم الباقي لعدة موظفين، والقسيمة، وإلغاء دفعة", async ({ page }) => {
   test.setTimeout(180_000);
+  // إعادة المحاولة في CI تبدأ بموظفين ومسير غير ما تركته المحاولة الأولى (القيد المرحّل لا يُحذف)
+  const retry = test.info().retry;
+  const A = `موظف الصرف أ${retry ? ` ${retry}` : ""}`;
+  const B = `موظف الصرف ب${retry ? ` ${retry}` : ""}`;
+  const [monthName, month] = [["مايو", "2026-05-01"], ["أبريل", "2026-04-01"], ["مارس", "2026-03-01"]][Math.min(retry, 2)];
   await officeLogin(page);
 
   // موظفان من الإضافة الجماعية (يُفتح لكل واحد حساب راتبه)
@@ -29,10 +31,10 @@ test("صرف راتب موظف وحده بمبلغ جزئي ثم الباقي ل
   // مسير شهر لا تمسه اختبارات أخرى، وفيه الموظفان فقط
   await page.goto("/payroll");
   await page.getByRole("button", { name: "الشهر" }).click();
-  await page.getByRole("dialog", { name: "التقويم" }).getByRole("option", { name: "مايو" }).click();
+  await page.getByRole("dialog", { name: "التقويم" }).getByRole("option", { name: monthName }).click();
   await page.getByRole("button", { name: "إنشاء المسير" }).click();
-  await expect.poll(async () => (await sql`select count(*)::int as n from payroll_runs where month = '2026-05-01'`)[0].n).toBe(1);
-  const [run] = await sql`select id from payroll_runs where month = '2026-05-01'`;
+  await expect.poll(async () => (await sql`select count(*)::int as n from payroll_runs where month = ${month}`)[0].n).toBe(1);
+  const [run] = await sql`select id from payroll_runs where month = ${month}`;
   await sql`delete from payroll_lines where run_id = ${run.id} and employee_id not in ${sql([a.id, b.id])}`;
   await sql`update payroll_runs set excluded_employee_ids = array(select id from employees where id not in ${sql([a.id, b.id])}) where id = ${run.id}`;
   const nets = await sql`select employee_id, net::float as net from payroll_lines where run_id = ${run.id}`;
