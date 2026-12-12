@@ -18,6 +18,7 @@ import { CUSTOM_LISTS } from "@/data/custom-lists";
 import { checkCustomValue } from "@/lib/custom-lists";
 import { requireTaxCode, taxCodeByCode } from "@/lib/tax-codes";
 import { waybillTaxCode } from "@/data/tax-codes";
+import { todayRiyadh } from "@/lib/dates";
 
 // الشحنة = رحلة واحدة (القرار 2). لا قيد قبل الاعتماد (القرار 3).
 
@@ -320,8 +321,18 @@ export async function updateWaybill(db: Db, id: number, patch: WaybillUpdate) {
     if (patch.driverCommission !== undefined) set.driverCommission = String(patch.driverCommission);
     if (patch.salesRepCommission !== undefined) set.salesRepCommission = String(patch.salesRepCommission);
     if (patch.carrierCost !== undefined && w.execution === "carrier") set.carrierCost = String(patch.carrierCost);
-    if (patch.odometerStart !== undefined) set.odometerStart = patch.odometerStart;
-    if (patch.odometerEnd !== undefined) set.odometerEnd = patch.odometerEnd;
+    if (patch.odometerStart !== undefined) {
+      if (patch.odometerStart != null && w.execution === "fleet") await assertOdometer(tx, w, patch.odometerStart, "عداد البداية");
+      set.odometerStart = patch.odometerStart;
+    }
+    if (patch.odometerEnd !== undefined) {
+      if (patch.odometerEnd != null && w.execution === "fleet") {
+        const start = patch.odometerStart !== undefined ? patch.odometerStart : w.odometerStart;
+        if (start != null && patch.odometerEnd < start) throw new Error(`عداد الوصول (${patch.odometerEnd}) أقل من عداد البداية (${start})`);
+        await assertOdometer(tx, w, patch.odometerEnd, "عداد الوصول");
+      }
+      set.odometerEnd = patch.odometerEnd;
+    }
     if (patch.deliveryNoteNumber !== undefined) set.deliveryNoteNumber = patch.deliveryNoteNumber || null;
     if (patch.customsDeclaration !== undefined) set.customsDeclaration = patch.customsDeclaration || null;
     if (patch.shipper !== undefined) {
@@ -518,7 +529,7 @@ export async function recordStage(
 // ───────────── الاعتماد والرفض والإرجاع ─────────────
 
 export interface ControlIssue {
-  code: "no_contract" | "zero_amount" | "credit_limit" | "documents";
+  code: "no_contract" | "zero_amount" | "credit_limit" | "documents" | "vehicle" | "future_date";
   message: string;
 }
 
@@ -568,7 +579,43 @@ export async function approvalIssues(db: Db | Tx, w: typeof s.waybills.$inferSel
     w.isInternational,
   );
   issues.push(...docs.map((d) => ({ code: "documents" as const, message: d.message })));
+  // المركبة في الصيانة أو متوقفة أو مباعة لا تنفذ رحلة (تجربة العميل 2026-12-12: اعتُمدت شحنة لمركبة في الورشة دون تنبيه)
+  if (w.execution === "fleet" && w.vehicleId) {
+    const [v] = await db.select({ plate: s.vehicles.plate, status: s.vehicles.status }).from(s.vehicles).where(eq(s.vehicles.id, w.vehicleId));
+    if (v && v.status !== "active") {
+      const label = { maintenance: "في الصيانة", stopped: "متوقفة", sold: "مباعة" }[v.status as "maintenance" | "stopped" | "sold"] ?? v.status;
+      issues.push({ code: "vehicle", message: `المركبة ${v.plate} حالتها «${label}» في [بطاقة المركبة](/vehicles?edit=${w.vehicleId}): غيّر المركبة أو حالتها` });
+    }
+  }
+  // شحنة بتاريخ لم يأتِ بعد لا تُعتمد: الاعتماد يقيد تكلفة رحلة تمت (تجربة 2026-12-12: شحنة بتاريخ 2027-06-30 أخذت رقم 2027)
+  if (w.waybillDate > todayRiyadh()) {
+    issues.push({ code: "future_date", message: `تاريخ الشحنة ${w.waybillDate.split("-").reverse().join("/")} بعد اليوم: تُعتمد بعد تنفيذ الرحلة، أو صحّح التاريخ` });
+  }
   return issues;
+}
+
+/**
+ * أقل عداد مقبول للمركبة في تاريخ الشحنة (تجربة 2026-12-12: عداد وصول 100 قُبل وعداد المركبة 153,400): أعلى عداد سُجّل
+ * في شحنة سابقة للمركبة نفسها، وعداد بطاقة المركبة إن لم تُسجل لها شحنة بعد هذا التاريخ. null = لا حد.
+ */
+export async function odometerFloor(db: Db | Tx, w: { id: number; vehicleId: number | null; waybillDate: string }) {
+  if (!w.vehicleId) return null;
+  const [r] = (await db.execute(sql`
+    select
+      (select max(greatest(coalesce(odometer_start, 0), coalesce(odometer_end, 0))) from waybills
+        where vehicle_id = ${w.vehicleId} and id <> ${w.id} and waybill_date < ${w.waybillDate} and status <> 'rejected') as prev,
+      (select count(*) from waybills where vehicle_id = ${w.vehicleId} and id <> ${w.id} and waybill_date > ${w.waybillDate}
+        and (odometer_end is not null or odometer_start is not null)) as later,
+      (select odometer from vehicles where id = ${w.vehicleId}) as veh`)) as unknown as { prev: number | null; later: number; veh: number }[];
+  const floor = Math.max(Number(r?.prev ?? 0), Number(r?.later) > 0 ? 0 : Number(r?.veh ?? 0));
+  return floor > 0 ? floor : null;
+}
+
+/** يرفض عداداً أقل من آخر عداد معروف للمركبة (في المكتب: الاعتماد والتعديل). */
+export async function assertOdometer(db: Db | Tx, w: { id: number; vehicleId: number | null; waybillDate: string; number: string }, km: number | null | undefined, label: string) {
+  if (km == null) return;
+  const floor = await odometerFloor(db, w);
+  if (floor != null && km < floor) throw new Error(`${label} (${km.toLocaleString("en")}) أقل من آخر عداد معروف للمركبة (${floor.toLocaleString("en")}) في ${w.number}: تأكد من الرقم`);
 }
 
 /**
@@ -639,6 +686,7 @@ export async function approveWaybill(
       const km = opts.odometerEnd;
       if (!Number.isInteger(km) || km < 0 || km > 9_999_999) throw new Error("عداد الوصول رقم صحيح بالكيلومتر");
       if (w.odometerStart != null && km < w.odometerStart) throw new Error(`عداد الوصول (${km}) أقل من عداد البداية (${w.odometerStart})`);
+      await assertOdometer(tx, w, km, "عداد الوصول");
       if (km !== w.odometerEnd) {
         await tx.update(s.waybills).set({ odometerEnd: km }).where(eq(s.waybills.id, id));
         w.odometerEnd = km;
@@ -648,7 +696,7 @@ export async function approveWaybill(
       throw new Error(w.status === "rejected" ? `الشحنة ${w.number} مرفوضة؛ صحّحها وأعدها لمسودة أولاً` : `الشحنة ${w.number} معتمدة مسبقاً`);
     }
     // رحلة الفاتورة المباشرة تُعتمد مع إصدار فاتورتها: إيرادها في الفاتورة نفسها، فلا عقد ولا حد ائتماني، وتبقى الوثائق
-    const issues = (await approvalIssues(tx, w)).filter((i) => !opts.fromInvoice || i.code === "documents");
+    const issues = (await approvalIssues(tx, w)).filter((i) => !opts.fromInvoice || i.code === "documents" || i.code === "vehicle");
     if (opts.fromInvoice && issues.length) throw new Error(`رحلة الفاتورة ${w.number}: ${issues.map((i) => i.message).join("، ")}؛ اعتمدها من صفحة الشحنة بسبب التجاوز ثم أصدر الفاتورة`);
     const reason = opts.overrideReason?.trim() || null;
     if (issues.length && !(opts.canOverride && reason)) {

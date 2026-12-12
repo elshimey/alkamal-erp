@@ -1,5 +1,6 @@
 "use server";
 
+import { withConfirmMode } from "@/lib/ledger";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { IMPORT_SPECS } from "@/data/import-specs";
@@ -41,7 +42,8 @@ export async function runImportAction(entity: string, rows: ImportRow[], dryRun:
   const user = await requirePermission(spec.permission, "create");
   // السندات تُرحّل مباشرة لمن يملك اعتمادها، وغيرها يُستورد مسودات
   const post = (spec.entity === "receipts" || spec.entity === "journal-entries") && can(user.perms, spec.permission, "approve");
-  const report = await runImport(db, spec, rows, { dryRun, userId: user.id, post });
+  // الاستيراد لا يجعل الصندوق أو البنك بالسالب (نفس قاعدة النوافذ)
+  const report = await withConfirmMode("yes", () => runImport(db, spec, rows, { dryRun, userId: user.id, post }));
   if (!dryRun && report.ok) revalidatePath(spec.backHref);
   return report;
 }

@@ -30,6 +30,7 @@ import type { Db } from "@/db";
 import { runInTenant, tenantClient } from "@/db/tenant";
 import { seedReferenceData } from "@/lib/seed";
 import * as platform from "@/lib/platform";
+import { createJournalEntry } from "@/lib/ledger";
 
 const url = process.env.TEST_DATABASE_URL;
 const YEAR = 2026;
@@ -189,6 +190,14 @@ describe.skipIf(!url)("ربط كلود وChatGPT (MCP)", () => {
     });
     // بطلب المستخدم وبصلاحيته (قرار أحمد: «مثل وافق بصلاحياته»): يعتمده كلود فيُرحّل قيده باسم المستخدم، ولا يُعتمد مرتين
     const number = (res.structuredContent as { number: string }).number;
+    // الصندوق فارغ: الربط لا يجعله بالسالب (تجربة 2026-12-12: سند 9,999,999 رُحّل من الربط لأن فحص النوافذ كان يُتخطى)
+    const empty = await call(grant, "approve_document", { number });
+    expect(empty.isError).toBe(true);
+    expect(empty.content[0].text).toContain("لا يُحفظ دفع يجعل الصندوق أو البنك بالسالب");
+    await runInTenant("t_beta", async () => {
+      const [equity] = await db.select().from(s.accounts).where(eq(s.accounts.code, "3101"));
+      await createJournalEntry(db, { entryDate: `${YEAR}-09-01`, description: "رأس مال", post: true, lines: [{ accountId: Number(cash.value), debit: 5000 }, { accountId: equity.id, credit: 5000 }] });
+    });
     const approved = await call(grant, "approve_document", { number });
     expect(approved.isError, approved.content[0].text).toBeFalsy();
     expect(approved.structuredContent).toMatchObject({ ok: true, type: "expenses", status: "approved" });

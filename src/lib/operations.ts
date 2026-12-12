@@ -1,4 +1,4 @@
-import { and, eq, gte, lte, ne } from "drizzle-orm";
+import { and, eq, gte, lte, ne, sql } from "drizzle-orm";
 import type { Db, Tx } from "@/db";
 import * as s from "@/db/schema";
 import { resolvePrice, type Rate, type Trip } from "@/lib/pricing";
@@ -7,6 +7,27 @@ import { checkPartyFields } from "@/lib/party-fields";
 // ───────────── جهات الاتصال ─────────────
 
 export type PartyRole = (typeof s.partyRoleType.enumValues)[number];
+
+/**
+ * الجهة لا تتكرر (تجربة العميل 2026-12-12: نفس الاسم والرقم الضريبي سُجّلا مرتين): الاسم نفسه (دون مسافات) أو الرقم
+ * الضريبي نفسه يُرفض برابط البطاقة الموجودة. الرقم الضريبي للمنشأة كلها (الفروع تحت رقم واحد)، فالفرع يُسجل على بطاقتها.
+ * يُستخدم عند الإضافة من كل الطرق (createParty) وعند التعديل (excludeId).
+ */
+export async function assertPartyUnique(db: Db | Tx, p: { nameAr: string; vatNumber?: string | null; excludeId?: number }) {
+  const name = p.nameAr.replace(/\s+/g, "");
+  const vat = p.vatNumber?.replace(/[\s-]/g, "") || null;
+  const not = p.excludeId ? sql`and id <> ${p.excludeId}` : sql``;
+  const rows = (await db.execute(sql`
+    select id, name_ar, vat_number from parties
+    where (regexp_replace(name_ar, '[[:space:]]', '', 'g') = ${name} ${vat ? sql`or vat_number = ${vat}` : sql``}) ${not}
+    order by id limit 1`)) as unknown as { id: number; name_ar: string; vat_number: string | null }[];
+  const hit = rows[0];
+  if (!hit) return;
+  const link = `[بطاقة «${hit.name_ar}»](/records/parties/${hit.id})`;
+  if (vat && hit.vat_number === vat && hit.name_ar.replace(/\s+/g, "") !== name)
+    throw new Error(`الرقم الضريبي ${vat} مسجل للجهة «${hit.name_ar}»: ${link}. الرقم للمنشأة كلها، فإن كان فرعاً لها فسجّل عليها.`);
+  throw new Error(`«${hit.name_ar}» مسجل مسبقاً في جهات الاتصال: ${link}. إن كان جهة أخرى فميّز الاسم (مثل المدينة).`);
+}
 
 export async function createParty(
   db: Db | Tx,
@@ -26,6 +47,7 @@ export async function createParty(
 ) {
   if (!input.roles.length) throw new Error("اختر دوراً واحداً على الأقل (عميل، مورد، ناقل...)");
   const checked = checkPartyFields({ ...input, country: input.country });
+  await assertPartyUnique(db, { nameAr: input.nameAr.trim(), vatNumber: checked.vatNumber });
   return db.transaction(async (tx) => {
     const [party] = await tx
       .insert(s.parties)

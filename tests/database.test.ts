@@ -27,7 +27,7 @@ import { joinPlate, splitPlate } from "@/lib/plates";
 import { addDocument, alertKindsFor, documentRows, saveOwnerDocumentFields, approveSubmission, blockingDocumentIssues, dailySummary, documentRegister, expiringDocuments, listSubmissions, ownerDocuments, rejectSubmission, submitRenewal, summaryText } from "@/lib/documents";
 import { addSubAccount, assertNewAccountName } from "@/lib/accounts";
 import { isSystemCostAccount } from "@/data/charge-cost-accounts";
-import { activeContract, createContract, createLocation, createParty, createRoute, priceTrip, setContractStatus } from "@/lib/operations";
+import { activeContract, assertPartyUnique, createContract, createLocation, createParty, createRoute, priceTrip, setContractStatus } from "@/lib/operations";
 import {
   createDirectInvoice,
   currentTrip,
@@ -50,7 +50,7 @@ import {
 import { parseDocFilter } from "@/lib/doc-filters";
 import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, paymentToInput, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, linkOrderPurchaseInvoice, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
-import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, deletePayrollRun, payAdvance, payPayrollEmployees, payrollRunBalances, payslipDoc, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
+import { adjustPayrollLines, advanceCapHint, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, deletePayrollRun, payAdvance, payPayrollEmployees, payrollRunBalances, payslipDoc, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
 import { computePayrollLine, gosiRates, monthWorkDays } from "@/data/payroll";
 import { accountLedger, balanceSheet, costCenterProfit, incomeStatement, previousRange, trialBalance, vatReturn } from "@/lib/reports";
@@ -1523,7 +1523,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     });
 
     it("العميل المسموح له بالسعر اليدوي لا يُمنع بلا عقد، والمركبة التي لم تُسلِّم شحنتها السابقة تُنبَّه عند الحفظ", async () => {
-      const D = `${YEAR}-12-14`;
+      const D = `${YEAR}-12-04`;
       const cust = (await createParty(db, { nameAr: "عميل بسعر يدوي", roles: ["customer"] })).id;
       const w = await createWaybill(db, { waybillDate: D, customerId: cust, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 900 });
       // دون الخانة: المنع برابط «إنشاء عقد الآن» على العميل نفسه
@@ -1560,6 +1560,44 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       await db.update(s.waybills).set({ status: "draft", sentToDriverAt: new Date() }).where(eq(s.waybills.id, prev.id));
       expect(await busyVehicleHint(db, next.id)).toContain(prev.number);
       await db.update(s.waybills).set({ status: "rejected" }).where(eq(s.waybills.id, prev.id));
+    });
+
+    it("أخطاء التجربة الثانية (2026-12-12): الجهة المكررة، المركبة في الورشة، التاريخ بعد اليوم، العداد الأقل، قسط السلفة فوق الحد", async () => {
+      // الجهة: الاسم نفسه (ولو بمسافات مختلفة) أو الرقم الضريبي نفسه يُرفض برابط البطاقة، والتعديل لا يصطدم بنفسه
+      const p1 = await createParty(db, { nameAr: "مؤسسة  التجربة المكررة", vatNumber: "300000000000203", roles: ["customer"] });
+      await expect(createParty(db, { nameAr: "مؤسسة التجربة المكررة", roles: ["customer"] })).rejects.toThrow(`/records/parties/${p1.id}`);
+      await expect(createParty(db, { nameAr: "اسم آخر تماماً", vatNumber: "300000000000203", roles: ["customer"] })).rejects.toThrow("الرقم الضريبي 300000000000203 مسجل");
+      await expect(assertPartyUnique(db, { nameAr: "مؤسسة  التجربة المكررة", vatNumber: "300000000000203", excludeId: p1.id })).resolves.toBeUndefined();
+
+      // المركبة في الصيانة: مانع اعتماد بسبب تجاوز، وكذلك الشحنة بتاريخ بعد اليوم
+      const cust = (await createParty(db, { nameAr: "عميل أخطاء التجربة", roles: ["customer"] })).id;
+      await db.update(s.parties).set({ allowManualPrice: true }).where(eq(s.parties.id, cust));
+      const [veh] = await db.select().from(s.vehicles).where(eq(s.vehicles.id, vehicle.id));
+      await db.update(s.vehicles).set({ status: "maintenance" }).where(eq(s.vehicles.id, vehicle.id));
+      const w = await createWaybill(db, { waybillDate: `${YEAR}-11-20`, customerId: cust, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 900 });
+      expect((await approvalIssues(db, w)).map((i) => i.code)).toContain("vehicle");
+      expect(await approvalHint(db, w.id)).toContain("في الصيانة");
+      await db.update(s.vehicles).set({ status: veh.status }).where(eq(s.vehicles.id, vehicle.id));
+      expect((await approvalIssues(db, w)).map((i) => i.code)).not.toContain("vehicle");
+      const future = await createWaybill(db, { waybillDate: `${YEAR + 5}-06-30`, customerId: cust, routeId, shipper: "أ", consignee: "ب", vehicleId: vehicle.id, amount: 900 });
+      expect((await approvalIssues(db, future)).map((i) => i.code)).toContain("future_date");
+      await expect(approveWaybill(db, future.id, {})).rejects.toThrow("بعد اليوم");
+
+      // العداد: لا يقل عن آخر عداد معروف للمركبة (عدادها في البطاقة حين لا شحنة لها بعد هذا التاريخ)
+      await db.update(s.vehicles).set({ odometer: 153400 }).where(eq(s.vehicles.id, vehicle.id));
+      await db.update(s.waybills).set({ status: "rejected" }).where(eq(s.waybills.id, future.id));
+      await expect(approveWaybill(db, w.id, { odometerEnd: 100 })).rejects.toThrow("أقل من آخر عداد معروف للمركبة (153,400)");
+      await expect(updateWaybill(db, w.id, { odometerEnd: 100 })).rejects.toThrow("أقل من آخر عداد");
+      await db.update(s.vehicles).set({ odometer: veh.odometer }).where(eq(s.vehicles.id, vehicle.id));
+
+      // السلفة: القسط فوق 10% من الأجر دون موافقة خطية يُذكر وقت الحفظ بالخصم الفعلي، وبالموافقة حدّه نصف الأجر
+      const emp = await createEmployee(db, { nameAr: "موظف حد السلفة", hireDate: "2020-01-01", basicSalary: 1500 });
+      const adv = await createAdvance(db, { employeeId: emp.id, advanceDate: `${YEAR}-11-01`, amount: 3000, installment: 1000 });
+      expect(await advanceCapHint(db, adv.id)).toContain("سيُخصم 150 فقط");
+      const ok = await createAdvance(db, { employeeId: emp.id, advanceDate: `${YEAR}-11-01`, amount: 3000, installment: 700, writtenConsent: true });
+      expect(await advanceCapHint(db, ok.id)).toBe("");
+      const over = await createAdvance(db, { employeeId: emp.id, advanceDate: `${YEAR}-11-01`, amount: 3000, installment: 1000, writtenConsent: true });
+      expect(await advanceCapHint(db, over.id)).toContain("سيُخصم 750 فقط");
     });
 
     it("الفاتورة المباشرة: مسودة بلا شحنة برقم مسودة، تُعدّل وتُدمج مع مسودة أخرى ويُفك دمجها، والحذف للمسودة فقط", async () => {
@@ -3716,7 +3754,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
     expect((await statementDetail(db, st2.id)).lines).toHaveLength(1);
 
     // طلب شراء ← أمر شراء ← فاتورة مورد مسودة
-    const supplier = await createParty(db, { nameAr: "مورد قطع الغيار", roles: ["supplier"] });
+    const supplier = await createParty(db, { nameAr: "مورد قطع غيار الشراء", roles: ["supplier"] });
     const [veh] = await db.select().from(s.vehicles).where(eq(s.vehicles.costCenterId, vehicleCc));
     const pr = await createPurchaseRequest(db, { date: `${YEAR + 1}-07-01`, vehicleId: veh.id, notes: "إطارات", lines: [{ description: "إطار 315/80", quantity: 4, estimatedPrice: 900 }], userId: admin.id });
     await expect(createPurchaseOrder(db, { date: `${YEAR + 1}-07-02`, supplierId: supplier.id, requestId: pr.id, lines: [] })).rejects.toThrow();
@@ -3832,7 +3870,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
   it("الفوترة الإلكترونية: الاعتماد يسلسل العداد والبصمة، والرفض يتقدم بالسلسلة، وخطأ الخادم والانقطاع لا يغيّرانها", async () => {
     const [admin] = await db.select().from(s.users).limit(1);
     await db.update(s.companyProfile).set({ vatNumber: "310123456700003", crNumber: "2050197412", street: "طريق الملك فهد", buildingNo: "6701", district: "الفيصلية", city: "الدمام", postalCode: "32263" });
-    const customer = await createParty(db, { nameAr: "عميل الفوترة الإلكترونية", vatNumber: "300000000000003", roles: ["customer"] });
+    const customer = await createParty(db, { nameAr: "عميل الفوترة الإلكترونية", vatNumber: "300000000000103", roles: ["customer"] });
     const q = await createQuotation(db, { date: `${YEAR + 1}-09-01`, validUntil: `${YEAR + 1}-09-15`, customerId: customer.id, lines: [{ description: "نقل الدمام ← الرياض", quantity: 2, unitPrice: 500, vatRate: 15 }, { description: "نقل للكويت", quantity: 1, unitPrice: 3000, vatRate: 0 }], userId: admin.id });
     const inv = await quotationToInvoice(db, q.id, { invoiceDate: `${YEAR + 1}-09-01`, userId: admin.id });
     await issueInvoice(db, inv.id);

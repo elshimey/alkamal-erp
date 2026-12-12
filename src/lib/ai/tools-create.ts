@@ -6,7 +6,7 @@ import { MAINTENANCE_TYPES } from "@/data/maintenance";
 import { PRICING_METHODS } from "@/data/operations";
 import { createManualEntry } from "@/lib/journal";
 import { createReceipt } from "@/lib/receipts";
-import { createWaybill } from "@/lib/waybills";
+import { approvalHint, createWaybill } from "@/lib/waybills";
 import { createDirectInvoice } from "@/lib/invoices";
 import { lineVat, round2 } from "@/lib/invoice-posting";
 import { requireTaxCode } from "@/lib/tax-codes";
@@ -208,7 +208,9 @@ export const CREATE_TOOLS: AiTool[] = [
         notes: a.notes ?? null,
         userId: user.id,
       });
-      return done("شحنة مسودة", w, prices ? { amount: Number(w.amount) } : {});
+      // موانع الاعتماد وتنبيه المركبة المشغولة وقت الحفظ كما في النافذة (approvalHint)
+      const hint = await approvalHint(db, w.id);
+      return done(hint ? `شحنة مسودة. ${hint}` : "شحنة مسودة", w, { ...(prices ? { amount: Number(w.amount) } : {}), ...(hint ? { warnings: hint.split("\n") } : {}) });
     },
   }),
   defineTool({

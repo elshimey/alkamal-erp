@@ -2,6 +2,7 @@ import "server-only";
 import { baseSql, db } from "@/db";
 import * as s from "@/db/schema";
 import { runInTenant } from "@/db/tenant";
+import { withConfirmMode } from "@/lib/ledger";
 import { getCurrentUser, runAsUser, type CurrentUser } from "@/lib/auth";
 import { isDriverOnly } from "@/lib/driver-app";
 import { errorMessage } from "@/lib/errors";
@@ -178,7 +179,8 @@ async function handleOne(req: RpcRequest, grant: Grant): Promise<object | null> 
           const user = await grantUser();
           if (!user) return ok(id, { content: [{ type: "text", text: "الحساب موقوف أو ليس له صلاحية المكتب؛ أعد الربط بحساب نشط." }], isError: true });
           const ctx: ToolContext = { user, company: await companyInfo(grant.schema), clientName: grant.clientName, tools: toolsFor(user) };
-          return ok(id, await callTool(name, req.params?.arguments, ctx, grant.id));
+          // فحوص الحفظ نفسها التي في النوافذ: الربط لا يجعل الصندوق أو البنك بالسالب (تجربة 2026-12-12: سند 9,999,999 رُحّل)
+          return ok(id, await withConfirmMode("yes", () => callTool(name, req.params?.arguments, ctx, grant.id)));
         }),
       );
     }
