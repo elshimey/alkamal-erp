@@ -16,6 +16,7 @@ import { isSystemCostAccount } from "@/data/charge-cost-accounts";
 import { assertPlateFree, createVehicle } from "@/lib/fleet";
 import { normalizePlate } from "@/lib/plates";
 import { checkPartyFields } from "@/lib/party-fields";
+import { assertPartyUnique } from "@/lib/operations";
 import { checkCustomValue, customListOptions } from "@/lib/custom-lists";
 import { joinCustom, splitCustom, type CustomList } from "@/data/custom-lists";
 import type { QuickKind } from "@/lib/quick-add-types";
@@ -225,6 +226,7 @@ export const RECORDS: Record<string, RecordDef> = {
       const roles = (v.roles as string[]).filter((r) => r in PARTY_ROLES) as (typeof s.partyRoleType.enumValues)[number][];
       if (!roles.length) throw new Error("اختر دوراً واحداً على الأقل");
       const checked = checkPartyFields({ vatNumber: v.vatNumber as string | null, mobile: v.mobile as string | null, email: v.email as string | null, country: v.country as string | null });
+      await assertPartyUnique(tx, { nameAr: String(v.nameAr ?? ""), vatNumber: checked.vatNumber, excludeId: id });
       await tx.update(s.parties).set(checked).where(eq(s.parties.id, id));
       await tx.delete(s.partyRoles).where(eq(s.partyRoles.partyId, id));
       await tx.insert(s.partyRoles).values(roles.map((role) => ({ partyId: id, role })));

@@ -12,7 +12,7 @@ import { createInvoice } from "@/lib/invoices";
 import { createPurchaseOrder, createPurchaseRequest } from "@/lib/purchasing";
 import { createStockDoc } from "@/lib/inventory";
 import { createCustody, createHrAction, createLeave } from "@/lib/hr";
-import { createAdvance, createEmployee } from "@/lib/payroll";
+import { advanceCapHint, createAdvance, createEmployee } from "@/lib/payroll";
 import { createParty, createLocation, createRoute } from "@/lib/operations";
 import { createDriver } from "@/lib/fleet";
 import { suggestedRate, vatOn } from "@/lib/vat-rate";
@@ -461,7 +461,8 @@ export const WRITE_TOOLS: AiTool[] = [
     run: async (a, { user }) => {
       needs(user, "payroll");
       const r = await createAdvance(db, { employeeId: a.employee_id, advanceDate: a.date, amount: a.amount, installment: a.monthly_installment ?? null, writtenConsent: a.written_consent ?? false, notes: a.notes ?? null, userId: user.id });
-      return done("سلفة تنتظر الاعتماد", r);
+      const hint = await advanceCapHint(db, r.id);
+      return done(hint ? `سلفة تنتظر الاعتماد. ${hint}` : "سلفة تنتظر الاعتماد", r);
     },
   }),
   defineTool({

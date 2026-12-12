@@ -21,6 +21,7 @@ import {
 import * as reports from "@/lib/reports";
 import { cashFlow } from "@/lib/dashboard";
 import { listCriteria } from "@/lib/hr";
+import { payrollRunBalances } from "@/lib/payroll";
 import { aiError, defineTool, type AiTool } from "@/lib/ai/tool-kit";
 
 // أدوات القراءة: البحث عن السجلات بأسمائها، وقوائم المستندات، ومستند برقمه، والتقارير. كلها بصلاحية المستخدم.
@@ -255,7 +256,12 @@ export const READ_TOOLS: AiTool[] = [
         const prices = seesPrices(user);
         const doc = cleanRow(rows[0], prices);
         const lines = await documentLines(d.table, Number(rows[0].id), prices);
-        return { type, document: doc, ...(lines ? { lines } : {}) };
+        // المسير المعتمد: المستحق والمصروف والباقي لكل موظف من الدفتر (تجربة 2026-12-12: لم تظهر في الربط)
+        const payments =
+          d.table === "payroll_runs" && ["approved", "paid"].includes(String(rows[0].status))
+            ? [...(await payrollRunBalances(db, Number(rows[0].id))).values()].map((b) => ({ employee_id: b.employeeId, name: b.name, net: b.net, previous_balance: b.prev, due: b.due, paid: b.paid, left: b.left, carried_to_run_id: b.carriedTo?.id ?? null, payments: b.payments.map((p) => ({ amount: p.amount, date: p.date, account: p.account, entry: p.entry })) }))
+            : null;
+        return { type, document: doc, ...(lines ? { lines } : {}), ...(payments ? { payments } : {}) };
       }
       throw aiError(`لا يوجد مستند برقم ${n}`);
     },
@@ -361,6 +367,7 @@ const LINE_TABLES: Record<string, { table: string; fk: string }> = {
   purchase_requests: { table: "purchase_request_lines", fk: "request_id" },
   stock_docs: { table: "stock_doc_lines", fk: "doc_id" },
   payroll_runs: { table: "payroll_lines", fk: "run_id" },
+  customer_claims: { table: "customer_claim_items", fk: "claim_id" },
 };
 
 async function documentLines(table: string, id: number, prices: boolean) {

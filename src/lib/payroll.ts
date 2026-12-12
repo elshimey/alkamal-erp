@@ -140,6 +140,29 @@ export async function createAdvance(db: Db | Tx, input: AdvanceInput) {
   });
 }
 
+/**
+ * يذكر وقت حفظ السلفة القسط الذي سيُخصم فعلاً حين يتجاوز الحد (تجربة 2026-12-12: سلفة 3,000 بقسط 1,000 لراتب 1,500
+ * حُفظت دون أن يعرف المستخدم أن الخصم الفعلي 150 شهرياً). نفس حد المسير (advanceCap): 10% من الأجر دون موافقة خطية،
+ * ونصف الأجر لكل الاستقطاعات معها. نص فارغ = القسط كما كُتب.
+ */
+export async function advanceCapHint(db: Db | Tx, advanceId: number) {
+  const [r] = await db
+    .select({ number: s.employeeAdvances.number, amount: s.employeeAdvances.amount, inst: s.employeeAdvances.installment, consent: s.employeeAdvances.writtenConsent, name: s.employees.nameAr, basic: s.employees.basicSalary, housing: s.employees.housingAllowance, allowances: s.employees.allowances })
+    .from(s.employeeAdvances)
+    .innerJoin(s.employees, eq(s.employees.id, s.employeeAdvances.employeeId))
+    .where(eq(s.employeeAdvances.id, advanceId));
+  if (!r) return "";
+  const wage = r2(num(r.basic) + num(r.housing) + num(r.allowances));
+  const inst = num(r.inst);
+  const cap = r.consent ? r2(wage / 2) : r2(wage * 0.1);
+  if (!(wage > 0) || inst <= cap) return "";
+  const months = cap > 0 ? Math.ceil(num(r.amount) / cap) : 0;
+  const why = r.consent
+    ? `لأن كل الاستقطاعات في الشهر لا تزيد عن نصف الأجر (${wage.toLocaleString("en")})، ومعها التأمينات والجزاءات`
+    : `لأن الخصم دون موافقة خطية من الموظف لا يزيد عن 10% من أجره (${wage.toLocaleString("en")}). إن وقّع الموظف موافقة خطية فعلّمها في السلفة`;
+  return `تنبيه: قسط ${r.number} (${inst.toLocaleString("en")}) أكبر مما يُخصم من «${r.name}» شهرياً؛ سيُخصم ${cap.toLocaleString("en")} فقط ${why}، فتُسدد في نحو ${months} شهراً.`;
+}
+
 async function lockAdvance(tx: Tx, id: number) {
   const [a] = await tx.select().from(s.employeeAdvances).where(eq(s.employeeAdvances.id, id)).for("update");
   if (!a) throw new Error("السلفة غير موجودة");

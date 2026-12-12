@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/db";
 import { errorMessage } from "@/lib/errors";
+import { withConfirmMode } from "@/lib/ledger";
 import { once } from "@/lib/once";
 import type { SheetResult } from "@/lib/sheet";
 
@@ -17,7 +18,8 @@ export async function saveSheetRows(rows: SheetRow[], save: (row: SheetRow) => P
   for (let i = 0; i < rows.length; i++) {
     try {
       const { _op, ...row } = rows[i];
-      await once(db, _op, async () => void (await save(row)));
+      // الصندوق والبنك لا يصيران سالبين من الشيت أيضاً (وضع «yes»: منع الصندوق والبنك، والعهدة دون سؤال)
+      await withConfirmMode("yes", () => once(db, _op, async () => void (await save(row))));
       saved++;
     } catch (err) {
       rowErrors[i] = errorMessage(err);
@@ -72,6 +74,7 @@ export async function applyDocSheet(
   let edited = 0;
   for (const ch of changes) {
     try {
+      await withConfirmMode("yes", async () => {
       if (ch.id < 0) {
         if (!h.create) throw new Error("لا تملك صلاحية الإضافة");
         await h.create(ch.values);
@@ -80,6 +83,7 @@ export async function applyDocSheet(
         await h.update(ch.id, { ...(await h.current(ch.id)), ...ch.values });
         edited++;
       }
+      });
     } catch (e) {
       errors[ch.id] = errorMessage(e);
     }

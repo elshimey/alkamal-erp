@@ -14,6 +14,7 @@ import * as s from "@/db/schema";
 import {
   adjustPayrollLines,
   approvePayrollRun,
+  advanceCapHint,
   createAdvance,
   updateAdvance,
   createPayrollRun,
@@ -196,16 +197,19 @@ export async function saveAdvancePanel(fd: FormData): Promise<PanelResult> {
   if (!list.length) return { error: "اختر موظفاً واحداً على الأقل" };
   const amount = Number(s("amount"));
   if (!(amount > 0)) return { error: "المبلغ إلزامي وأكبر من صفر" };
+  const ids: number[] = [];
   try {
     await db.transaction(async (tx) => {
       for (const employeeId of list)
-        await createAdvance(tx, { employeeId, advanceDate: s("date") || todayRiyadh(), amount, installment: s("installment") ? Number(s("installment")) : null, writtenConsent: fd.get("writtenConsent") === "on", notes: s("notes") || null, userId: user.id });
+        ids.push((await createAdvance(tx, { employeeId, advanceDate: s("date") || todayRiyadh(), amount, installment: s("installment") ? Number(s("installment")) : null, writtenConsent: fd.get("writtenConsent") === "on", notes: s("notes") || null, userId: user.id })).id);
     });
   } catch (err) {
     return { error: `${errorMessage(err)}. لم يُحفظ شيء` };
   }
   refresh();
-  return { ok: list.length === 1 ? "حُفظت السلفة مسودة، اصرفها من القائمة" : `حُفظت ${list.length} سلف مسودات، اصرفها من القائمة`, id: list[0], label: "السلفة" };
+  const hints = (await Promise.all(ids.map((id) => advanceCapHint(db, id)))).filter(Boolean);
+  const ok = list.length === 1 ? "حُفظت السلفة مسودة، اصرفها من القائمة" : `حُفظت ${list.length} سلف مسودات، اصرفها من القائمة`;
+  return { ok: [ok, ...hints].join("\n"), id: list[0], label: "السلفة" };
 }
 
 export async function payAdvanceAction(id: number, _: FormState, fd: FormData): Promise<FormState> {
