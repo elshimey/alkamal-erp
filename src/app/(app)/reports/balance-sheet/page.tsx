@@ -52,12 +52,12 @@ export default async function BalanceSheetPage({ searchParams }: { searchParams:
           </Drill>
         ))}
       </div>
-      <RTable name="قائمة المركز المالي" head={["الرمز", "البند", "المبلغ"]}>
+      <RTable name="قائمة المركز المالي" head={[{ h: "الرمز", cls: "code-col" }, "البند", "المبلغ"]}>
         {sides.map((side) => (
           <SideRows key={side.key} label={side.label} total={side.total} href={side.href} sections={bs.sections.filter((s) => s.side === side.key)} lineHref={lineHref} secHref={secHref} />
         ))}
         <tr className="bg-asphalt-900 font-bold text-white print:bg-white print:text-black">
-          <C />
+          <C className="code-col" />
           <C>الالتزامات وحقوق الملكية</C>
           <C num>
             <FormulaDrill formula={both}>{money(bs.liabilities + bs.equity, false)}</FormulaDrill>
@@ -78,7 +78,7 @@ function SideRows({ label, total, href, sections, lineHref, secHref }: { label: 
   return (
     <>
       <tr className="bg-gray-100 font-bold text-gray-900">
-        <C />
+        <C className="code-col" />
         <C>{label}</C>
         <C />
       </tr>
@@ -86,7 +86,7 @@ function SideRows({ label, total, href, sections, lineHref, secHref }: { label: 
         <SectionBlock key={sec.key} sec={sec} lineHref={lineHref} secHref={secHref} />
       ))}
       <tr className="bg-brand-50/60 font-bold text-brand-900">
-        <C />
+        <C className="code-col" />
         <C>إجمالي {label}</C>
         <C num>
           <Drill href={href}>{money(total, false)}</Drill>
@@ -100,13 +100,13 @@ function SectionBlock({ sec, lineHref, secHref }: { sec: Section } & Hrefs) {
   return (
     <>
       <tr className="font-semibold text-gray-700">
-        <C className="ltr-nums text-gray-500">{sec.prefix}</C>
+        <C className="code-col ltr-nums text-gray-500">{sec.prefix}</C>
         <C>{sec.label}</C>
         <C />
       </tr>
       {sec.lines.map((l, i) => (
         <tr key={`${l.code}-${i}`}>
-          <C className="ltr-nums text-gray-500">{l.code}</C>
+          <C className="code-col ltr-nums text-gray-500">{l.code}</C>
           <C className="ps-8">
             <Drill href={lineHref(sec, l)} tip="قيود هذا الحساب حتى التاريخ">
               {l.name}
@@ -118,7 +118,7 @@ function SectionBlock({ sec, lineHref, secHref }: { sec: Section } & Hrefs) {
         </tr>
       ))}
       <tr className="font-semibold">
-        <C />
+        <C className="code-col" />
         <C className="ps-8">إجمالي {sec.label}</C>
         <C num className="border-t border-gray-300">
           <Drill href={secHref(sec)}>{money(sec.total, false)}</Drill>

@@ -492,12 +492,49 @@ aside:hover > .road-line {
   .scroll-table .sticky-first > tbody > tr > td:first-child:not([colspan]),
   .scroll-table .sticky-first > tfoot > tr > td:first-child:not([colspan]) {
     position: sticky;
-    inset-inline-start: 0;
+    right: 0; /* لا inset-inline-start: خانة الرقم (ltr-nums) اتجاهها ltr فكانت تثبت يساراً */
     z-index: 1;
     background: var(--sticky-bg, #fff);
   }
   .scroll-table .sticky-first > thead > tr > th:first-child {
     --sticky-bg: var(--color-asphalt-900);
+  }
+}
+/* جداول التقارير على الجوال (ملاحظة أحمد 2026-12-12: قائمة الدخل مقصوصة، «إجمالي الإيرادات» ظهر «إدات»):
+   عمود «م» يثبت أيضاً والعمود الأول بعده لا فوقه، وخلفية الثابت بلون سطره فلا يغطي مربع أبيض اسم سطر المجموع،
+   وعمود الرمز في القوائم المالية (code-col) يُخفى فيظهر البند ومبلغه دون سحب، ويبقى على الكمبيوتر والورق. */
+@media screen and (max-width: 767px) {
+  table[data-report] .code-col {
+    display: none;
+  }
+  table[data-report]:not([data-noserial]):not(.sticky-name) > * > tr::before {
+    box-sizing: border-box;
+    width: 2.25rem;
+    min-width: 2.25rem;
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: var(--sticky-bg, #fff);
+  }
+  .scroll-table table[data-report]:not(.sticky-name) > * > tr > :first-child:not([colspan]):not(.code-col),
+  .scroll-table table[data-report]:not(.sticky-name) > * > tr > .code-col:first-child + * {
+    position: sticky;
+    right: 2.25rem;
+    z-index: 1;
+    background: var(--sticky-bg, #fff);
+  }
+  .scroll-table table[data-report][data-noserial]:not(.sticky-name) > * > tr > :is(:first-child:not([colspan]):not(.code-col), .code-col:first-child + *) {
+    right: 0;
+  }
+  table[data-report] > thead > tr,
+  table[data-report] > tbody > tr.bg-asphalt-900 {
+    --sticky-bg: var(--color-asphalt-900);
+  }
+  table[data-report] > tbody > tr:is([class*="bg-gray-50"], .bg-gray-100) {
+    --sticky-bg: var(--color-gray-50);
+  }
+  table[data-report] > tbody > tr[class*="bg-brand-50"] {
+    --sticky-bg: color-mix(in srgb, var(--color-brand-50) 60%, #fff);
   }
 }
 @media screen and (max-width: 767px) {
@@ -616,13 +653,13 @@ aside:hover > .road-line {
     min-width: 2.75rem;
     max-width: 2.75rem;
     position: sticky;
-    inset-inline-start: 0;
+    right: 0;
     z-index: 2;
     background: var(--sticky-bg, #fff);
   }
   .scroll-table table.sticky-name > * > tr > :first-child:not([colspan]) {
     position: sticky;
-    inset-inline-start: var(--serial-w, 2.75rem);
+    right: var(--serial-w, 2.75rem);
     z-index: 1;
     background: var(--sticky-bg, #fff);
     box-shadow: -8px 0 10px -10px rgb(27 33 38 / 0.35);
@@ -728,22 +765,31 @@ table[data-report]:not([data-noserial]) > tbody > tr:not(.font-bold):not(.font-s
 }
 
 /*
- * «مصدر الرقم» (طلب أحمد 2026-11-24): كل رقم أو اسم يُنقر ليفتح ما حُسب منه عليه خط منقط،
- * ويضيء بالمرور. التلميح من title (لا يغطي شيئاً)، ولا خط على الورق.
+ * «مصدر الرقم» (طلب أحمد 2026-11-24): كل رقم أو اسم يُنقر ليفتح ما حُسب منه.
+ * الشكل (قرار أحمد 2026-12-12، الطريقة ج، بدل الخط المنقط): الرقم القابل للنقر بأخضر البرنامج دون خط،
+ * والاسم بلونه، وخط عادي يظهر بالمرور فقط. الرقم الملوّن بمعناه (الخسارة والسالب أحمر) يبقى بلونه.
+ * التلميح من title (لا يغطي شيئاً)، ولا لون ولا خط على الورق.
  */
 .drill {
   color: inherit;
-  text-decoration: underline dotted;
-  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
-  text-decoration-thickness: 1.5px;
-  text-underline-offset: 4px;
+  text-decoration: none;
   border-radius: 3px;
   cursor: pointer;
-  transition: background-color 0.15s, text-decoration-color 0.15s;
+  transition: color 0.15s, background-color 0.15s;
+}
+.ltr-nums .drill,
+.drill.ltr-nums {
+  color: var(--color-brand-600);
+}
+:is(.text-red-500, .text-red-600, .text-red-700, .text-white) .drill,
+.drill:is(.text-red-500, .text-red-600, .text-red-700, .text-white) {
+  color: inherit;
 }
 .drill:hover {
-  background-color: color-mix(in srgb, var(--color-brand-500) 22%, transparent);
-  text-decoration-color: var(--color-brand-600);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  background-color: color-mix(in srgb, var(--color-brand-500) 12%, transparent);
 }
 .drill:focus-visible {
   outline: 2px solid var(--color-brand-600);
@@ -756,7 +802,10 @@ table[data-report]:not([data-noserial]) > tbody > tr:not(.font-bold):not(.font-s
   box-shadow: 0 0 0 2px var(--color-brand-500);
 }
 @media print {
-  .drill {
+  .drill,
+  .ltr-nums .drill,
+  .drill.ltr-nums {
+    color: inherit;
     text-decoration: none;
   }
   .drill-card {

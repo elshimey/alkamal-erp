@@ -659,7 +659,7 @@ function Line({ label, value, strong = false, href }: { label: string; value: nu
     </>
   );
   return href ? (
-    <Link href={href} prefetch={false} title="اعرض من أين جاء هذا الرقم" className="flex items-center justify-between gap-3 py-2.5 hover:text-brand-700 [&_dd]:underline [&_dd]:decoration-dotted [&_dd]:decoration-current/45 [&_dd]:underline-offset-4">
+    <Link href={href} prefetch={false} title="اعرض من أين جاء هذا الرقم" className="flex items-center justify-between gap-3 py-2.5 [&_dd:not(.text-red-600)]:text-brand-600 hover:[&_dd]:underline [&_dd]:underline-offset-4">
       {inner}
     </Link>
   ) : (
