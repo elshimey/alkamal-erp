@@ -454,12 +454,13 @@ export const WRITE_TOOLS: AiTool[] = [
   defineTool({
     name: "create_advance",
     title: "سلفة",
-    description: "Employee advance awaiting approval, deducted from payroll by the monthly installment. / سلفة تنتظر الاعتماد.",
+    description:
+      "Employee advance awaiting approval, deducted from payroll by the monthly installment. Saudi Labor Law cap: without the employee's written consent at most 10% of the month's wage is deducted; with it, all deductions together at most half the wage (the rest waits for next month). Set written_consent=true only if the user confirms the employee signed. / سلفة تنتظر الاعتماد.",
     readOnly: false,
-    input: z.object({ employee_id: id, date: isoDate, amount: money, monthly_installment: z.number().positive().optional(), notes: z.string().max(500).optional() }),
+    input: z.object({ employee_id: id, date: isoDate, amount: money, monthly_installment: z.number().positive().optional(), written_consent: z.boolean().optional(), notes: z.string().max(500).optional() }),
     run: async (a, { user }) => {
       needs(user, "payroll");
-      const r = await createAdvance(db, { employeeId: a.employee_id, advanceDate: a.date, amount: a.amount, installment: a.monthly_installment ?? null, notes: a.notes ?? null, userId: user.id });
+      const r = await createAdvance(db, { employeeId: a.employee_id, advanceDate: a.date, amount: a.amount, installment: a.monthly_installment ?? null, writtenConsent: a.written_consent ?? false, notes: a.notes ?? null, userId: user.id });
       return done("سلفة تنتظر الاعتماد", r);
     },
   }),
@@ -546,6 +547,10 @@ export const WRITE_TOOLS: AiTool[] = [
       housing_allowance: z.number().min(0).optional(),
       allowances: z.number().min(0).optional(),
       is_saudi: z.boolean().optional(),
+      gosi_subject: z.boolean().optional().describe("مسجل بالتأمينات الاجتماعية (الافتراضي نعم)"),
+      gosi_new_law: z.boolean().optional().describe("سعودي سُجّل بالتأمينات لأول مرة بعد 3 يوليو 2024 (نسب النظام الجديد)"),
+      bank_name: z.string().max(80).optional(),
+      iban: z.string().max(34).optional(),
     }),
     run: async (a, { user }) => {
       needs(user, "employees");
@@ -559,6 +564,10 @@ export const WRITE_TOOLS: AiTool[] = [
         housingAllowance: a.housing_allowance,
         allowances: a.allowances,
         isSaudi: a.is_saudi,
+        gosiSubject: a.gosi_subject,
+        gosiNewLaw: a.gosi_new_law,
+        bankName: a.bank_name ?? null,
+        iban: a.iban ?? null,
       });
       return { ok: true, saved: "موظف", id: (e as { id: number }).id, name: a.name_ar };
     },

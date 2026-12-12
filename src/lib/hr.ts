@@ -1136,6 +1136,8 @@ export async function approveAdvanceRequest(db: Db, id: number, opts: { cashAcco
       advanceDate: r.requestDate,
       amount: num(r.amount),
       installment,
+      // طلبه السائق بنفسه من تطبيقه: طلبه موافقة منه على الاستقطاع
+      writtenConsent: true,
       notes: `${fromCustody ? "سلفة من العهدة" : "مقدم عمولة"} – طلب ${r.number}`,
       userId: opts.userId,
     });

@@ -25,6 +25,7 @@ export async function saveEmployees(rows: SheetRow[]) {
       allowances: cell.number(r.allowances, "بدلات أخرى") ?? 0,
       isSaudi: yesNo(r.isSaudi) ?? false,
       gosiSubject: yesNo(r.gosiSubject) ?? true,
+      gosiNewLaw: yesNo(r.gosiNewLaw) ?? false,
       bankName: cell.text(r.bankName),
       iban: cell.text(r.iban),
     });

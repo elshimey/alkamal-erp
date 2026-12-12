@@ -50,9 +50,9 @@ import {
 import { parseDocFilter } from "@/lib/doc-filters";
 import { createExpense, approveExpense, approveExpenseWith, createPayment, postPayment, paymentToInput, supplierOwedSar, createPurchaseInvoice, custodyAccountBalances, payableAccountFor, custodyBalances, deletePurchaseInvoice, listPurchaseInvoices, postPurchaseInvoice, updateDraftPurchase, updatePurchaseInvoiceDraft, rejectExpense, revertExpense, revertPayment, revertPurchaseInvoice, supplierBalances } from "@/lib/purchases";
 import { addMaintenanceLines, linkOrderPurchaseInvoice, approveBreakdownRequest, approveMaintenanceOrder, completeMaintenanceOrder, createBreakdownRequest, createMaintenanceOrder, deleteMaintenanceOrder, planSchedule, rejectBreakdownRequest, revertMaintenanceOrder, reviewBreakdownRequest, savePlan, listOrders, orderDoc, updateDraftOrder, createOrdersFrom, listRequests, requestDoc, approveDriverMaintenance, driverMaintenanceRequests } from "@/lib/maintenance";
-import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, payAdvance, payPayrollEmployees, payrollRunBalances, payslipDoc, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
+import { adjustPayrollLines, approvePayrollRun, bankTransferRows, createAdvance, createEmployee, createPayrollRun, deletePayrollRun, payAdvance, payPayrollEmployees, payrollRunBalances, payslipDoc, refreshPayrollRun, revertAdvance, revertPayrollPayment, revertPayrollRun, setPayrollLineExcluded, updateAdvance, updateEmployee } from "@/lib/payroll";
 import { createViolation, deleteViolation, listViolations, payViolations, revertViolationPayment, violationSummary } from "@/lib/violations";
-import { computePayrollLine } from "@/data/payroll";
+import { computePayrollLine, gosiRates, monthWorkDays } from "@/data/payroll";
 import { accountLedger, balanceSheet, costCenterProfit, incomeStatement, previousRange, trialBalance, vatReturn } from "@/lib/reports";
 import { alertCounts, cashFlow, financials, operations, periodRange, receivablesAging, vehicleProfit } from "@/lib/dashboard";
 import { acceptTrip, createDriverExpense, createDriverLogin, linkUserToDriver, removeDriverLogin, resetDriverPassword, driverBalances, driverBreakdowns, driverForUser, driverTrips, isDriverOnly, nextStages, recordDriverStage, reportBreakdown, tripDetail, tripCustodySummary, undoDriverStage, updateDriverExpense, voidDriverExpense, driverExpenses } from "@/lib/driver-app";
@@ -1133,7 +1133,7 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       const [drvRow] = await db.select().from(s.drivers).where(eq(s.drivers.id, driver.id));
       await updateEmployee(db, drvRow.employeeId, { basicSalary: 3000, housingAllowance: 750, hireDate: `${YEAR}-01-01` });
 
-      const adv = await createAdvance(db, { employeeId: drvRow.employeeId, advanceDate: `${YEAR}-08-10`, amount: 1000, installment: 400 });
+      const adv = await createAdvance(db, { employeeId: drvRow.employeeId, advanceDate: `${YEAR}-08-10`, amount: 1000, installment: 400, writtenConsent: true });
       await expect(createAdvance(db, { employeeId: drvRow.employeeId, advanceDate: `${YEAR}-08-10`, amount: 100, installment: 200 })).rejects.toThrow("القسط");
       const advEntry = await payAdvance(db, adv.id, { cashAccountId: acc["110101"] });
       expect((await linesOf(advEntry.id)).find((l) => l.code === "1107")).toMatchObject({ debit: 1000 });
@@ -1257,6 +1257,36 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(await db.select().from(s.journalEntries).where(eq(s.journalEntries.id, entry.id))).toHaveLength(0);
     });
 
+    it("المسير: من عُيّن خلال الشهر بنسبة أيامه، وقسط السلفة بحد نظام العمل (10% دون موافقة خطية، ونصف الأجر بها)", async () => {
+      const emp = await createEmployee(db, { nameAr: "موظف منتصف يوليو", hireDate: `${YEAR}-07-15`, basicSalary: 6000, housingAllowance: 1500, isSaudi: true });
+      const a1 = await createAdvance(db, { employeeId: emp.id, advanceDate: `${YEAR}-07-16`, amount: 3000, installment: 2000 });
+      await payAdvance(db, a1.id, { cashAccountId: acc["110101"] });
+      let run = await createPayrollRun(db, { month: `${YEAR}-07` });
+      const line = async () => (await db.select().from(s.payrollLines).where(and(eq(s.payrollLines.runId, run.id), eq(s.payrollLines.employeeId, emp.id))))[0];
+      let l = await line();
+      // 17 يوماً من 31 = 16.45 من 30
+      expect(Number(l.workDays)).toBe(16.45);
+      expect(Number(l.basic)).toBe(3290);
+      expect(Number(l.housing)).toBe(822.5);
+      expect(Number(l.gosiEmployee)).toBe(400.97);
+      // دون موافقة خطية: 10% من الأجر 4,112.50
+      expect(Number(l.advanceDeduction)).toBe(411.25);
+      await expect(adjustPayrollLines(db, run.id, [{ employeeId: emp.id, advanceDeduction: 1000 }])).rejects.toThrow("حد نظام العمل");
+      // سلفة بموافقة خطية: كل الاستقطاعات حتى نصف الأجر، فلا يصير الصافي أقل من النصف
+      const a2 = await createAdvance(db, { employeeId: emp.id, advanceDate: `${YEAR}-07-20`, amount: 2000, installment: 2000, writtenConsent: true });
+      await payAdvance(db, a2.id, { cashAccountId: acc["110101"] });
+      // «تحديث المسير» يُبقي القسط المحفوظ في السطر؛ مسير جديد يأخذ السلفة الجديدة
+      await deletePayrollRun(db, run.id, { reason: "اختبار" });
+      run = await createPayrollRun(db, { month: `${YEAR}-07` });
+      l = await line();
+      expect(Number(l.advanceDeduction)).toBe(1655.28);
+      expect(Number(l.net)).toBe(2056.25);
+      await adjustPayrollLines(db, run.id, [{ employeeId: emp.id, advanceDeduction: 1000 }]);
+      expect(Number((await line()).advanceDeduction)).toBe(1000);
+      await deletePayrollRun(db, run.id, { reason: "اختبار" });
+      await updateEmployee(db, emp.id, { status: "terminated" });
+    });
+
     it("التقارير: الميزان متوازن، والمركز المالي يتطابق، وكشف الحساب يطابق الميزان، والدخل من القيود", async () => {
       const from = `${YEAR}-01-01`;
       const to = `${YEAR}-12-31`;
@@ -1292,6 +1322,44 @@ describe.skipIf(!url)("قاعدة البيانات", () => {
       expect(c.eosbAccrual).toBe(2500);
       expect(computePayrollLine({ ...base, gosiSubject: false }).gosiEmployer).toBe(0);
       expect(computePayrollLine({ ...base, isSaudi: false }).gosiEmployee).toBe(0);
+    });
+
+    it("من عُيّن خلال الشهر: الأجر والتأمينات والمخصص بنسبة أيام عمله (ملاحظة تجربة الرواتب 2026-12-12)", () => {
+      expect(monthWorkDays("2026-09-15", "2026-09-01", "2026-09-30")).toBe(16);
+      expect(monthWorkDays("2026-09-01", "2026-09-01", "2026-09-30")).toBe(30);
+      expect(monthWorkDays(null, "2026-09-01", "2026-09-30")).toBe(30);
+      expect(monthWorkDays("2026-02-15", "2026-02-01", "2026-02-28")).toBe(15);
+      expect(monthWorkDays("2026-10-16", "2026-10-01", "2026-10-31")).toBe(15.48);
+      const base = { basic: 6000, housing: 1500, otherAllowances: 0, absenceDays: 0, additions: 0, deductions: 0, commissions: 0, advanceDeduction: 0, isSaudi: true, gosiSubject: true, serviceYears: 0.04 };
+      const c = computePayrollLine({ ...base, workDays: 16 });
+      expect(c.basic).toBe(3200);
+      expect(c.housing).toBe(800);
+      expect(c.earnings).toBe(4000);
+      expect(c.gosiEmployee).toBe(390); // 4000 × 9.75%
+      expect(c.gosiEmployer).toBe(470); // 4000 × 11.75%
+      expect(c.eosbAccrual).toBe(166.67); // 4000 ÷ 24
+      expect(c.net).toBe(3610);
+      // غياب يومين: أجر اليوم من الأجر الكامل 7500 ÷ 30
+      expect(computePayrollLine({ ...base, workDays: 16, absenceDays: 2 }).absenceDeduction).toBe(500);
+      // شهر كامل كما كان
+      expect(computePayrollLine(base).earnings).toBe(7500);
+    });
+
+    it("نسب التأمينات: النظام الجديد يرتفع كل يوليو حتى 2028، ومن سُجّل قبله يبقى على 9.75% و11.75%", () => {
+      const sa = { isSaudi: true, gosiSubject: true };
+      expect(gosiRates({ ...sa, month: "2026-09-01" })).toEqual({ employee: 0.0975, employer: 0.1175 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2025-06-01" })).toEqual({ employee: 0.0975, employer: 0.1175 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2025-07-01" })).toEqual({ employee: 0.1025, employer: 0.1225 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2026-06-01" })).toEqual({ employee: 0.1025, employer: 0.1225 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2026-07-01" })).toEqual({ employee: 0.1075, employer: 0.1275 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2027-07-01" })).toEqual({ employee: 0.1125, employer: 0.1325 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2028-07-01" })).toEqual({ employee: 0.1175, employer: 0.1375 });
+      expect(gosiRates({ ...sa, gosiNewLaw: true, month: "2030-01-01" })).toEqual({ employee: 0.1175, employer: 0.1375 });
+      expect(gosiRates({ isSaudi: false, gosiSubject: true, gosiNewLaw: true, month: "2027-01-01" })).toEqual({ employee: 0, employer: 0.02 });
+      expect(gosiRates({ ...sa, gosiSubject: false })).toEqual({ employee: 0, employer: 0 });
+      const line = computePayrollLine({ basic: 8000, housing: 2000, otherAllowances: 0, absenceDays: 0, additions: 0, deductions: 0, commissions: 0, advanceDeduction: 0, ...sa, gosiNewLaw: true, month: "2026-09-01", serviceYears: 1 });
+      expect(line.gosiEmployee).toBe(1075);
+      expect(line.gosiEmployer).toBe(1275);
     });
 
     it("الشحنات من الجدول: الحالة للأمام والخلف، وفوترة المحدد لكل عميل، وفك الدمج، والبحث والتبويبات", async () => {

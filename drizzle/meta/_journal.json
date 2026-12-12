@@ -428,6 +428,13 @@
       "when": 1793820300000,
       "tag": "0060_payroll_payments",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1793820400000,
+      "tag": "0061_payroll_proration_gosi",
+      "breakpoints": true
     }
   ]
 }

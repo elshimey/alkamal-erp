@@ -113,7 +113,7 @@ export function PayslipDocument({ company, doc, template = DEFAULT_TEMPLATE, com
           empty="لا استحقاقات"
           total={earnTotal}
           rows={[
-            ["الراتب الأساسي", n(l.basic)],
+            ["الراتب الأساسي", n(l.basic), n(l.workDays) < 30 ? `عُيّن خلال الشهر: الأجر والبدلات عن ${n(l.workDays)} يوماً من 30` : undefined],
             ["بدل السكن", n(l.housing)],
             ["بدلات أخرى", n(l.otherAllowances)],
             ["إضافات", n(l.additions)],
