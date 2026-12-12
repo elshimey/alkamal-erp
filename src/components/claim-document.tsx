@@ -309,6 +309,9 @@ function ClaimDocumentV1({ company, number, date, snap, template: t = DEFAULT_TE
         </p>
       )}
 
+      <p className="mb-2 text-xs text-gray-600" data-testid="claim-v1-note">
+        هذا الجدول لما لم يُفوتر بعد فقط. الفواتير الصادرة غير المسددة تظهر في سطر «الرصيد المستحق من فواتير صادرة» أسفل الجدول.
+      </p>
       <table className="w-full border-collapse text-sm" data-testid="claim-summary">
         <thead>
           <tr className="bg-gray-50 text-xs text-gray-600">
