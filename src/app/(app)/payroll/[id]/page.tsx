@@ -30,7 +30,7 @@ const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Riy
 function Src({ href, value, title }: { href: string; value: string | number; title: string }) {
   if (!Number(value)) return <>—</>;
   return (
-    <Link href={href} title={title} className="decoration-dotted underline-offset-4 hover:underline">
+    <Link href={href} title={title} className="text-brand-600 underline-offset-4 hover:underline">
       {fmt(value)}
     </Link>
   );

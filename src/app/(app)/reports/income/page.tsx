@@ -20,7 +20,7 @@ export default async function IncomeStatementPage({ searchParams }: { searchPara
     const x = shareOf(v, revenue, 1);
     return x === null ? "—" : `${x.toFixed(1)}%`;
   };
-  const head = ["الرمز", "البند", `${from} → ${to}`, "% من الإيراد", ...(compare ? [`${prev.from} → ${prev.to}`, "التغير"] : [])];
+  const head = [{ h: "الرمز", cls: "code-col" }, "البند", `${from} → ${to}`, "% من الإيراد", ...(compare ? [`${prev.from} → ${prev.to}`, "التغير"] : [])];
   // «مصدر الرقم»: كل حساب ومجموع يفتح قيوده بنفس الفترة، وكل ربح يفتح معادلته (وكذلك عمود المقارنة)
   const fmt = (v: number) => money(v, false);
   const cur = incomeStatementDrills(r.sections, { from, to, period: `من ${from} إلى ${to}`, fmt, reportHref: null });
@@ -34,7 +34,7 @@ export default async function IncomeStatementPage({ searchParams }: { searchPara
 
   const subtotal = (label: string, c: number, p: number | null, strong = false, fc?: Formula, fp?: Formula) => (
     <tr key={label} className={strong ? "bg-asphalt-900 text-white print:bg-white print:text-black" : "bg-brand-50/60 font-semibold text-brand-900"}>
-      <C />
+      <C className="code-col" />
       <C className={strong ? "font-bold" : ""}>{label}</C>
       <C num className={`font-bold ${c < 0 && !strong ? "text-red-600" : ""}`}>{fc ? <FormulaDrill formula={fc}>{money(c, false)}</FormulaDrill> : money(c, false)}</C>
       <C num>{pct(c)}</C>
@@ -102,7 +102,7 @@ function SectionRows({
   return (
     <>
       <tr className="bg-gray-50 font-semibold text-gray-800">
-        <C className="ltr-nums text-gray-500">{sec.prefix}</C>
+        <C className="code-col ltr-nums text-gray-500">{sec.prefix}</C>
         <C>{sec.label}</C>
         <C />
         <C />
@@ -115,7 +115,7 @@ function SectionRows({
       </tr>
       {sec.lines.length === 0 && (
         <tr data-noserial>
-          <C />
+          <C className="code-col" />
           <C className="text-gray-400">لا توجد حركة</C>
           <C num>—</C>
           <C />
@@ -129,7 +129,7 @@ function SectionRows({
       )}
       {sec.lines.map((l) => (
         <tr key={l.code}>
-          <C className="ltr-nums text-gray-500">{l.code}</C>
+          <C className="code-col ltr-nums text-gray-500">{l.code}</C>
           <C className="ps-8">
             <Drill href={hrefs.line(l)} tip="قيود هذا الحساب في الفترة">
               {l.name}
@@ -150,7 +150,7 @@ function SectionRows({
         </tr>
       ))}
       <tr className="font-semibold">
-        <C />
+        <C className="code-col" />
         <C>إجمالي {sec.label}</C>
         <C num>
           <Drill href={hrefs.total}>{money(sec.current, false)}</Drill>
